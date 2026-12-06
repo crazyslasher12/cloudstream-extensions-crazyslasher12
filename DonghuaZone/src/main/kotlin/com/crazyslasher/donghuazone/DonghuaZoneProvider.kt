@@ -119,13 +119,13 @@ class DonghuaZoneProvider : MainAPI() {
         // max-results is larger. Walk the feed with start-index so older
         // episode posts are not silently discarded after the first batch.
         var startIndex = 1
-        repeat(20) {
+        for (feedPage in 0 until 20) {
             val feedUrl = "$mainUrl/feeds/posts/default?alt=atom&max-results=150&start-index=$startIndex"
             try {
                 val feedHtml = app.get(feedUrl, referer = pageUrl).text
                 val feedDoc = Jsoup.parse(feedHtml, feedUrl, org.jsoup.parser.Parser.xmlParser())
                 val entries = feedDoc.select("entry")
-                if (entries.isEmpty()) return@repeat
+                if (entries.isEmpty()) break
                 for (entry in entries) {
                     val entryTitle = entry.selectFirst("title")?.text().orEmpty()
                     val href = entry.selectFirst("link[rel=alternate]")?.attr("href")
@@ -137,10 +137,10 @@ class DonghuaZoneProvider : MainAPI() {
                     addIfEpisode(synthetic)
                 }
                 startIndex += entries.size
-                if (entries.size < 5) return@repeat
+                if (entries.size < 5) break
             } catch (_: Exception) {
                 // Feed endpoints can be disabled; keep trying other discovery paths.
-                return@repeat
+                break
             }
         }
         // Blogger's regular search results are a final fallback. Search by the exact
