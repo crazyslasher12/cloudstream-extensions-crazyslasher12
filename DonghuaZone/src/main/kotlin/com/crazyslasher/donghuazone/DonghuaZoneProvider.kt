@@ -50,9 +50,10 @@ class DonghuaZoneProvider : MainAPI() {
         val heading = parents().take(6)
             .firstOrNull { it.select("h2, h3, h4, .post-title, .entry-title").isNotEmpty() }
             ?.select("h2, h3, h4, .post-title, .entry-title")?.firstOrNull()?.text().orEmpty()
-        return cleanTitle(
-            attr("title").ifBlank { text() }.ifBlank { heading }
-        )
+        val ownText = attr("title").ifBlank { text() }
+        val combined = if (heading.isNotBlank() &&
+            !ownText.contains(heading, ignoreCase = true)) "$heading $ownText" else ownText
+        return cleanTitle(combined.ifBlank { heading })
     }
 
     private fun postLinks(doc: org.jsoup.nodes.Document): List<Element> {
