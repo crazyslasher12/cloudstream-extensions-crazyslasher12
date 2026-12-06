@@ -129,6 +129,28 @@ class DonghuaZoneProvider : MainAPI() {
             labelPage += if (labelPage.contains("?")) "&max-results=150" else "?max-results=150"
         }
 
+        // Blogger also exposes every label as a native Atom category feed.
+        // This avoids relying on the visual label-page cards when a theme renders
+        // them client-side or leaves their links out of the initial HTML.
+        val labelPath = labelAnchor?.attr("href")
+            ?.substringAfter("/search/label/", "")
+            ?.substringBefore("?")
+            ?.takeIf { it.isNotBlank() }
+        val categoryFeed = "$mainUrl/feeds/posts/default/-/${labelPath ?: encodedLabel}?alt=atom&max-results=150"
+        try {
+            val feedHtml = app.get(categoryFeed, referer = pageUrl).text
+            val feedDoc = Jsoup.parse(feedHtml, categoryFeed, org.jsoup.parser.Parser.xmlParser())
+            for (entry in feedDoc.select("entry")) {
+                val entryTitle = entry.selectFirst("title")?.text().orEmpty()
+                val href = entry.selectFirst("link[rel=alternate][href]")?.attr("href")
+                    ?: entry.selectFirst("link[href]")?.attr("href")
+                    ?: continue
+                addIfEpisode(org.jsoup.nodes.Element("a").attr("href", href).text(entryTitle))
+            }
+        } catch (_: Exception) {
+            // Continue with the HTML label page and general feed fallbacks.
+        }
+
         val visitedLabelPages = mutableSetOf<String>()
         for (page in 0 until 20) {
             if (!visitedLabelPages.add(labelPage)) break
@@ -192,6 +214,24 @@ class DonghuaZoneProvider : MainAPI() {
         return found.values.sortedBy { postNumber(it.text()) ?: Double.MAX_VALUE }
     }
 
+    // Blogger's Atom feed is a reliable fallback when a theme hides its
+    // post cards behind scripts or lazy-loaded markup that Jsoup cannot see.
+    private fun parseFeedCards(feedHtml: String, feedUrl: String): List<SearchResponse> {
+        val feed = Jsoup.parse(feedHtml, feedUrl, org.jsoup.parser.Parser.xmlParser())
+        return feed.select("entry").mapNotNull { entry ->
+            val href = entry.selectFirst("link[rel=alternate][href]")?.attr("href")
+                ?: entry.selectFirst("link[href]")?.attr("href")
+                ?: return@mapNotNull null
+            val absolute = absoluteUrl(href, feedUrl)?.substringBefore("#") ?: return@mapNotNull null
+            if (!postPath.matches(absolute)) return@mapNotNull null
+            val title = cleanTitle(entry.selectFirst("title")?.text().orEmpty())
+            if (title.isBlank() || title.length > 180) return@mapNotNull null
+            newAnimeSearchResponse(title, absolute) {
+                addDubStatus(dubExist = false, subExist = true)
+            }
+        }.distinctBy { it.url }
+    }
+
     private fun parseCards(html: String, pageUrl: String): List<SearchResponse> {
         val doc = Jsoup.parse(html, pageUrl)
         val results = linkedMapOf<String, SearchResponse>()
@@ -201,9 +241,9 @@ class DonghuaZoneProvider : MainAPI() {
                 it.select("img").isNotEmpty() && it.text().length < 700
             } ?: anchor.parent() ?: anchor
             val title = cleanTitle(
-                anchor.attr("title").takeIf { it.isNotBlank() }
-                    ?: anchor.text().takeIf { it.isNotBlank() }
-                    ?: card.select("h2, h3, h4, .post-title, .entry-title").firstOrNull()?.text().orEmpty()
+                anchor.postTitle().ifBlank {
+                    card.select("h2, h3, h4, .post-title, .entry-title").firstOrNull()?.text().orEmpty()
+                }
             )
             if (title.isBlank() || title.length > 180) continue
             val poster = card.imageUrl(pageUrl) ?: anchor.imageUrl(pageUrl)
@@ -218,7 +258,13 @@ class DonghuaZoneProvider : MainAPI() {
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse? {
         val target = if (page <= 1) "$mainUrl/" else "$mainUrl/search?max-results=24"
         val html = app.get(target, referer = mainUrl).text
-        val results = parseCards(html, target)
+        var results = parseCards(html, target)
+        if (results.isEmpty()) {
+            val feedUrl = "$mainUrl/feeds/posts/default?alt=atom&max-results=50"
+            results = runCatching {
+                parseFeedCards(app.get(feedUrl, referer = mainUrl).text, feedUrl)
+            }.getOrDefault(emptyList())
+        }
         return newHomePageResponse(request.name, results, hasNext = results.size >= 20 && page < 5)
     }
 
@@ -226,7 +272,15 @@ class DonghuaZoneProvider : MainAPI() {
         val encoded = URLEncoder.encode(query.trim(), "UTF-8")
         val target = "$mainUrl/search?q=$encoded"
         val html = app.get(target, referer = mainUrl).text
-        return parseCards(html, target)
+        val pageResults = parseCards(html, target)
+        if (pageResults.isNotEmpty()) return pageResults
+
+        // Search-index pages can return an empty card shell on Blogger themes.
+        // Query the native Atom search feed before reporting no results.
+        val feedUrl = "$mainUrl/feeds/posts/default?q=$encoded&alt=atom&max-results=50"
+        return runCatching {
+            parseFeedCards(app.get(feedUrl, referer = mainUrl).text, feedUrl)
+        }.getOrDefault(emptyList())
     }
 
     override suspend fun load(url: String): LoadResponse? {
