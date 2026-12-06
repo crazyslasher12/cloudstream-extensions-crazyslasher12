@@ -70,27 +70,38 @@ class MisterDonghuaProvider : MainAPI() {
     }
 
     private fun parseEpisodes(document: org.jsoup.nodes.Document, currentUrl: String): List<Episode> {
-        val rows = document.select(
-            "div.eplister ul li, div.episodelist ul li, ul.episodelist li, div.ep_list ul li, .bixbox.bxcl ul li"
-        )
-        return rows.mapNotNull { row ->
-            val anchor = row.selectFirst("a[href]")
-            val episodeUrl = anchor?.let { fixUrlNull(it.attr("href")) }
-                ?: if (row.hasClass("selected") || row.selectFirst(".playinfo") != null) currentUrl else null
-                ?: return@mapNotNull null
+        // Mister Donghua has used several episode-list layouts. The current
+        // theme also renders episode anchors outside the older .eplister/.bxcl
+        // wrappers, so collect both known list rows and direct episode links.
+        val anchors = linkedMapOf<String, Element>()
+        document.select(
+            "div.eplister ul li a[href], div.episodelist ul li a[href], ul.episodelist li a[href], " +
+                "div.ep_list ul li a[href], .bixbox.bxcl ul li a[href], " +
+                "a[href*='-episode-'], a[href*='/episode/']"
+        ).forEach { anchor ->
+            val href = fixUrlNull(anchor.attr("href")) ?: return@forEach
+            if (!href.contains(mainUrl, true)) return@forEach
+            if (!Regex("(?i)(?:-episode-|/episode/)\\d+").containsMatchIn(href)) return@forEach
+            anchors[href] = anchor
+        }
 
-            val label = anchor?.attr("title")?.ifBlank { anchor.text() }?.trim()
-                .orEmpty().ifBlank { row.text().trim() }
-            val numberText = row.selectFirst(".epl-num")?.text().orEmpty().ifBlank { label }
-            val number = Regex("(?i)(?:episode|ep)\\s*[-:# ]*(\\d+)")
+        return anchors.map { (episodeUrl, anchor) ->
+            val row = anchor.parent()
+            val label = anchor.attr("title").ifBlank { anchor.text() }.trim()
+                .ifBlank { row?.text()?.trim().orEmpty() }
+            val numberText = row?.selectFirst(".epl-num")?.text().orEmpty().ifBlank { label }
+            val number = Regex("(?i)(?:episode|ep)[^0-9]*(\\d+)")
                 .find(numberText)?.groupValues?.getOrNull(1)?.toIntOrNull()
+                ?: Regex("(?i)(?:-episode-|/episode/)(\\d+)")
+                    .find(episodeUrl)?.groupValues?.getOrNull(1)?.toIntOrNull()
                 ?: Regex("\\d+").find(numberText)?.value?.toIntOrNull()
 
             newEpisode(episodeUrl) {
-                name = label.ifBlank { number?.let { "Episode $it" } ?: "Episode" }
+                name = number?.let { "Episode $it" } ?: label.ifBlank { "Episode" }
                 episode = number
             }
-        }.distinctBy { it.data }.reversed()
+        }.distinctBy { it.data }
+            .sortedWith(compareBy({ it.episode ?: Int.MAX_VALUE }, { it.name ?: "" }))
     }
 
     override suspend fun load(url: String): LoadResponse? {
