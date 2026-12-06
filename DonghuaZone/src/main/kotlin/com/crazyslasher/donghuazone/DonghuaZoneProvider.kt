@@ -359,16 +359,29 @@ class DonghuaZoneProvider : MainAPI() {
                 subtitleCallback(SubtitleFile(label, subtitleUrl))
             }
 
+            var foundLink = false
             for (embed in candidates) {
                 try {
-                    if (loadExtractor(embed, referer = episodeUrl, subtitleCallback, callback)) {
-                        return true
+                    val lower = embed.lowercase()
+                    val directType = when {
+                        Regex("""\\.m3u8(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.M3U8
+                        Regex("""\\.(?:mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.VIDEO
+                        Regex("""\\.mpd(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.DASH
+                        else -> null
+                    }
+                    if (directType != null) {
+                        callback(newExtractorLink(source = name, name = "DonghuaZone", url = embed, type = directType) {
+                            referer = episodeUrl
+                        })
+                        foundLink = true
+                    } else if (loadExtractor(embed, referer = episodeUrl, subtitleCallback, callback)) {
+                        foundLink = true
                     }
                 } catch (_: Exception) {
                     // Continue to the next advertised server if one mirror is blocked.
                 }
             }
-            return false
+            return foundLink
         }
 
         if (tryEpisodePage(requestedUrl)) return true
