@@ -29,7 +29,7 @@ class DonghuaZoneProvider : MainAPI() {
     }
 
     private fun Element.imageUrl(base: String): String? {
-        val image = selectFirst("img") ?: return null
+        val image = select("img").firstOrNull() ?: return null
         val raw = listOf("data-src", "data-lazy-src", "data-original", "src")
             .firstNotNullOfOrNull { key ->
                 image.attr(key).takeIf { it.isNotBlank() && !it.startsWith("data:") }
@@ -63,12 +63,12 @@ class DonghuaZoneProvider : MainAPI() {
         for (anchor in postLinks(doc)) {
             val href = anchor.absUrl("href").substringBefore("#")
             val card = anchor.parents().take(5).firstOrNull {
-                it.selectFirst("img") != null && it.text().length < 700
+                it.select("img").isNotEmpty() && it.text().length < 700
             } ?: anchor.parent() ?: anchor
             val title = cleanTitle(
                 anchor.attr("title").takeIf { it.isNotBlank() }
                     ?: anchor.text().takeIf { it.isNotBlank() }
-                    ?: card.selectFirst("h2, h3, h4, .post-title, .entry-title")?.text().orEmpty()
+                    ?: card.select("h2, h3, h4, .post-title, .entry-title").firstOrNull()?.text().orEmpty()
             )
             if (title.isBlank() || title.length > 180) continue
             val poster = card.imageUrl(pageUrl) ?: anchor.imageUrl(pageUrl)
@@ -99,22 +99,22 @@ class DonghuaZoneProvider : MainAPI() {
         val html = app.get(pageUrl, referer = mainUrl).text
         val doc = Jsoup.parse(html, pageUrl)
         val title = cleanTitle(
-            doc.selectFirst("h1.post-title, h1.entry-title, h1")?.text()?.trim()
-                ?: doc.selectFirst("meta[property=og:title]")?.attr("content")?.trim()
+            doc.select("h1.post-title, h1.entry-title, h1").firstOrNull()?.text()?.trim()
+                ?: doc.select("meta[property=og:title]").firstOrNull()?.attr("content")?.trim()
                 ?: return null
         )
         if (title.isBlank()) return null
 
-        val metadataPoster: String = doc.selectFirst("meta[property=og:image]")?.attr("content")
+        val metadataPoster: String = doc.select("meta[property=og:image]").firstOrNull()?.attr("content")
             ?.takeIf { it.isNotBlank() }
-            ?: doc.selectFirst("meta[name=twitter:image]")?.attr("content").orEmpty()
-        val bodyPoster: String? = doc.selectFirst(".post-body img, .entry-content img, article img")
+            ?: doc.select("meta[name=twitter:image]").firstOrNull()?.attr("content").orEmpty()
+        val bodyPoster: String? = doc.select(".post-body img, .entry-content img, article img").firstOrNull()
             ?.let { image -> absoluteUrl(image.attr("data-src").ifBlank { image.attr("src") }, pageUrl) }
         val poster: String? = absoluteUrl(metadataPoster, pageUrl) ?: bodyPoster
 
-        val plot = doc.selectFirst("meta[name=description]")?.attr("content")
+        val plot = doc.select("meta[name=description]").firstOrNull()?.attr("content")
             ?.takeIf { it.isNotBlank() }
-            ?: doc.selectFirst(".post-body, .entry-content")?.text()?.take(500)
+            ?: doc.select(".post-body, .entry-content").firstOrNull()?.text()?.take(500)
 
         val seriesTitle = title.replace(
             Regex("(?i)\\s*(?:episode|eps?\\.?|ep\\.?)\\s*\\d+.*$"), ""
