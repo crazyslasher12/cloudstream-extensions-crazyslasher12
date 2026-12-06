@@ -1,4 +1,4 @@
-version = 7
+version = 8
 
 cloudstream {
     description = "Browse DonghuaZone's latest donghua episodes and supported video servers."
