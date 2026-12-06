@@ -194,54 +194,113 @@ class DonghuaZoneProvider : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-        val pageUrl = absoluteUrl(data) ?: return false
-        val html = app.get(pageUrl, referer = mainUrl).text
-        val doc = Jsoup.parse(html, pageUrl)
-        val candidates = linkedSetOf<String>()
+        val requestedUrl = absoluteUrl(data) ?: return false
 
-        val playerSelectors = listOf(
-            "iframe[src]", "iframe[data-src]", "video source[src]", "video source[data-src]",
-            "[data-embed]", "[data-player-url]", ".player [data-src]", "#player [data-src]",
-            ".video-player [data-src]", ".server-list [data-src]", ".player-option[data-src]"
-        )
-        for (element in doc.select(playerSelectors.joinToString(","))) {
-            for (attribute in listOf("src", "data-src", "data-embed", "data-player-url", "data-url")) {
-                val resolved = absoluteUrl(element.attr(attribute), pageUrl) ?: continue
-                if (resolved != pageUrl && !resolved.contains("blogger.com", true) &&
-                    !resolved.contains("googleusercontent.com", true)) {
+        suspend fun tryEpisodePage(episodeUrl: String): Boolean {
+            val html = app.get(episodeUrl, referer = mainUrl).text
+            val doc = Jsoup.parse(html, episodeUrl)
+            val candidates = linkedSetOf<String>()
+
+            val selectors = listOf(
+                "iframe[src]", "iframe[data-src]", "iframe[data-lazy-src]",
+                "video[src]", "video source[src]", "video source[data-src]",
+                "source[src]", "source[data-src]", "[data-embed]", "[data-player-url]",
+                "[data-video]", "[data-video-url]", "[data-link]", "[data-href]",
+                ".player [data-src]", "#player [data-src]", ".video-player [data-src]",
+                ".server-list [data-src]", ".player-option[data-src]"
+            )
+            for (element in doc.select(selectors.joinToString(","))) {
+                for (attribute in listOf(
+                    "src", "data-src", "data-lazy-src", "data-embed", "data-player-url",
+                    "data-video", "data-video-url", "data-link", "data-href", "data-url"
+                )) {
+                    val resolved = absoluteUrl(element.attr(attribute), episodeUrl) ?: continue
+                    if (resolved != episodeUrl) candidates.add(resolved)
+                }
+            }
+
+            // Some Blogger themes store the active server URL on a tab/button rather
+            // than in an iframe until the viewer clicks it.
+            for (element in doc.select("*")) {
+                for (attribute in element.attributes()) {
+                    val key = attribute.key.lowercase()
+                    if (listOf("src", "url", "embed", "video", "player", "link", "iframe")
+                            .none { key.contains(it) }) continue
+                    val raw = attribute.value
+                    if (!raw.contains("http", true) && !raw.startsWith("//")) continue
+                    val resolved = absoluteUrl(raw, episodeUrl) ?: continue
+                    if (resolved != episodeUrl) candidates.add(resolved)
+                }
+            }
+
+            // Read player configuration embedded in inline scripts as well.
+            val urlPattern = Regex("""(?i)["']((?:https?:)?//[^"'\\s<>]+)["']""")
+            for (script in doc.select("script")) {
+                val source = script.data().ifBlank { script.html() }
+                if (!Regex("(?i)(player|video|embed|episode|server|source)").containsMatchIn(source)) continue
+                for (match in urlPattern.findAll(source)) {
+                    val resolved = absoluteUrl(match.groupValues[1], episodeUrl) ?: continue
+                    val host = runCatching { URL(resolved).host.lowercase() }.getOrNull().orEmpty()
+                    if (host.isBlank() || host.contains("donghuazone.com") ||
+                        host.contains("facebook.com") || host.contains("whatsapp.com") ||
+                        host.contains("telegram.me") || host.contains("google-analytics") ||
+                        host.contains("doubleclick")) continue
+                    if (resolved.substringBefore("?").matches(Regex("(?i).+\\.(png|jpe?g|gif|webp|svg|css|js)$"))) continue
                     candidates.add(resolved)
                 }
             }
-        }
 
-        for (anchor in doc.select(".player a[href], #player a[href], .video-player a[href], .server-list a[href], .post-body a[href], .entry-content a[href]")) {
-            val label = anchor.text().trim()
-            val raw = anchor.absUrl("href")
-            if (raw.isBlank() || label.contains("download", true)) continue
-            val host = runCatching { URL(raw).host }.getOrNull().orEmpty()
-            if (host.isNotBlank() && !host.contains("donghuazone.com", true) &&
-                !host.contains("blogger.com", true) && !host.contains("googleusercontent.com", true)) {
-                candidates.add(raw)
-            }
-        }
-
-        var found = false
-        for (embed in candidates) {
-            try {
-                if (loadExtractor(embed, referer = pageUrl, subtitleCallback, callback)) {
-                    found = true
+            for (anchor in doc.select(
+                ".player a[href], #player a[href], .video-player a[href], .server-list a[href], " +
+                    ".post-body a[href], .entry-content a[href]"
+            )) {
+                val label = anchor.text().trim()
+                val raw = anchor.absUrl("href")
+                if (raw.isBlank() || label.contains("download", true)) continue
+                val host = runCatching { URL(raw).host }.getOrNull().orEmpty()
+                if (host.isNotBlank() && !host.contains("donghuazone.com", true)) {
+                    candidates.add(raw)
                 }
-            } catch (_: Exception) {
-                // A blocked mirror should not prevent trying the remaining advertised players.
             }
+
+            for (track in doc.select("track[src], track[data-src]")) {
+                val raw = track.attr("src").ifBlank { track.attr("data-src") }
+                val subtitleUrl = absoluteUrl(raw, episodeUrl) ?: continue
+                val label = track.attr("label").ifBlank {
+                    track.attr("srclang").ifBlank { "Subtitle" }
+                }
+                subtitleCallback(SubtitleFile(label, subtitleUrl))
+            }
+
+            for (embed in candidates) {
+                try {
+                    if (loadExtractor(embed, referer = episodeUrl, subtitleCallback, callback)) {
+                        return true
+                    }
+                } catch (_: Exception) {
+                    // Continue to the next advertised server if one mirror is blocked.
+                }
+            }
+            return false
         }
 
-        for (track in doc.select("track[src], track[data-src]")) {
-            val raw = track.attr("src").ifBlank { track.attr("data-src") }
-            val subtitleUrl = absoluteUrl(raw, pageUrl) ?: continue
-            val label = track.attr("label").ifBlank { track.attr("srclang").ifBlank { "Subtitle" } }
-            subtitleCallback(SubtitleFile(label, subtitleUrl))
+        if (tryEpisodePage(requestedUrl)) return true
+
+        // The CloudStream provider test can hand loadLinks the series result directly.
+        // A series page has no video itself; resolve its episode posts and test those.
+        val seriesHtml = app.get(requestedUrl, referer = mainUrl).text
+        val seriesDoc = Jsoup.parse(seriesHtml, requestedUrl)
+        val title = cleanTitle(
+            seriesDoc.select("h1.post-title, h1.entry-title, h1").firstOrNull()?.text().orEmpty()
+        )
+        if (title.isBlank() || postNumber(title) != null) return false
+
+        val episodes = relatedEpisodeLinks(seriesDoc, requestedUrl, title)
+        for (episode in episodes.take(8)) {
+            val episodeUrl = episode.absUrl("href")
+            if (episodeUrl.isNotBlank() && episodeUrl != requestedUrl &&
+                tryEpisodePage(episodeUrl)) return true
         }
-        return found
+        return false
     }
 }
