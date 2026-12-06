@@ -388,11 +388,11 @@ class DonghuaZoneProvider : MainAPI() {
             // Read player configuration embedded in inline scripts and button
             // handlers. Some Blogger themes only reveal the selected server after
             // JavaScript decodes an encoded payload or assigns an iframe on click.
-            val urlPattern = Regex("""(?i)(?:https?:)?//[^"'\\s<>\\\\]+""")
+            val urlPattern = Regex("""(?i)(?:https?:)?//[^"'\s<>\\]+""")
             val payloads = mutableListOf<String>()
             fun collectUrls(rawValue: String) {
                 val normalized = rawValue
-                    .replace("\\\\/", "/")
+                    .replace("\\/", "/")
                     .replace("\\u0026", "&")
                     .replace("&amp;", "&")
                 val decodedUrl = runCatching { URLDecoder.decode(normalized, "UTF-8") }.getOrDefault(normalized)
@@ -408,7 +408,7 @@ class DonghuaZoneProvider : MainAPI() {
                         candidates.add(resolved)
                     }
                 }
-                val encodedPattern = Regex("""(?i)(?:atob\\s*\\(\\s*|base64(?:_decode)?\\s*\\(\\s*|data-encoded\\s*=\\s*["'])["']?([A-Za-z0-9+/=_-]{24,})""")
+                val encodedPattern = Regex("""(?i)(?:atob\s*\(\s*|base64(?:_decode)?\s*\(\s*|data-encoded\s*=\s*["'])["']?([A-Za-z0-9+/=_-]{24,})""")
                 encodedPattern.findAll(rawValue).forEach { payloads.add(it.groupValues[1]) }
             }
 
