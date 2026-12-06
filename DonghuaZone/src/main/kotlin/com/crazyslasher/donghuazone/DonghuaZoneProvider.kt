@@ -6,6 +6,7 @@ import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import java.net.URL
 import java.net.URLEncoder
+import java.net.URLDecoder
 
 class DonghuaZoneProvider : MainAPI() {
     override var mainUrl = "https://www.donghuazone.com"
@@ -384,21 +385,67 @@ class DonghuaZoneProvider : MainAPI() {
                 }
             }
 
-            // Read player configuration embedded in inline scripts as well.
-            val urlPattern = Regex("""(?i)["']((?:https?:)?//[^"'\\s<>]+)["']""")
+            // Read player configuration embedded in inline scripts and button
+            // handlers. Some Blogger themes only reveal the selected server after
+            // JavaScript decodes an encoded payload or assigns an iframe on click.
+            val urlPattern = Regex("""(?i)(?:https?:)?//[^"'\\s<>\\\\]+""")
+            val payloads = mutableListOf<String>()
+            fun collectUrls(rawValue: String) {
+                val normalized = rawValue
+                    .replace("\\\\/", "/")
+                    .replace("\\u0026", "&")
+                    .replace("&amp;", "&")
+                val decodedUrl = runCatching { URLDecoder.decode(normalized, "UTF-8") }.getOrDefault(normalized)
+                for (candidate in listOf(normalized, decodedUrl)) {
+                    for (match in urlPattern.findAll(candidate)) {
+                        val resolved = absoluteUrl(match.value, episodeUrl) ?: continue
+                        val host = runCatching { URL(resolved).host.lowercase() }.getOrNull().orEmpty()
+                        if (host.isBlank() || host.contains("donghuazone.com") ||
+                            host.contains("facebook.com") || host.contains("whatsapp.com") ||
+                            host.contains("telegram.me") || host.contains("google-analytics") ||
+                            host.contains("doubleclick")) continue
+                        if (resolved.substringBefore("?").matches(Regex("(?i).+\\.(png|jpe?g|gif|webp|svg|css|js)$"))) continue
+                        candidates.add(resolved)
+                    }
+                }
+                val encodedPattern = Regex("""(?i)(?:atob\\s*\\(\\s*|base64(?:_decode)?\\s*\\(\\s*|data-encoded\\s*=\\s*["'])["']?([A-Za-z0-9+/=_-]{24,})""")
+                encodedPattern.findAll(rawValue).forEach { payloads.add(it.groupValues[1]) }
+            }
+
             for (script in doc.select("script")) {
                 val source = script.data().ifBlank { script.html() }
-                if (!Regex("(?i)(player|video|embed|episode|server|source)").containsMatchIn(source)) continue
-                for (match in urlPattern.findAll(source)) {
-                    val resolved = absoluteUrl(match.groupValues[1], episodeUrl) ?: continue
-                    val host = runCatching { URL(resolved).host.lowercase() }.getOrNull().orEmpty()
-                    if (host.isBlank() || host.contains("donghuazone.com") ||
-                        host.contains("facebook.com") || host.contains("whatsapp.com") ||
-                        host.contains("telegram.me") || host.contains("google-analytics") ||
-                        host.contains("doubleclick")) continue
-                    if (resolved.substringBefore("?").matches(Regex("(?i).+\\.(png|jpe?g|gif|webp|svg|css|js)$"))) continue
-                    candidates.add(resolved)
+                if (!Regex("(?i)(player|video|embed|episode|server|source|iframe)").containsMatchIn(source)) continue
+                collectUrls(source)
+            }
+            for (element in doc.select("*")) {
+                for (attribute in element.attributes()) {
+                    val key = attribute.key.lowercase()
+                    if (key.contains("click") || key.contains("player") || key.contains("video") ||
+                        key.contains("embed") || key.contains("server") || key.contains("url") ||
+                        key.contains("data-encoded")) {
+                        collectUrls(attribute.value)
+                    }
                 }
+            }
+
+            // Decode Base64 payloads referenced by JavaScript server buttons,
+            // then inspect the decoded HTML/JSON for iframe and stream URLs.
+            val broadBase64 = Regex("""(?<![A-Za-z0-9+/])([A-Za-z0-9+/]{40,}={0,2})(?![A-Za-z0-9+/])""")
+            for (script in doc.select("script")) {
+                val source = script.data().ifBlank { script.html() }
+                broadBase64.findAll(source).forEach { payloads.add(it.groupValues[1]) }
+            }
+            for (payload in payloads.distinct()) {
+                val decoded = runCatching { base64Decode(payload) }.getOrNull()
+                    ?.takeIf { it.isNotBlank() && it != payload } ?: continue
+                val decodedDoc = Jsoup.parse(decoded, episodeUrl)
+                for (frame in decodedDoc.select("iframe[src], iframe[data-src], video[src], source[src], a[href]")) {
+                    val raw = listOf("src", "data-src", "href")
+                        .firstNotNullOfOrNull { key -> frame.attr(key).takeIf { it.isNotBlank() } }
+                        ?: continue
+                    absoluteUrl(raw, episodeUrl)?.let(candidates::add)
+                }
+                collectUrls(decoded)
             }
 
             // AnimeXin and DonghuaStream providers use this same player pattern:
