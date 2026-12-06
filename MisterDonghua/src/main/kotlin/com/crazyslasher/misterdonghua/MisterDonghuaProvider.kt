@@ -29,20 +29,58 @@ class MisterDonghuaProvider : MainAPI() {
         return fixUrlNull(raw.substringBefore("?"))
     }
 
-    private fun Element.toSearchResult(): SearchResponse? {
+    private fun normalizeTitle(value: String): String =
+        value.lowercase()
+            .replace(Regex("[^a-z0-9]+"), " ")
+            .trim()
+            .replace(Regex("\\s+"), " ")
+
+    private fun matchesSearch(title: String, query: String): Boolean {
+        val queryWords = normalizeTitle(query).split(" ").filter { it.isNotBlank() }
+        val titleWords = normalizeTitle(title).split(" ").filter { it.isNotBlank() }
+        if (queryWords.isEmpty() || titleWords.isEmpty()) return false
+
+        val allWordsMatch = queryWords.all { queryWord ->
+            titleWords.any { titleWord ->
+                titleWord == queryWord ||
+                    (queryWord.length >= 3 && titleWord.startsWith(queryWord))
+            }
+        }
+        if (allWordsMatch) return true
+
+        // Preserve common initialism searches such as BTTH.
+        val acronym = titleWords.joinToString("") { it.take(1) }
+        return queryWords.size == 1 && queryWords[0].length >= 2 &&
+            acronym.startsWith(queryWords[0])
+    }
+
+    private fun Element.toSearchResult(query: String? = null): SearchResponse? {
         val anchor = selectFirst("a[href]") ?: return null
         val rawUrl = fixUrlNull(anchor.attr("href")) ?: return null
-        val seriesUrl = rawUrl
-            .replace(Regex("(?i)-episode-\\d+[^/]*$"), "")
-            .let { if (it.contains("/anime/")) it else "$mainUrl/anime/${it.substringAfterLast("/")}" }
-            .trimEnd('/')
+        val cleanUrl = rawUrl.substringBefore("?").substringBefore("#").trimEnd('/')
+        val path = runCatching { java.net.URI(cleanUrl).path.orEmpty() }.getOrDefault("")
+        val seriesUrl = when {
+            path.contains("/anime/") -> cleanUrl
+            Regex("(?i)-episode-\\d+").containsMatchIn(path) -> {
+                val slug = path.substringAfterLast("/")
+                    .replace(Regex("(?i)-episode-\\d+.*$"), "")
+                    .trim('/')
+                if (slug.isBlank()) return null
+                "$mainUrl/anime/$slug"
+            }
+            else -> {
+                val slug = path.substringAfterLast("/").trim('/')
+                if (slug.isBlank()) return null
+                "$mainUrl/anime/$slug"
+            }
+        }
 
         val title = anchor.attr("title").ifBlank {
             selectFirst(".tt h2, .tt, h2, h3")?.text().orEmpty()
         }.ifBlank {
             selectFirst("img[alt]")?.attr("alt").orEmpty()
         }.trim()
-        if (title.isBlank()) return null
+        if (title.isBlank() || (query != null && !matchesSearch(title, query))) return null
 
         return newAnimeSearchResponse(title, "$seriesUrl/", TvType.Anime) {
             posterUrl = this@toSearchResult.posterUrl()
@@ -64,9 +102,13 @@ class MisterDonghuaProvider : MainAPI() {
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
-        val encoded = URLEncoder.encode(query, "UTF-8")
+        if (query.isBlank()) return emptyList()
+        val encoded = URLEncoder.encode(query.trim(), "UTF-8")
         val html = app.get("$mainUrl/?s=$encoded", referer = mainUrl).text
-        return parseCards(html)
+        return Jsoup.parse(html, mainUrl)
+            .select("article.bs > div.bsx, article.bs .bsx")
+            .mapNotNull { it.toSearchResult(query.trim()) }
+            .distinctBy { it.url }
     }
 
     private fun parseEpisodes(document: org.jsoup.nodes.Document, currentUrl: String): List<Episode> {
