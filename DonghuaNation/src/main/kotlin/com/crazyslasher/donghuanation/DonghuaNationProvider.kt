@@ -15,15 +15,11 @@ class DonghuaNationProvider : MainAPI() {
     override val hasQuickSearch = true
     override val supportedTypes = setOf(TvType.Anime, TvType.OVA, TvType.Movie)
 
-    // The site renders these catalogue panels on its homepage. Keep the panel
-    // key as request data and select that panel from the server-rendered HTML.
-    // Keep the five useful catalogue sections exposed by the source site.
+    // Keep the two proven homepage rows: newest episodes first, then popular titles.
+    // Each row requests its matching server-rendered panel rather than mixing catalogues.
     override val mainPage = listOf(
-        MainPageData("New Releases", "$mainUrl/#new-release", false),
-        MainPageData("Popular Now", "$mainUrl/#popular", false),
-        MainPageData("Airing Schedule", "$mainUrl/#schedule", false),
-        MainPageData("Coming Soon", "$mainUrl/#future", false),
-        MainPageData("Browse All", "$mainUrl/#all", false)
+        MainPageData("Latest Episodes", "new-release", false),
+        MainPageData("Popular", "popular", false)
     )
 
     private fun absoluteUrl(raw: String, baseUrl: String = mainUrl): String? {
@@ -140,13 +136,13 @@ class DonghuaNationProvider : MainAPI() {
     }
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse? {
-        val panel = request.data.substringAfter('#', "").takeIf { it.isNotBlank() }
-        val target = when (panel) {
-            "new-release", "popular" -> {
-                val pageParam = if (page > 1) "&nr_pg=$page" else ""
-                "$mainUrl/?ru_tab=$panel$pageParam"
-            }
-            else -> pageUrl(mainUrl, page)
+        val panel = request.data.takeIf { it == "new-release" || it == "popular" }
+        val target = if (panel != null) {
+            val pageKey = if (panel == "popular") "pop_pg" else "nr_pg"
+            val pageParam = if (page > 1) "&$pageKey=$page" else ""
+            "$mainUrl/?ru_tab=$panel$pageParam"
+        } else {
+            pageUrl(mainUrl, page)
         }
         val html = app.get(target, referer = mainUrl).text
         val results = parseCards(html, target, panel)
