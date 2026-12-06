@@ -72,28 +72,90 @@ class DonghuaZoneProvider : MainAPI() {
         pageUrl: String,
         seriesTitle: String
     ): List<Element> {
-        val onPage = postLinks(doc).filter { anchor ->
-            val candidate = anchor.postTitle()
-            candidate.contains(seriesTitle, ignoreCase = true) &&
-                postNumber(candidate.ifBlank { anchor.attr("href") }) != null
-        }.toMutableList()
+        val normalizedSeries = seriesTitle.lowercase()
+            .replace(Regex("[^a-z0-9]+"), " ").trim()
+        val seriesSlug = normalizedSeries.replace(" ", "-")
+        val found = linkedMapOf<String, Element>()
 
-        // Blogger series pages often render the episode index through a theme widget,
-        // not as ordinary post cards. Query Blogger's own search page as a fallback.
-        if (onPage.size < 2) {
-            val query = URLEncoder.encode(seriesTitle, "UTF-8")
-            val searchUrl = "$mainUrl/search?q=$query"
-            val searchHtml = app.get(searchUrl, referer = pageUrl).text
-            val searchDoc = Jsoup.parse(searchHtml, searchUrl)
-            for (anchor in postLinks(searchDoc)) {
-                val candidate = anchor.postTitle()
-                if (candidate.contains(seriesTitle, ignoreCase = true) &&
-                    postNumber(candidate.ifBlank { anchor.attr("href") }) != null) {
-                    onPage.add(anchor)
-                }
+        fun addIfEpisode(anchor: Element) {
+            val href = anchor.absUrl("href").ifBlank {
+                absoluteUrl(anchor.attr("href"), pageUrl).orEmpty()
+            }.substringBefore("#")
+            if (href.isBlank() || !postPath.matches(href) ||
+                !href.contains("donghuazone.com", true)) return
+
+            val titleText = anchor.postTitle().ifBlank {
+                anchor.selectFirst("img[alt]")?.attr("alt").orEmpty()
+            }
+            val combined = "$titleText $href"
+            if (postNumber(combined) == null) return
+
+            val normalizedTitle = titleText.lowercase()
+                .replace(Regex("[^a-z0-9]+"), " ").trim()
+            val slug = href.substringAfterLast('/').substringBefore(".html").lowercase()
+            val sameSeries = normalizedTitle.contains(normalizedSeries) ||
+                slug.contains(seriesSlug) ||
+                (normalizedSeries.split(" ").filter { it.length > 2 }
+                    .count { normalizedTitle.contains(it) || slug.contains(it.replace(" ", "-")) } >= 2)
+            if (sameSeries) {
+                found[href] = org.jsoup.nodes.Element("a")
+                    .attr("href", href)
+                    .text(titleText.ifBlank { "$seriesTitle Episode ${postNumber(combined)?.toInt()}" })
             }
         }
-        return onPage.distinctBy { it.absUrl("href").substringBefore("#") }
+
+        // First collect real episode post links from the series page and its episode
+        // list containers. The page's recommendation widgets are deliberately not
+        // treated as episodes unless their title/slug identifies this series.
+        val roots = doc.select(".post-body, .entry-content, article, .episode-list, .episodes, #episodes")
+        val scopedAnchors = if (roots.isNotEmpty()) {
+            roots.flatMap { it.select("a[href]") }
+        } else {
+            doc.select("a[href]").toList()
+        }
+        scopedAnchors.distinctBy { it.absUrl("href") }.forEach(::addIfEpisode)
+
+        // Blogger may render the episode index in a widget that CloudStream's
+        // static HTML response omits. Its Atom feed is the canonical list of posts.
+        val feedUrls = listOf(
+            "$mainUrl/feeds/posts/default?alt=atom&max-results=500",
+            "$mainUrl/feeds/posts/default?alt=atom&max-results=150"
+        )
+        for (feedUrl in feedUrls) {
+            try {
+                val feedHtml = app.get(feedUrl, referer = pageUrl).text
+                val feedDoc = Jsoup.parse(feedHtml, feedUrl, org.jsoup.parser.Parser.xmlParser())
+                for (entry in feedDoc.select("entry")) {
+                    val entryTitle = entry.selectFirst("title")?.text().orEmpty()
+                    val href = entry.selectFirst("link[rel=alternate]")?.attr("href")
+                        ?: entry.selectFirst("link[href]")?.attr("href")
+                        ?: continue
+                    val synthetic = org.jsoup.nodes.Element("a")
+                        .attr("href", href)
+                        .text(entryTitle)
+                    addIfEpisode(synthetic)
+                }
+                if (found.size >= 2) break
+            } catch (_: Exception) {
+                // Feed endpoints can be disabled; keep trying other discovery paths.
+            }
+        }
+
+        // Blogger's regular search results are a final fallback. Search by the exact
+        // series title, then validate both the episode number and series identity.
+        if (found.size < 2) {
+            val query = URLEncoder.encode(seriesTitle, "UTF-8")
+            val searchUrl = "$mainUrl/search?q=$query"
+            try {
+                val searchHtml = app.get(searchUrl, referer = pageUrl).text
+                val searchDoc = Jsoup.parse(searchHtml, searchUrl)
+                postLinks(searchDoc).forEach(::addIfEpisode)
+            } catch (_: Exception) {
+                // A failed search must not prevent already discovered episode posts.
+            }
+        }
+
+        return found.values.sortedBy { postNumber(it.text()) ?: Int.MAX_VALUE }
     }
 
     private fun parseCards(html: String, pageUrl: String): List<SearchResponse> {
