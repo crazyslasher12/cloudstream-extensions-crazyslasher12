@@ -155,7 +155,7 @@ class DonghuaZoneProvider : MainAPI() {
             }
         }
 
-        return found.values.sortedBy { postNumber(it.text()) ?: Int.MAX_VALUE }
+        return found.values.sortedBy { postNumber(it.text()) ?: Double.MAX_VALUE }
     }
 
     private fun parseCards(html: String, pageUrl: String): List<SearchResponse> {
