@@ -31,10 +31,10 @@ jobs:
         with:
           validate-wrappers: false
 
-      - name: Verify DonghuaNation compiles
+      - name: Verify native CloudStream plugins compile
         run: gradle make makePluginsJson
 
-      - name: Check DonghuaNation listing pages
+      - name: Check donghua catalogue websites
         run: |
           python3 - <<'PY'
           from urllib.request import Request, urlopen
@@ -43,7 +43,8 @@ jobs:
 
           checks = {
               "DonghuaNation homepage": ("https://donghuanation.com/", r"/anime/"),
-              "DonghuaNation latest releases": ("https://donghuanation.com/?ru_tab=new-release", r"/anime/"),
+              "DonghuaNation recently updated": ("https://donghuanation.com/?ru_tab=all", r"/anime/"),
+              "MisterDonghua homepage": ("https://misterdonghua.com/", r"/anime/"),
           }
 
           for label, (url, pattern) in checks.items():
