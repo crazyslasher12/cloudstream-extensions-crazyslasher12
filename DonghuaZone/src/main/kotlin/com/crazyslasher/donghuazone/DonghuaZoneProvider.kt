@@ -65,6 +65,7 @@ class DonghuaZoneProvider : MainAPI() {
 
     private fun normalizeSeries(value: String): String =
         cleanTitle(value).lowercase()
+            .replace("’", "").replace("'", "")
             .replace(Regex("\\bheavens?\\b"), "heaven")
             .replace(Regex("[^a-z0-9]+"), " ").trim()
 
@@ -85,130 +86,102 @@ class DonghuaZoneProvider : MainAPI() {
         seriesTitle: String
     ): List<Element> {
         val normalizedSeries = normalizeSeries(seriesTitle)
+        val seriesTerms = normalizedSeries.split(" ").filter { it.length > 2 }
         val seriesSlug = normalizedSeries.replace(" ", "-")
         val found = linkedMapOf<String, Element>()
 
         fun addIfEpisode(anchor: Element) {
-            // Synthetic anchors created from Blogger Atom entries have no base URI.
-            // Resolve their href explicitly instead of relying on absUrl().
             val href = absoluteUrl(anchor.attr("href"), pageUrl)?.substringBefore("#") ?: return
             if (!postPath.matches(href) || !href.contains("donghuazone.com", true)) return
 
             val titleText = anchor.postTitle()
             val combined = "$titleText $href"
-            if (postNumber(combined) == null) return
-
+            val number = postNumber(combined) ?: return
             val normalizedTitle = normalizeSeries(titleText)
-            val slug = href.substringAfterLast('/').substringBefore(".html").lowercase()
+            val slug = normalizeSeries(href.substringAfterLast('/').substringBefore(".html"))
+                .replace(" ", "-")
             val sameSeries = normalizedTitle.contains(normalizedSeries) ||
                 slug.contains(seriesSlug) ||
-                (normalizedSeries.split(" ").filter { it.length > 2 }
-                    .count { normalizedTitle.contains(it) || slug.contains(it.replace(" ", "-")) } >= 2)
+                seriesTerms.count { normalizedTitle.contains(it) || slug.contains(it) } >= minOf(2, seriesTerms.size)
             if (sameSeries) {
                 found[href] = org.jsoup.nodes.Element("a")
                     .attr("href", href)
-                    .text(titleText.ifBlank { "$seriesTitle Episode ${postNumber(combined)?.toInt()}" })
+                    .text(titleText.ifBlank { "$seriesTitle Episode ${number.toInt()}" })
             }
         }
 
-        // The site's "Series" link opens a Blogger label page containing the
-        // complete episode catalogue. This is the primary source: unlike the
-        // global feed, it is scoped to this series and is not limited to the
-        // homepage's five latest posts.
-        val seriesTerms = normalizedSeries.split(" ").filter { it.length > 2 }
-        val labelAnchor = doc.select("a[href*=/search/label/]").firstOrNull { anchor ->
-            val label = normalizeSeries(anchor.text() + " " + anchor.attr("href"))
-            seriesTerms.count { label.contains(it) } >= minOf(2, seriesTerms.size)
-        }
-        // DonghuaZone's label names sometimes differ slightly from post titles
-        // (e.g. "Battle Through The Heaven Season 5" vs "Heavens"). The
-        // explicit "Series" label link above is authoritative; this is fallback.
-        val encodedLabel = URLEncoder.encode(seriesTitle, "UTF-8").replace("+", "%20")
-        var labelPage = labelAnchor?.let { absoluteUrl(it.attr("href"), pageUrl) }
-            ?: "$mainUrl/search/label/$encodedLabel"
-        if (!labelPage.contains("max-results=")) {
-            labelPage += if (labelPage.contains("?")) "&max-results=150" else "?max-results=150"
-        }
+        // First use episode links already embedded in the post. DonghuaZone
+        // publishes an "Episode Lainnya" / series list on many episode pages.
+        val roots = doc.select(
+            ".post-body, .entry-content, article, .episode-list, .episodes, " +
+                ".comments, #comments, .comment-content, .comment-body, #Blog1"
+        )
+        val embedded = (roots.flatMap { it.select("a[href]") } + doc.select("a[href]"))
+            .distinctBy { absoluteUrl(it.attr("href"), pageUrl).orEmpty() }
+        embedded.forEach(::addIfEpisode)
 
-        // Blogger also exposes every label as a native Atom category feed.
-        // This avoids relying on the visual label-page cards when a theme renders
-        // them client-side or leaves their links out of the initial HTML.
-        val labelPath = labelAnchor?.attr("href")
-            ?.substringAfter("/search/label/", "")
-            ?.substringBefore("?")
-            ?.takeIf { it.isNotBlank() }
-        val categoryFeed = "$mainUrl/feeds/posts/default/-/${labelPath ?: encodedLabel}?alt=atom&max-results=150"
-        try {
-            val feedHtml = app.get(categoryFeed, referer = pageUrl).text
-            val feedDoc = Jsoup.parse(feedHtml, categoryFeed, org.jsoup.parser.Parser.xmlParser())
-            for (entry in feedDoc.select("entry")) {
-                val entryTitle = entry.selectFirst("title")?.text().orEmpty()
-                val href = entry.selectFirst("link[rel=alternate][href]")?.attr("href")
-                    ?: entry.selectFirst("link[href]")?.attr("href")
-                    ?: continue
-                addIfEpisode(org.jsoup.nodes.Element("a").attr("href", href).text(entryTitle))
+        // If the page supplied a useful episode list, avoid extra requests.
+        // Otherwise ask Blogger for the matching label once.
+        if (found.size < 2) {
+            val labelAnchor = doc.select("a[href*=/search/label/]").firstOrNull { anchor ->
+                val label = normalizeSeries(anchor.text() + " " + anchor.attr("href"))
+                seriesTerms.count { label.contains(it) } >= minOf(2, seriesTerms.size)
             }
-        } catch (_: Exception) {
-            // Continue with the HTML label page and general feed fallbacks.
+            val encodedLabel = URLEncoder.encode(seriesTitle, "UTF-8").replace("+", "%20")
+            val labelPath = labelAnchor?.attr("href")
+                ?.substringAfter("/search/label/", "")
+                ?.substringBefore("?")
+                ?.takeIf { it.isNotBlank() }
+            val labelFeed = "$mainUrl/feeds/posts/default/-/${labelPath ?: encodedLabel}?alt=atom&max-results=50"
+            try {
+                val feedHtml = app.get(labelFeed, referer = pageUrl).text
+                val feedDoc = Jsoup.parse(feedHtml, labelFeed, org.jsoup.parser.Parser.xmlParser())
+                for (entry in feedDoc.select("entry")) {
+                    val title = entry.selectFirst("title")?.text().orEmpty()
+                    val href = entry.selectFirst("link[rel=alternate][href]")?.attr("href")
+                        ?: entry.selectFirst("link[href]")?.attr("href")
+                        ?: continue
+                    addIfEpisode(org.jsoup.nodes.Element("a").attr("href", href).text(title))
+                }
+            } catch (_: Exception) {
+                // Keep embedded links already discovered.
+            }
         }
 
-        val visitedLabelPages = mutableSetOf<String>()
-        for (page in 0 until 20) {
-            if (!visitedLabelPages.add(labelPage)) break
+        // One bounded HTML label-page fallback; do not crawl twenty pages.
+        if (found.size < 2) {
+            val labelAnchor = doc.select("a[href*=/search/label/]").firstOrNull { anchor ->
+                val label = normalizeSeries(anchor.text() + " " + anchor.attr("href"))
+                seriesTerms.count { label.contains(it) } >= minOf(2, seriesTerms.size)
+            }
+            val encodedLabel = URLEncoder.encode(seriesTitle, "UTF-8").replace("+", "%20")
+            val labelPage = labelAnchor?.let { absoluteUrl(it.attr("href"), pageUrl) }
+                ?: "$mainUrl/search/label/$encodedLabel"
             try {
                 val labelHtml = app.get(labelPage, referer = pageUrl).text
-                val labelDoc = Jsoup.parse(labelHtml, labelPage)
-                postLinks(labelDoc).forEach(::addIfEpisode)
-                val next = labelDoc.selectFirst(
-                    "a.blog-pager-older-link[href], a#Blog1_blog-pager-older-link[href], .blog-pager-older-link[href]"
-                )?.let { absoluteUrl(it.attr("href"), labelPage) }
-                if (next.isNullOrBlank() || next in visitedLabelPages) break
-                labelPage = next
+                postLinks(Jsoup.parse(labelHtml, labelPage)).forEach(::addIfEpisode)
             } catch (_: Exception) {
-                break
+                // Keep any results already discovered.
             }
         }
 
-        // Also inspect the current page and its embedded episode navigation.
-        val roots = doc.select(".post-body, .entry-content, article, .episode-list, .episodes, #episodes")
-        val scopedAnchors = roots.flatMap { it.select("a[href]") }
-        val allAnchors = doc.select("a[href]").toList()
-        (scopedAnchors + allAnchors)
-            .distinctBy { absoluteUrl(it.attr("href"), pageUrl).orEmpty() }
-            .forEach(::addIfEpisode)
-
-        // Blogger Atom is retained as a fallback for themes where the series
-        // label is absent or the label page is temporarily unavailable.
-        var startIndex = 1
-        for (feedPage in 0 until 20) {
-            val feedUrl = "$mainUrl/feeds/posts/default?alt=atom&max-results=150&start-index=$startIndex"
+        // Last resort: one small search feed request instead of a 20-page
+        // global Atom crawl, keeping title discovery responsive.
+        if (found.size < 2) {
+            val query = URLEncoder.encode(seriesTitle, "UTF-8")
+            val feedUrl = "$mainUrl/feeds/posts/default?q=$query&alt=atom&max-results=50"
             try {
                 val feedHtml = app.get(feedUrl, referer = pageUrl).text
                 val feedDoc = Jsoup.parse(feedHtml, feedUrl, org.jsoup.parser.Parser.xmlParser())
-                val entries = feedDoc.select("entry")
-                if (entries.isEmpty()) break
-                for (entry in entries) {
-                    val entryTitle = entry.selectFirst("title")?.text().orEmpty()
-                    val href = entry.selectFirst("link[rel=alternate]")?.attr("href")
+                for (entry in feedDoc.select("entry")) {
+                    val title = entry.selectFirst("title")?.text().orEmpty()
+                    val href = entry.selectFirst("link[rel=alternate][href]")?.attr("href")
                         ?: entry.selectFirst("link[href]")?.attr("href")
                         ?: continue
-                    addIfEpisode(org.jsoup.nodes.Element("a").attr("href", href).text(entryTitle))
+                    addIfEpisode(org.jsoup.nodes.Element("a").attr("href", href).text(title))
                 }
-                startIndex += entries.size
-                if (entries.size < 5) break
             } catch (_: Exception) {
-                break
-            }
-        }
-
-        if (found.size < 2) {
-            val query = URLEncoder.encode(seriesTitle, "UTF-8")
-            val searchUrl = "$mainUrl/search?q=$query&max-results=150"
-            try {
-                val searchHtml = app.get(searchUrl, referer = pageUrl).text
-                postLinks(Jsoup.parse(searchHtml, searchUrl)).forEach(::addIfEpisode)
-            } catch (_: Exception) {
-                // Keep any episodes already discovered.
+                // Keep any results already discovered.
             }
         }
 
