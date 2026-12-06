@@ -18,7 +18,7 @@ class DonghuaNationProvider : MainAPI() {
     // Keep the two proven homepage rows: newest episodes first, then popular titles.
     // Each row requests its matching server-rendered panel rather than mixing catalogues.
     override val mainPage = listOf(
-        MainPageData("Latest Episodes", "new-release", false),
+        MainPageData("Latest Episodes", "latest", false),
         MainPageData("Popular", "popular", false)
     )
 
@@ -80,12 +80,25 @@ class DonghuaNationProvider : MainAPI() {
             .trim()
 
     private fun parseCards(html: String, pageUrl: String, panel: String? = null): List<SearchResponse> {
-        // Site redesigns have changed card class names repeatedly. Discover links first,
-        // then use the nearest image-bearing ancestor as the card container.
+        // The default "All" view under Recently Updated is the site's actual
+        // newest-episode order. Do not use the narrower "New Release" filter:
+        // it can surface completed/catalogue entries instead of recent episodes.
         val doc = Jsoup.parse(html, pageUrl)
-        val root = panel?.let { key ->
-            doc.selectFirst(".home-tab-panel[data-tab='$key']")
-        } ?: doc
+        val root = when (panel) {
+            "latest" -> {
+                val heading = doc.select("h1, h2, h3, h4").firstOrNull {
+                    cleanTitle(it.text()).equals("Recently Updated", ignoreCase = true)
+                }
+                heading?.parents()?.firstOrNull { section ->
+                    section.select("a[href*='/anime/'], a[href*='/watch/']").size >= 5
+                }
+            }
+            "popular" -> doc.selectFirst(".home-tab-panel[data-tab='popular']")
+            else -> doc
+        } ?: if (panel == null) doc else return emptyList()
+
+        // Key by normalized series title as well as resolving watch links to the
+        // anime page. This prevents nested image/title links from duplicating a row.
         val results = linkedMapOf<String, SearchResponse>()
         for (a in root.select("a[href*='/anime/'], a[href*='/watch/']")) {
             val card = a.parents().firstOrNull { it.selectFirst("img") != null } ?: a
@@ -121,9 +134,12 @@ class DonghuaNationProvider : MainAPI() {
                 ?: cleanTitle(slugTitle))
             if (title.isBlank() || title.length > 140) continue
             val poster = card.imageUrl() ?: a.imageUrl()
-            results[href] = newAnimeSearchResponse(title, href) {
-                posterUrl = poster
-                addDubStatus(dubExist = false, subExist = true)
+            val titleKey = title.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "")
+            if (titleKey !in results) {
+                results[titleKey] = newAnimeSearchResponse(title, href) {
+                    posterUrl = poster
+                    addDubStatus(dubExist = false, subExist = true)
+                }
             }
         }
         return results.values.toList()
@@ -136,13 +152,14 @@ class DonghuaNationProvider : MainAPI() {
     }
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse? {
-        val panel = request.data.takeIf { it == "new-release" || it == "popular" }
-        val target = if (panel != null) {
-            val pageKey = if (panel == "popular") "pop_pg" else "nr_pg"
-            val pageParam = if (page > 1) "&$pageKey=$page" else ""
-            "$mainUrl/?ru_tab=$panel$pageParam"
-        } else {
-            pageUrl(mainUrl, page)
+        val panel = request.data.takeIf { it == "latest" || it == "popular" }
+        val target = when (panel) {
+            "latest" -> mainUrl
+            "popular" -> {
+                val pageParam = if (page > 1) "&pop_pg=$page" else ""
+                "$mainUrl/?ru_tab=popular$pageParam"
+            }
+            else -> pageUrl(mainUrl, page)
         }
         val html = app.get(target, referer = mainUrl).text
         val results = parseCards(html, target, panel)
