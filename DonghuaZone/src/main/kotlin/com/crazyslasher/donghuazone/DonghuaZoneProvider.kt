@@ -320,7 +320,7 @@ class DonghuaZoneProvider : MainAPI() {
                     posterUrl = anchor.imageUrl(pageUrl) ?: poster
                 }
             }
-            .sortedWith(compareByDescending<org.jsoup.nodes.Element> { postNumber(it.text()) ?: Double.MIN_VALUE })
+            .sortedByDescending { it.episode ?: 0 }
 
         return newAnimeLoadResponse(seriesTitle, pageUrl, TvType.Anime) {
             posterUrl = poster
