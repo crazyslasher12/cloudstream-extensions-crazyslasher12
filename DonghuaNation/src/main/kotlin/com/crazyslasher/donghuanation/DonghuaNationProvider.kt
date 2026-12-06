@@ -2,9 +2,12 @@ package com.crazyslasher.donghuanation
 
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
+import org.json.JSONObject
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
+import java.net.URI
 import java.net.URLEncoder
+import java.util.Base64
 import java.util.Locale
 
 class DonghuaNationProvider : MainAPI() {
@@ -15,129 +18,90 @@ class DonghuaNationProvider : MainAPI() {
     override val hasQuickSearch = true
     override val supportedTypes = setOf(TvType.Anime, TvType.OVA, TvType.Movie)
 
-    // Keep the two proven homepage rows: newest episodes first, then popular titles.
-    // Each row requests its matching server-rendered panel rather than mixing catalogues.
+    // Use the exact two server-rendered panels from the current homepage.
     override val mainPage = listOf(
         MainPageData("Latest Episodes", "latest", false),
         MainPageData("Popular", "popular", false)
     )
 
-    private fun absoluteUrl(raw: String, baseUrl: String = mainUrl): String? {
+    private val mobileUserAgent =
+        "Mozilla/5.0 (Linux; Android 14; Pixel 8 Pro) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36"
+
+    private fun absoluteUrl(raw: String, base: String = mainUrl): String? {
         val value = raw.trim()
-        if (value.isBlank() || value.startsWith("data:", true) || value.startsWith("javascript:", true)) return null
+        if (value.isBlank() ||
+            value.startsWith("data:", true) ||
+            value.startsWith("javascript:", true) ||
+            value.startsWith("about:", true)
+        ) return null
 
-        if (value.startsWith("http://", true) || value.startsWith("https://", true)) return value
-        val base = baseUrl.substringBefore('#').substringBefore('?')
-        val origin = Regex("""^(https?://[^/]+)""", RegexOption.IGNORE_CASE).find(base)?.value
-            ?: return null
-        if (value.startsWith("//")) {
-            val scheme = origin.substringBefore("://")
-            return "$scheme:$value"
-        }
-
-        val rawPath = value.substringBefore('#').substringBefore('?')
-        val query = value.substringAfter('?', "").substringBefore('#')
-        val fragment = value.substringAfter('#', "")
-        val basePath = base.removePrefix(origin)
-        val combinedPath = when {
-            rawPath.isEmpty() -> basePath
-            rawPath.startsWith("/") -> rawPath
-            else -> basePath.substringBeforeLast('/', "").let { directory ->
-                if (directory.isEmpty()) "/$rawPath" else "$directory/$rawPath"
-            }
-        }
-
-        val segments = mutableListOf<String>()
-        combinedPath.split('/').forEach { segment ->
-            when (segment) {
-                "", "." -> Unit
-                ".." -> if (segments.isNotEmpty()) segments.removeAt(segments.lastIndex)
-                else -> segments.add(segment)
-            }
-        }
-        val normalizedPath = "/" + segments.joinToString("/")
-        return origin + normalizedPath +
-            (if (value.contains('?')) "?$query" else "") +
-            (if (value.contains('#')) "#$fragment" else "")
-    }
-    private fun Element.imageUrl(): String? {
-        val img = selectFirst("img") ?: return null
-        val raw = listOf("data-src", "data-lazy-src", "data-original", "data-original-src", "src")
-            .firstNotNullOfOrNull { key -> img.attr(key).takeIf { it.isNotBlank() && !it.startsWith("data:") } }
-            ?: return null
-        return absoluteUrl(raw)
+        return runCatching { URI(base).resolve(value).toString() }.getOrNull()
     }
 
-    private fun Element.cardTitle(): String =
-        selectFirst("[title]")?.attr("title")?.trim()?.takeIf { it.isNotBlank() }
-            ?: selectFirst("img[alt]")?.attr("alt")?.trim()?.takeIf { it.isNotBlank() }
-            ?: selectFirst("h2, h3, h4, .title, .film-name, .name")?.text()?.trim()
-            ?: text().trim().lineSequence().firstOrNull().orEmpty()
-
-    private fun cleanTitle(value: String): String =
-        value.replace(Regex("\\s+"), " ")
-            .replace(Regex("(?i)\\s*[-|]\\s*watch.*$"), "")
+    private fun normalizeTitle(value: String): String =
+        value.lowercase(Locale.ROOT)
+            .replace(Regex("[^a-z0-9]+"), " ")
             .trim()
+            .replace(Regex("\\s+"), " ")
 
-    private fun parseCards(html: String, pageUrl: String, panel: String? = null): List<SearchResponse> {
-        // The default "All" view under Recently Updated is the site's actual
-        // newest-episode order. Do not use the narrower "New Release" filter:
-        // it can surface completed/catalogue entries instead of recent episodes.
+    private fun imageUrl(element: Element?, base: String): String? {
+        val image = element?.selectFirst("img") ?: return null
+        val raw = listOf("data-src", "data-lazy-src", "data-original", "src")
+            .firstNotNullOfOrNull { key ->
+                image.attr(key).trim().takeIf { it.isNotBlank() && !it.startsWith("data:") }
+            } ?: return null
+        return absoluteUrl(raw, base)
+    }
+
+    private fun seriesUrl(raw: String, base: String): String? {
+        val resolved = absoluteUrl(raw, base) ?: return null
+        val path = runCatching { URI(resolved).path.orEmpty() }.getOrDefault("")
+        if (path.startsWith("/anime/")) {
+            return resolved.substringBefore("?").substringBefore("#")
+        }
+
+        val slug = Regex(
+            """^/watch/([a-z0-9-]+?)-episode-\d+/?$""",
+            RegexOption.IGNORE_CASE
+        ).find(path)?.groupValues?.getOrNull(1) ?: return null
+
+        return "$mainUrl/anime/$slug"
+    }
+
+    private fun homeCards(html: String, pageUrl: String, panel: String): List<SearchResponse> {
         val doc = Jsoup.parse(html, pageUrl)
-        val root = when (panel) {
-            "latest" -> {
-                val heading = doc.select("h1, h2, h3, h4").firstOrNull {
-                    cleanTitle(it.text()).equals("Recently Updated", ignoreCase = true)
-                }
-                heading?.parents()?.firstOrNull { section ->
-                    section.select("a[href*='/anime/'], a[href*='/watch/']").size >= 5
-                }
-            }
-            "popular" -> doc.selectFirst(".home-tab-panel[data-tab='popular']")
-            else -> doc
-        } ?: if (panel == null) doc else return emptyList()
+        val selector = when (panel) {
+            "latest" -> "#recentSection .home-tab-panel[data-tab='all'] .anime-card"
+            "popular" -> "#recentSection .home-tab-panel[data-tab='popular'] .anime-card"
+            else -> return emptyList()
+        }
 
-        // Key by normalized series title as well as resolving watch links to the
-        // anime page. This prevents nested image/title links from duplicating a row.
-        val results = linkedMapOf<String, SearchResponse>()
-        for (a in root.select("a[href*='/anime/'], a[href*='/watch/']")) {
-            val card = a.parents().firstOrNull { it.selectFirst("img") != null } ?: a
-            val rawHref = a.absUrl("href").ifBlank { absoluteUrl(a.attr("href"), pageUrl) ?: continue }
-            val href = if (rawHref.contains("/anime/")) rawHref.substringBefore("?") else {
-                val slug = Regex("""/watch/([a-z0-9-]+?)-episode-\d+""", RegexOption.IGNORE_CASE)
-                    .find(rawHref)?.groupValues?.getOrNull(1)
-                if (slug.isNullOrBlank()) continue else "$mainUrl/anime/$slug"
-            }
-            // Homepage links can be image-only: the series name may live on a
-            // sibling element or be absent from the anchor entirely. Try the
-            // surrounding card first, then derive a readable fallback from its URL.
-            val titleCandidates = listOf(
-                card.selectFirst("h2, h3, h4, .title, .film-name, .name")?.text().orEmpty(),
-                card.selectFirst("img[alt]")?.attr("alt").orEmpty(),
-                card.attr("title"),
-                card.attr("aria-label"),
-                a.attr("title"),
-                a.attr("aria-label"),
-                card.text(),
-                a.cardTitle(),
-                a.text()
+        var cards = doc.select(selector).toList()
+
+        // The Popular panel is deferred inside a template on the live site.
+        if (cards.isEmpty() && panel == "popular") {
+            val template = doc.selectFirst(
+                "#recentSection .home-tab-panel[data-tab='popular'] template.dn-defer"
             )
-            val slug = Regex("""/(?:anime/([a-z0-9-]+)|watch/([a-z0-9-]+?)-episode-\d+)""", RegexOption.IGNORE_CASE)
-                .find(rawHref)?.let { it.groupValues[1].ifBlank { it.groupValues[2] } }.orEmpty()
-            val slugTitle = slug.replace('-', ' ')
-                .split(Regex("\\s+"))
-                .filter { it.isNotBlank() }
-                .joinToString(" ") { it.replaceFirstChar { ch -> ch.uppercase() } }
-            val title = (titleCandidates.asSequence()
-                .map { cleanTitle(it) }
-                .firstOrNull { it.isNotBlank() && it.length <= 140 }
-                ?: cleanTitle(slugTitle))
-            if (title.isBlank() || title.length > 140) continue
-            val poster = card.imageUrl() ?: a.imageUrl()
-            val titleKey = title.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "")
-            if (titleKey !in results) {
-                results[titleKey] = newAnimeSearchResponse(title, href) {
-                    posterUrl = poster
+            if (template != null) {
+                cards = Jsoup.parseBodyFragment(template.html(), pageUrl)
+                    .select(".anime-card")
+                    .toList()
+            }
+        }
+
+        val results = linkedMapOf<String, SearchResponse>()
+        for (card in cards) {
+            val anchor = card.selectFirst("a[href*='/watch/'], a[href*='/anime/']") ?: continue
+            val href = seriesUrl(anchor.attr("href"), pageUrl) ?: continue
+            val title = card.selectFirst(".card-title, h3, h2")?.text()?.trim()
+                .orEmpty()
+                .ifBlank { card.selectFirst("img[alt]")?.attr("alt")?.trim().orEmpty() }
+            if (title.isBlank()) continue
+
+            if (!results.containsKey(href)) {
+                results[href] = newAnimeSearchResponse(title, href) {
+                    posterUrl = imageUrl(card, pageUrl)
                     addDubStatus(dubExist = false, subExist = true)
                 }
             }
@@ -145,148 +109,282 @@ class DonghuaNationProvider : MainAPI() {
         return results.values.toList()
     }
 
-    private fun pageUrl(data: String, page: Int): String {
-        if (page <= 1) return data
-        val separator = if (data.contains("?")) "&" else "?"
-        return "$data${separator}page=$page"
+    override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse? {
+        if (page > 1) {
+            return newHomePageResponse(request.name, emptyList(), hasNext = false)
+        }
+
+        val pageUrl = "$mainUrl/"
+        val html = app.get(pageUrl, referer = mainUrl).text
+        val results = homeCards(html, pageUrl, request.data)
+        return newHomePageResponse(request.name, results, hasNext = false)
     }
 
-    override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse? {
-        val panel = request.data.takeIf { it == "latest" || it == "popular" }
-        val target = when (panel) {
-            "latest" -> mainUrl
-            "popular" -> {
-                val pageParam = if (page > 1) "&pop_pg=$page" else ""
-                "$mainUrl/?ru_tab=popular$pageParam"
+    private fun matchesSearch(title: String, query: String): Boolean {
+        val terms = normalizeTitle(query).split(" ").filter { it.isNotBlank() }
+        if (terms.isEmpty()) return false
+
+        val titleWords = normalizeTitle(title).split(" ").filter { it.isNotBlank() }
+        return terms.all { term ->
+            titleWords.any { word ->
+                word == term || (term.length >= 3 && word.startsWith(term))
             }
-            else -> pageUrl(mainUrl, page)
         }
-        val html = app.get(target, referer = mainUrl).text
-        val results = parseCards(html, target, panel)
-        return newHomePageResponse(request.name, results, hasNext = results.isNotEmpty() && page < 10)
     }
+
     override suspend fun search(query: String): List<SearchResponse>? {
-        val encoded = URLEncoder.encode(query, "UTF-8")
-        val candidates = listOf(
-            "$mainUrl/search?keyword=$encoded",
-            "$mainUrl/search?q=$encoded",
-            "$mainUrl/?s=$encoded"
-        )
-        for (url in candidates) {
-            val html = app.get(url, referer = mainUrl).text
-            val results = parseCards(html, url)
-            if (results.isNotEmpty()) return results
+        if (query.isBlank()) return emptyList()
+
+        // This is the site's real search route. The old keyword fallback returned
+        // generic catalogue cards and made unrelated titles look like search hits.
+        val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+        val pageUrl = "$mainUrl/search?q=$encoded"
+        val doc = app.get(pageUrl, referer = mainUrl).document
+
+        val cards = doc.select(".re-card-grid .re-card-item").toList()
+            .ifEmpty { doc.select("a.re-card-link").toList() }
+
+        val results = linkedMapOf<String, SearchResponse>()
+        for (card in cards) {
+            val anchor = card.selectFirst("a.re-card-link[href]")
+                ?: if (card.tagName() == "a") card else card.selectFirst("a[href]")
+                ?: continue
+
+            val title = card.selectFirst("img.re-card-img[alt]")?.attr("alt")?.trim()
+                .orEmpty()
+                .ifBlank { card.selectFirst(".re-card-title, h3, h2")?.text()?.trim().orEmpty() }
+            if (title.isBlank() || !matchesSearch(title, query)) continue
+
+            val href = seriesUrl(anchor.attr("href"), pageUrl) ?: continue
+            if (!results.containsKey(href)) {
+                results[href] = newAnimeSearchResponse(title, href) {
+                    posterUrl = imageUrl(card, pageUrl) ?: imageUrl(anchor, pageUrl)
+                    addDubStatus(dubExist = false, subExist = true)
+                }
+            }
         }
-        return emptyList()
+        return results.values.toList()
     }
 
     override suspend fun load(url: String): LoadResponse? {
         val pageUrl = absoluteUrl(url) ?: return null
-        val html = app.get(pageUrl, referer = mainUrl).text
-        val doc = Jsoup.parse(html, pageUrl)
-        val title = cleanTitle(
-            doc.selectFirst("h1")?.text()?.trim()
-                ?: doc.selectFirst("meta[property=og:title]")?.attr("content")?.trim()
-                ?: return null
-        )
-        val poster = absoluteUrl(
-            doc.selectFirst("meta[property=og:image]")?.attr("content")
-                ?.takeIf { it.isNotBlank() }
-                ?: doc.selectFirst("meta[name=twitter:image]")?.attr("content").orEmpty()
-        )
-        val firstImage: Element? = doc.selectFirst("img")
-        val fallbackPoster: String? = poster ?: if (firstImage != null) {
-            absoluteUrl(firstImage.attr("data-src").ifBlank {
-                firstImage.attr("data-lazy-src").ifBlank { firstImage.attr("src") }
-            })
-        } else {
-            null
-        }
-        val plot = doc.selectFirst("meta[name=description]")?.attr("content")
+        val doc = app.get(pageUrl, referer = mainUrl).document
+
+        val title = doc.selectFirst("h1")?.text()?.trim()
             ?.takeIf { it.isNotBlank() }
-            ?: doc.selectFirst(".description, .film-description, .content, .summary")?.text()?.trim()
+            ?: doc.selectFirst("meta[property=og:title]")?.attr("content")?.trim()
+                ?.takeIf { it.isNotBlank() }
+            ?: return null
 
-        val episodeLinks = linkedMapOf<String, Element>()
-        // The site currently uses /watch/ links; include common episode-list
-        // containers as a fallback when its markup changes.
-        for (a in doc.select("a[href*=/watch/], .episodes a[href], .episode-list a[href], a[href*='episode']")) {
-            val href = a.attr("abs:href")
-            if (href.isNotBlank() && (href.contains("/watch/") || a.parents().any {
-                    it.classNames().any { cls -> cls.contains("episode") }
-                })) {
-                episodeLinks[href] = a
-            }
+        val poster = absoluteUrl(
+            doc.selectFirst("meta[property=og:image]")?.attr("content").orEmpty(),
+            pageUrl
+        ) ?: imageUrl(doc.selectFirst(".series-poster, .anime-poster, .poster"), pageUrl)
+
+        val plot = doc.selectFirst("meta[name=description]")?.attr("content")
+            ?.trim()?.takeIf { it.isNotBlank() }
+            ?: doc.selectFirst(".series-description, .description, .synopsis")?.text()?.trim()
+
+        // The current public detail page exposes episode anchors as .ep-pill.
+        // Only publish real watch URLs; never invent missing episode links.
+        var episodeAnchors = doc.select(".ep-pill[href*='/watch/']").toList()
+        if (episodeAnchors.isEmpty()) {
+            episodeAnchors = doc.select("a[href*='/watch/']")
+                .filter { it.attr("href").contains(Regex("""-episode-\d+""", RegexOption.IGNORE_CASE)) }
         }
 
-        val parsedEpisodes = episodeLinks.entries.mapIndexed { index, entry ->
-            val anchor = entry.value
-            val rawName = anchor.text().trim().ifBlank {
-                anchor.selectFirst("[title]")?.attr("title")?.trim().orEmpty()
-            }
-            val number = Regex(
-                """(?i)(?:episode|ep)\s*[-:# ]*([0-9]+(?:\.[0-9]+)?)"""
-            ).find(rawName.ifBlank { entry.key })?.groupValues?.getOrNull(1)?.toDoubleOrNull()
+        val episodes = episodeAnchors.mapNotNull { anchor ->
+            val episodeUrl = absoluteUrl(anchor.attr("href"), pageUrl) ?: return@mapNotNull null
+            val number = anchor.attr("data-ep").toIntOrNull()
                 ?: Regex("""-episode-(\d+)""", RegexOption.IGNORE_CASE)
-                    .find(entry.key)?.groupValues?.getOrNull(1)?.toDoubleOrNull()
-            val episodeNumber = number?.toInt() ?: (index + 1)
-            val episodeName = when {
-                rawName.isBlank() -> "Episode $episodeNumber"
-                rawName.length > 100 -> "Episode $episodeNumber"
-                else -> cleanTitle(rawName)
-            }
-            newEpisode(entry.key) {
-                name = episodeName
-                episode = episodeNumber
+                    .find(episodeUrl)?.groupValues?.getOrNull(1)?.toIntOrNull()
+                ?: return@mapNotNull null
+            if (number < 1) return@mapNotNull null
+
+            newEpisode(episodeUrl) {
+                name = anchor.attr("data-title").trim().ifBlank { "Episode $number" }
+                episode = number
                 season = 1
-                posterUrl = anchor.imageUrl() ?: fallbackPoster
-                description = rawName.takeIf { it.isNotBlank() && it != episodeName }
+                posterUrl = imageUrl(anchor, pageUrl) ?: poster
             }
+        }.distinctBy { it.data }
+            .sortedBy { it.episode ?: Int.MAX_VALUE }
+
+        return newAnimeLoadResponse(title, pageUrl, TvType.Anime) {
+            posterUrl = poster
+            this.plot = plot
+            addEpisodes(DubStatus.Subbed, episodes)
         }
-        val episodes = parsedEpisodes.toMutableList()
+    }
 
-        // Long series can expose only the newest episode batch in their initial
-        // HTML. If episode 1 resolves to this same series, restore the missing
-        // leading numbers while preserving all episodes already parsed.
-        val watchBases = episodeLinks.keys.mapNotNull { href ->
-            val cleanHref = href.substringBefore("?").trimEnd('/')
-            Regex("""^(https?://[^/]+/watch/.+)-episode-\d+$""", RegexOption.IGNORE_CASE)
-                .find(cleanHref)?.groupValues?.getOrNull(1)
-        }.distinct()
-        val hasSeasonNavigation = doc.select(
-            "a[href*='season'], .season-list, .seasons, [data-season]"
-        ).isNotEmpty()
-        val knownNumbers = episodes.mapNotNull { it.episode }.toSet()
-        val firstKnownEpisode = knownNumbers.minOrNull() ?: 1
+    private fun decodeEmbedUrl(raw: String, base: String): String? {
+        val resolved = absoluteUrl(raw, base) ?: return null
+        if (!resolved.contains("/stream/embed/")) return resolved
 
-        if (watchBases.size == 1 && firstKnownEpisode > 1 && !hasSeasonNavigation) {
-            val base = watchBases.single()
-            val firstEpisodeExists = runCatching {
-                val firstEpisodeDoc = app.get("$base-episode-1", referer = pageUrl).document
-                val firstEpisodeTitle = cleanTitle(firstEpisodeDoc.selectFirst("h1")?.text().orEmpty())
-                firstEpisodeTitle.startsWith(title, ignoreCase = true)
-            }.getOrDefault(false)
+        val token = resolved.substringAfter("/stream/embed/")
+            .substringBefore("?")
+            .trimEnd('/')
+        if (token.isBlank()) return null
 
-            if (firstEpisodeExists) {
-                for (number in 1 until firstKnownEpisode) {
-                    if (number !in knownNumbers) {
-                        episodes.add(newEpisode("$base-episode-$number") {
-                            name = "Episode $number"
-                            episode = number
-                            season = 1
-                            posterUrl = fallbackPoster
-                        })
+        return runCatching {
+            val normalized = token.replace('-', '+').replace('_', '/')
+            val padded = normalized + "=".repeat((4 - normalized.length % 4) % 4)
+            val decoded = String(Base64.getDecoder().decode(padded), Charsets.UTF_8)
+            val target = JSONObject(decoded).optString("u")
+            absoluteUrl(target, resolved)
+        }.getOrNull()
+    }
+
+    private suspend fun loadDailymotion(
+        config: JSONObject,
+        serverName: String,
+        watchUrl: String,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit
+    ): Boolean {
+        val videoId = config.optString("video_id").trim()
+        if (videoId.isBlank()) return false
+
+        val playerId = config.optString("player_id").ifBlank { "x1j18a" }
+        val metadataUrl = "https://www.dailymotion.com/player/metadata/video/$videoId"
+
+        return try {
+            val metadataResponse = app.get(
+                metadataUrl,
+                headers = mapOf(
+                    "User-Agent" to mobileUserAgent,
+                    "Accept" to "application/json"
+                ),
+                referer = mainUrl
+            )
+            val metadata = JSONObject(metadataResponse.text)
+            val qualities = metadata.optJSONObject("qualities")
+            val autoUrl = qualities?.optJSONArray("auto")
+                ?.optJSONObject(0)?.optString("url").orEmpty()
+
+            val subtitleData = metadata.optJSONObject("subtitles")?.optJSONObject("data")
+            if (subtitleData != null) {
+                val keys = subtitleData.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val entry = subtitleData.optJSONObject(key) ?: continue
+                    val urls = entry.optJSONArray("urls") ?: continue
+                    val subtitleUrl = urls.optString(0)
+                    if (subtitleUrl.isNotBlank()) {
+                        subtitleCallback(
+                            SubtitleFile(entry.optString("label").ifBlank { key }, subtitleUrl)
+                        )
                     }
                 }
             }
-        }
-        val sortedEpisodes = episodes.distinctBy { it.data }
-            .sortedWith(compareBy({ it.season ?: 1 }, { it.episode ?: Int.MAX_VALUE }))
 
-        return newAnimeLoadResponse(title, pageUrl, TvType.Anime) {
-            posterUrl = fallbackPoster
-            this.plot = plot
-            addEpisodes(DubStatus.Subbed, sortedEpisodes)
+            if (autoUrl.isNotBlank()) {
+                val metadataId = metadata.optString("id").ifBlank { videoId }
+                val playerReferer =
+                    "https://geo.dailymotion.com/player/$playerId.html?video=$metadataId"
+                val headers = linkedMapOf(
+                    "User-Agent" to mobileUserAgent,
+                    "Referer" to playerReferer
+                )
+                val visitor = Regex("""[?&]dmV1st=([^&]+)""")
+                    .find(autoUrl)?.groupValues?.getOrNull(1)
+                if (!visitor.isNullOrBlank()) headers["Cookie"] = "v1st=$visitor"
+
+                callback(
+                    newExtractorLink(
+                        source = name,
+                        name = "$serverName · Auto",
+                        url = autoUrl,
+                        type = ExtractorLinkType.M3U8
+                    ) {
+                        referer = playerReferer
+                        this.headers = headers
+                    }
+                )
+                true
+            } else {
+                loadExtractor(
+                    "https://www.dailymotion.com/video/$videoId",
+                    referer = watchUrl,
+                    subtitleCallback,
+                    callback
+                )
+            }
+        } catch (_: Exception) {
+            loadExtractor(
+                "https://www.dailymotion.com/video/$videoId",
+                referer = watchUrl,
+                subtitleCallback,
+                callback
+            )
         }
+    }
+
+    private suspend fun loadMyplayer(
+        embedUrl: String,
+        serverName: String,
+        watchUrl: String,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit
+    ): Boolean {
+        val embedHtml = app.get(embedUrl, referer = watchUrl).text
+        val configUrl = Regex(
+            """https://xianxiaplayer\.online/api/v1/embed/[A-Za-z0-9-]+/config\?token=[^"'<>\s]+"""
+        ).find(embedHtml)?.value ?: return false
+
+        val configText = app.get(configUrl, referer = embedUrl).text
+        val data = JSONObject(configText).optJSONObject("data") ?: return false
+        val headers = mapOf(
+            "User-Agent" to mobileUserAgent,
+            "Referer" to "https://xianxiaplayer.online/"
+        )
+
+        var found = false
+        val sources = data.optJSONArray("sources")
+        if (sources != null) {
+            for (i in 0 until sources.length()) {
+                val source = sources.optJSONObject(i) ?: continue
+                val streamUrl = source.optString("src").trim()
+                val streamType = source.optString("type")
+                if (streamUrl.isBlank() ||
+                    !(streamType.contains("hls", true) || streamUrl.contains("kind=manifest", true))
+                ) continue
+
+                val qualityLabel = source.optString("label").ifBlank { "Auto" }
+                val displayName = if (qualityLabel.equals("Original", true)) {
+                    "$serverName · Auto"
+                } else {
+                    "$serverName · $qualityLabel"
+                }
+
+                callback(
+                    newExtractorLink(
+                        source = name,
+                        name = displayName,
+                        url = streamUrl,
+                        type = ExtractorLinkType.M3U8
+                    ) {
+                        referer = embedUrl
+                        this.headers = headers
+                        quality = getQualityFromName(qualityLabel)
+                    }
+                )
+                found = true
+            }
+        }
+
+        val tracks = data.optJSONArray("tracks")
+        if (tracks != null) {
+            for (i in 0 until tracks.length()) {
+                val track = tracks.optJSONObject(i) ?: continue
+                val subtitleUrl = track.optString("src").trim()
+                val label = track.optString("label").ifBlank { track.optString("srclang") }
+                if (subtitleUrl.isNotBlank() && label.isNotBlank()) {
+                    subtitleCallback(SubtitleFile(label, subtitleUrl))
+                }
+            }
+        }
+        return found
     }
 
     override suspend fun loadLinks(
@@ -296,354 +394,54 @@ class DonghuaNationProvider : MainAPI() {
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         val watchUrl = absoluteUrl(data) ?: return false
-        val html = app.get(watchUrl, referer = mainUrl).text
-        val doc = Jsoup.parse(html, watchUrl)
-        // Current DonghuaNation player flow is API-driven. The server buttons
-        // expose data-player-config-url; resolve the config API before generic scraping.
-        var apiLinksFound = false
-        val serverButtons = doc.select("[data-player-config-url]")
-        val visitedPlayers = linkedSetOf<String>()
-
-        suspend fun emitHls(streamUrl: String, label: String, streamReferer: String, headers: Map<String, String>) {
-            val url = absoluteUrl(streamUrl, streamReferer) ?: return
-            if (!url.contains(".m3u8", true)) return
-            callback(newExtractorLink(source = name, name = label, url = url, type = ExtractorLinkType.M3U8) {
-                referer = streamReferer
-                this.headers = headers
-            })
-            apiLinksFound = true
-        }
-
-        suspend fun emitPlaylist(masterUrl: String, label: String, streamReferer: String, headers: Map<String, String>) {
-            val master = absoluteUrl(masterUrl, streamReferer) ?: return
-            emitHls(master, "$label · Auto", streamReferer, headers)
-            try {
-                val playlist = app.get(master, headers = headers, referer = streamReferer).text
-                val lines = playlist.lines()
-                for (i in lines.indices) {
-                    if (!lines[i].contains("#EXT-X-STREAM-INF", true)) continue
-                    val resolution = Regex("""RESOLUTION=\d+x(\d+)""", RegexOption.IGNORE_CASE)
-                        .find(lines[i])?.groupValues?.getOrNull(1)
-                    val variantRaw = lines.getOrNull(i + 1)?.trim().orEmpty()
-                    if (variantRaw.isBlank() || variantRaw.startsWith("#")) continue
-                    val variant = absoluteUrl(variantRaw, master) ?: continue
-                    val quality = resolution?.let { it + "p" } ?: "Variant"
-                    emitHls(variant, "$label · $quality", streamReferer, headers)
-                }
-            } catch (_: Exception) {
-                // Keep the master link if variant discovery is blocked.
-            }
-        }
-
-        for (button in serverButtons) {
-            val configPath = button.attr("data-player-config-url").trim()
-            if (configPath.isBlank()) continue
-            val serverName = button.text().trim().ifBlank { "DonghuaNation Server" }
-            try {
-                val configUrl = absoluteUrl(configPath, watchUrl) ?: continue
-                val configText = app.get(configUrl, referer = watchUrl).text
-                val config = org.json.JSONObject(configText)
-
-                if (config.optString("provider") == "dailymotion") {
-                    val videoId = config.optString("video_id")
-                    if (videoId.isBlank()) continue
-                    val playerId = config.optString("player_id").ifBlank { "x1j18a" }
-                    if (!visitedPlayers.add("dm:$videoId")) continue
-                    val metadataUrl = "https://www.dailymotion.com/player/metadata/video/$videoId"
-                    val metadataResponse = app.get(
-                        metadataUrl,
-                        headers = mapOf("User-Agent" to "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36"),
-                        referer = mainUrl
-                    )
-                    val metadata = org.json.JSONObject(metadataResponse.text)
-                    val metadataCookie = metadataResponse.headers["Set-Cookie"].orEmpty()
-                    val qualities = metadata.optJSONObject("qualities") ?: continue
-                    val autoEntries = qualities.optJSONArray("auto")
-                    val autoUrl = autoEntries?.optJSONObject(0)?.optString("url").orEmpty()
-                    val metadataId = metadata.optString("id").ifBlank { videoId }
-                    val streamHeaders = linkedMapOf(
-                        "User-Agent" to "Mozilla/5.0 (Linux; Android 14; Pixel 8 Pro) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36",
-                        "Referer" to "https://geo.dailymotion.com/player/$playerId.html?video=$metadataId"
-                    )
-                    val cookiePairs = linkedMapOf<String, String>()
-                    val cookieMatches = Regex("""(?:^|[,;])\s*([A-Za-z0-9_]+)=([^;,\s]+)""").findAll(metadataCookie)
-                    for (match in cookieMatches) {
-                        val cookieName = match.groupValues[1]
-                        if (cookieName == "v1st" || cookieName == "dmvk" || cookieName == "ts") {
-                            cookiePairs[cookieName] = match.groupValues[2]
-                        }
-                    }
-                    if (!cookiePairs.containsKey("v1st")) {
-                        val visitor = Regex("""[?&]dmV1st=([A-Za-z0-9]+)""")
-                            .find(autoUrl)?.groupValues?.getOrNull(1)
-                        if (!visitor.isNullOrBlank()) cookiePairs["v1st"] = visitor
-                    }
-                    if (cookiePairs.isNotEmpty()) {
-                        streamHeaders["Cookie"] = cookiePairs.entries.joinToString("; ") { it.key + "=" + it.value }
-                    }
-
-                    val subtitles = metadata.optJSONObject("subtitles")?.optJSONObject("data")
-                    if (subtitles != null) {
-                        val keys = subtitles.keys()
-                        while (keys.hasNext()) {
-                            val key = keys.next()
-                            val entry = subtitles.optJSONObject(key) ?: continue
-                            val urls = entry.optJSONArray("urls") ?: continue
-                            val subtitleUrl = urls.optString(0)
-                            if (subtitleUrl.isNotBlank()) {
-                                subtitleCallback(SubtitleFile(entry.optString("label").ifBlank { key }, subtitleUrl))
-                            }
-                        }
-                    }
-                    // Keep Dailymotion's signed HLS master as one adaptive link.
-                    // Child quality playlists may be video-only; the master preserves
-                    // its AUDIO renditions so ExoPlayer can pair audio and video.
-                    if (autoUrl.isNotBlank()) {
-                        emitHls(autoUrl, "$serverName · Auto", streamHeaders["Referer"]!!, streamHeaders)
-                    }
-                    continue
-                }
-
-                var embedUrl = config.optString("embed_url")
-                if (embedUrl.isBlank()) continue
-                if (embedUrl.contains("/stream/embed/")) {
-                    val encoded = embedUrl.substringAfterLast('/').substringBefore('?')
-                    val decoded = runCatching { base64Decode(encoded) }.getOrNull().orEmpty()
-                    embedUrl = runCatching { org.json.JSONObject(decoded).optString("u") }.getOrDefault("")
-                }
-                embedUrl = absoluteUrl(embedUrl, configUrl) ?: continue
-                if (!embedUrl.contains("xianxiaplayer.online", true)) {
-                    // Let CloudStream's registered extractors try every external mirror,
-                    // including Rumble; unsupported hosts simply return no links.
-                    if (loadExtractor(embedUrl, referer = watchUrl, subtitleCallback, callback)) {
-                        apiLinksFound = true
-                    }
-                    continue
-                }
-                if (!visitedPlayers.add(embedUrl)) continue
-
-                val embedHtml = app.get(embedUrl, referer = watchUrl).text
-                val configEndpoint = Regex(
-                    """https://xianxiaplayer\.online/api/v1/embed/[A-Za-z0-9-]+/config\?token=[^"'<>\s]+"""
-                ).find(embedHtml)?.value ?: continue
-                val playerConfigUrl = absoluteUrl(configEndpoint, embedUrl) ?: continue
-                val playerConfigText = app.get(playerConfigUrl, referer = embedUrl).text
-                val playerConfig = org.json.JSONObject(playerConfigText).optJSONObject("data") ?: continue
-                val sourcesArray = playerConfig.optJSONArray("sources") ?: continue
-                var masterUrl = ""
-                for (i in 0 until sourcesArray.length()) {
-                    val candidate = sourcesArray.optJSONObject(i)?.optString("src").orEmpty()
-                    if (candidate.isNotBlank()) { masterUrl = candidate; break }
-                }
-                if (masterUrl.isBlank()) continue
-
-                val tracks = playerConfig.optJSONArray("tracks")
-                if (tracks != null) {
-                    for (i in 0 until tracks.length()) {
-                        val track = tracks.optJSONObject(i) ?: continue
-                        val subtitleUrl = track.optString("src")
-                        val language = track.optString("label").ifBlank { track.optString("srclang") }
-                        if (subtitleUrl.isNotBlank() && language.isNotBlank()) {
-                            subtitleCallback(SubtitleFile(language, subtitleUrl))
-                        }
-                    }
-                }
-                val playerHeaders = mapOf(
-                    "User-Agent" to "Mozilla/5.0 (Linux; Android 14; Pixel 8 Pro) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36",
-                    "Referer" to "https://xianxiaplayer.online/"
-                )
-                emitPlaylist(masterUrl, serverName, embedUrl, playerHeaders)
-            } catch (_: Exception) {
-                // A failed mirror must not block the other server buttons.
-            }
-        }
-
-        if (apiLinksFound) return true
-
-        val sources = linkedSetOf<String>()
-
-        fun addCandidate(rawValue: String?, baseUrl: String = watchUrl) {
-            if (rawValue.isNullOrBlank()) return
-            var value = rawValue.trim().trim('"', '\'')
-                .replace("\\/", "/")
-                .replace("&amp;", "&")
-                .replace("\\u0026", "&")
-                .replace("\\u003d", "=")
-                .replace("\\u002f", "/")
-            value = absoluteUrl(value, baseUrl) ?: return
-            value = value.trimEnd('.', ',', ';', ')', ']', '}')
-            if ((value.startsWith("http://") || value.startsWith("https://")) &&
-                !value.contains("javascript:", true) && !value.startsWith("data:")) {
-                sources.add(value)
-            }
-        }
-
-        // Standard and lazy-loaded player elements, including alternate data attributes.
-        doc.select("iframe, video, source, a[href], button, [role=button], [onclick], [data-src], [data-url], [data-link], [data-embed], [data-iframe], [data-href], [data-server], [data-player], [data-player-config-url]").forEach { el ->
-            listOf("src", "data-src", "data-lazy-src", "data-url", "data-link", "data-embed", "data-iframe", "data-href", "data-server", "data-player", "data-player-config-url", "data-id", "data-index", "data-source", "data-value", "value", "href", "content").forEach { key ->
-                val value = el.absUrl(key).ifBlank { el.attr(key) }
-                if (value.isNotBlank()) addCandidate(value)
-            }
-            val onclick = el.attr("onclick")
-            if (onclick.isNotBlank()) Regex("""https?://[^\s"'<>]+""").findAll(onclick).forEach { addCandidate(it.value) }
-        }
-
-        // DonghuaNation's player can store each server as a Base64-encoded HTML
-        // fragment inside an option value (the Mobius/AnimeX-style player pattern).
-        // Decode those values before searching for iframe/video URLs; scanning the
-        // raw option value alone only sees opaque Base64 and returns no links.
-        val serverOptions = doc.select(
-            ".mobius option, option[data-index], select option[value], [data-server], [data-player], [data-index], [data-source], [data-embed-id]"
-        )
-        for (option in serverOptions) {
-            val encoded = listOf(
-                "value", "data-src", "data-url", "data-link", "data-embed", "data-content", "data-server", "data-player", "data-index", "data-id", "data-source", "data-embed-id"
-            ).firstNotNullOfOrNull { key ->
-                option.attr(key).trim().takeIf { it.isNotBlank() }
-            } ?: continue
-
-            addCandidate(encoded)
-            val decoded = runCatching { base64Decode(encoded) }.getOrNull()
-                ?.trim()
-                ?.takeIf { it.isNotBlank() && it != encoded }
-                ?: continue
-
-            // Some providers encode a complete iframe fragment, others encode
-            // only the final URL. Handle both without assuming a particular host.
-            addCandidate(decoded)
-            val decodedDoc = Jsoup.parse(decoded, watchUrl)
-            decodedDoc.select(
-                "iframe[src], video[src], video source[src], source[src], a[href], [data-src], [data-url], [data-link], [data-embed]"
-            ).forEach { decodedEl ->
-                listOf("src", "data-src", "data-url", "data-link", "data-embed", "href").forEach { key ->
-                    val nestedValue = decodedEl.attr("abs:$key").ifBlank { decodedEl.attr(key) }
-                    if (nestedValue.isNotBlank()) addCandidate(nestedValue)
-                }
-            }
-            Regex("""https?://[^\s"'<>\\]+""").findAll(decoded)
-                .forEach { addCandidate(it.value) }
-        }
-
-        // Some player scripts keep Base64-encoded server payloads outside <option>.
-        // Only inspect long Base64-looking literals to avoid decoding ordinary text.
-        doc.select("script:not([src])").forEach { script ->
-            val scriptText = script.data().ifBlank { script.html() }
-            Regex("""["']([A-Za-z0-9_+/=-]{48,})["']""").findAll(scriptText).forEach literalLoop@ { match ->
-                val encoded = match.groupValues[1]
-                val decoded = runCatching { base64Decode(encoded) }.getOrNull()
-                    ?.takeIf { it.contains("iframe", true) || it.contains("http", true) || it.contains("video", true) }
-                    ?: return@forEach
-                addCandidate(decoded)
-                val decodedDoc = Jsoup.parse(decoded, watchUrl)
-                decodedDoc.select("iframe[src], video[src], source[src], a[href]").forEach { decodedEl ->
-                    listOf("src", "href").forEach { key ->
-                        val nestedValue = decodedEl.attr("abs:$key").ifBlank { decodedEl.attr(key) }
-                        if (nestedValue.isNotBlank()) addCandidate(nestedValue)
-                    }
-                }
-            }
-        }
-
-        // Dailymotion's current embed format carries the video ID on the script tag.
-        doc.select("script[data-video]").forEach { script ->
-            val videoId = script.attr("data-video").trim()
-            if (videoId.matches(Regex("""[A-Za-z0-9]+"""))) addCandidate("https://www.dailymotion.com/video/$videoId")
-        }
-
-        // Player configuration is often embedded in inline JSON/JavaScript or srcdoc.
-        doc.select("script:not([src]), iframe[srcdoc]").forEach { el ->
-            val text = if (el.tagName() == "iframe") el.attr("srcdoc") else el.data().ifBlank { el.html() }
-            val normalized = text.replace("\\/", "/").replace("\\u002F", "/", true)
-                .replace("\\u003A", ":", true).replace("&amp;", "&")
-            Regex("""https?://[^\s"'<>\\]+""").findAll(normalized).forEach { addCandidate(it.value) }
-            // Player configs often store relative file/embed paths rather than absolute URLs.
-            Regex("""["']((?:\.\.?/|/)[^"'<>\s]+)["']""")
-                .findAll(normalized).forEach { match -> addCandidate(match.groupValues[1]) }
-            if (el.tagName() == "iframe" && text.isNotBlank()) {
-                val nested = Jsoup.parse(text, watchUrl)
-                nested.select("[src], [data-src], [data-url], a[href]").forEach { nestedEl ->
-                    listOf("src", "data-src", "data-url", "href").forEach { key -> addCandidate(nestedEl.attr(key)) }
-                }
-            }
-        }
-
-        // Some providers expose a same-site embed page before the actual player.
-        // Follow one same-site level, as common CloudStream providers do, then
-        // send external hosts to the registered extractor implementations.
-        fun isSameSite(url: String): Boolean {
-            val root = mainUrl.trimEnd('/')
-            val wwwRoot = root.replace("://", "://www.")
-            return url.equals(root, true) || url.startsWith("$root/", true) ||
-                url.equals(wwwRoot, true) || url.startsWith("$wwwRoot/", true)
-        }
-        val sameSitePages = sources.filter { candidate ->
-            isSameSite(candidate) &&
-                !candidate.equals(mainUrl, true) &&
-                !candidate.contains("/watch/", true) &&
-                !candidate.contains("/anime/", true) &&
-                !candidate.contains("/search", true)
-        }.toList()
-        for (embedPage in sameSitePages) {
-            if (embedPage == watchUrl) continue
-            try {
-                val nestedHtml = app.get(embedPage, referer = watchUrl).text
-                val nestedDoc = Jsoup.parse(nestedHtml, embedPage)
-                nestedDoc.select("iframe, video, source, a[href], [data-src], [data-url], [data-link], [data-embed], [data-iframe], [data-href]").forEach { nestedEl ->
-                    listOf("src", "data-src", "data-lazy-src", "data-url", "data-link", "data-embed", "data-iframe", "data-href", "href", "content").forEach { key ->
-                        val nestedValue = nestedEl.absUrl(key).ifBlank { nestedEl.attr(key) }
-                        if (nestedValue.isNotBlank()) addCandidate(nestedValue, embedPage)
-                    }
-                    val onclick = nestedEl.attr("onclick")
-                    if (onclick.isNotBlank()) {
-                        Regex("""https?://[^\s"'<>]+""").findAll(onclick).forEach { addCandidate(it.value, embedPage) }
-                    }
-                }
-                nestedDoc.select("script:not([src]), iframe[srcdoc]").forEach { nestedScript ->
-                    val scriptText = if (nestedScript.tagName() == "iframe") nestedScript.attr("srcdoc")
-                        else nestedScript.data().ifBlank { nestedScript.html() }
-                    val normalizedScript = scriptText.replace("\\/", "/")
-                        .replace("\\u002F", "/", true)
-                        .replace("\\u003A", ":", true)
-                        .replace("&amp;", "&")
-                    Regex("""https?://[^\s"'<>\\]+""").findAll(normalizedScript)
-                        .forEach { addCandidate(it.value, embedPage) }
-                    Regex("""["']((?:\.\.?/|/)[^"'<>\s]+)["']""").findAll(normalizedScript)
-                        .forEach { match -> addCandidate(match.groupValues[1], embedPage) }
-                }
-            } catch (_: Exception) {
-                // A dead or protected mirror must not prevent other servers from loading.
-            }
-        }
-
-        // Decode URL-encoded embed addresses once, without altering normal URLs.
-        sources.toList().forEach { candidate ->
-            if (candidate.contains("%3A%2F%2F", true)) {
-                try { addCandidate(java.net.URLDecoder.decode(candidate, "UTF-8")) } catch (_: Exception) { }
-            }
-        }
+        val doc = app.get(watchUrl, referer = mainUrl).document
+        val buttons = doc.select("button[data-player-config-url]")
+            .distinctBy { it.attr("data-player-config-url") }
 
         var found = false
-        for (source in sources) {
+        for (button in buttons) {
+            val configUrl = absoluteUrl(button.attr("data-player-config-url"), watchUrl) ?: continue
+            val serverName = button.text().trim().ifBlank { "DonghuaNation Server" }
+
             try {
-                val lower = source.lowercase(Locale.ROOT)
-                val directType = when {
-                    Regex("""\.m3u8(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.M3U8
-                    Regex("""\.(?:mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.VIDEO
-                    Regex("""\.mpd(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.DASH
-                    else -> null
-                }
-                if (directType != null) {
-                    callback(newExtractorLink(source = name, name = "DonghuaNation", url = source, type = directType) {
-                        referer = watchUrl
-                    })
-                    found = true
-                } else if (
-                    !isSameSite(source) && loadExtractor(source, referer = watchUrl, subtitleCallback, callback)
-                ) {
-                    found = true
+                val configText = app.get(
+                    configUrl,
+                    headers = mapOf("Accept" to "application/json"),
+                    referer = watchUrl
+                ).text
+                val config = JSONObject(configText)
+                if (!config.optBoolean("ok", true)) continue
+
+                when (config.optString("provider")) {
+                    "dailymotion" -> {
+                        if (loadDailymotion(config, serverName, watchUrl, subtitleCallback, callback)) {
+                            found = true
+                        }
+                    }
+
+                    else -> {
+                        val rawEmbed = config.optString("embed_url").trim()
+                        if (rawEmbed.isBlank()) continue
+                        val embedUrl = decodeEmbedUrl(rawEmbed, configUrl) ?: continue
+
+                        if (embedUrl.contains("xianxiaplayer.online", true)) {
+                            if (loadMyplayer(
+                                    embedUrl,
+                                    serverName,
+                                    watchUrl,
+                                    subtitleCallback,
+                                    callback
+                                )
+                            ) found = true
+                        } else if (
+                            loadExtractor(embedUrl, referer = watchUrl, subtitleCallback, callback)
+                        ) {
+                            found = true
+                        }
+                    }
                 }
             } catch (_: Exception) {
-                // Continue to other servers if one host is unavailable or unsupported.
+                // One unavailable mirror must not prevent other server buttons from loading.
             }
         }
         return found
