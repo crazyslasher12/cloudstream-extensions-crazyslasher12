@@ -214,7 +214,7 @@ class MisterDonghuaProvider : MainAPI() {
                     id?.let { "https://www.dailymotion.com/video/$it" } ?: candidate
                 }
                 candidate.contains("dailymotion.com/crawler/video/", true) ->
-                    "https://www.dailymotion.com/video/\${candidate.substringAfterLast("/")}"
+                    "https://www.dailymotion.com/video/" + candidate.substringAfterLast("/")
                 else -> candidate
             }
             found = loadExtractor(finalUrl, referer = data, subtitleCallback, callback) || found
