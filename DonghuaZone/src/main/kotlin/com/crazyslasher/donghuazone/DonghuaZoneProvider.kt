@@ -115,17 +115,18 @@ class DonghuaZoneProvider : MainAPI() {
             .distinctBy { it.absUrl("href").ifBlank { it.attr("href") } }
             .forEach(::addIfEpisode)
 
-        // Blogger may render the episode index in a widget that CloudStream's
-        // static HTML response omits. Its Atom feed is the canonical list of posts.
-        val feedUrls = listOf(
-            "$mainUrl/feeds/posts/default?alt=atom&max-results=500",
-            "$mainUrl/feeds/posts/default?alt=atom&max-results=150"
-        )
-        for (feedUrl in feedUrls) {
+        // Blogger feeds may be capped by the site's feed setting even when
+        // max-results is larger. Walk the feed with start-index so older
+        // episode posts are not silently discarded after the first batch.
+        var startIndex = 1
+        repeat(20) {
+            val feedUrl = "$mainUrl/feeds/posts/default?alt=atom&max-results=150&start-index=$startIndex"
             try {
                 val feedHtml = app.get(feedUrl, referer = pageUrl).text
                 val feedDoc = Jsoup.parse(feedHtml, feedUrl, org.jsoup.parser.Parser.xmlParser())
-                for (entry in feedDoc.select("entry")) {
+                val entries = feedDoc.select("entry")
+                if (entries.isEmpty()) return@repeat
+                for (entry in entries) {
                     val entryTitle = entry.selectFirst("title")?.text().orEmpty()
                     val href = entry.selectFirst("link[rel=alternate]")?.attr("href")
                         ?: entry.selectFirst("link[href]")?.attr("href")
@@ -135,12 +136,13 @@ class DonghuaZoneProvider : MainAPI() {
                         .text(entryTitle)
                     addIfEpisode(synthetic)
                 }
-                if (found.size >= 2) break
+                startIndex += entries.size
+                if (entries.size < 5) return@repeat
             } catch (_: Exception) {
                 // Feed endpoints can be disabled; keep trying other discovery paths.
+                return@repeat
             }
         }
-
         // Blogger's regular search results are a final fallback. Search by the exact
         // series title, then validate both the episode number and series identity.
         if (found.size < 2) {
@@ -311,6 +313,28 @@ class DonghuaZoneProvider : MainAPI() {
                     if (resolved.substringBefore("?").matches(Regex("(?i).+\\.(png|jpe?g|gif|webp|svg|css|js)$"))) continue
                     candidates.add(resolved)
                 }
+            }
+
+            // AnimeXin and DonghuaStream providers use this same player pattern:
+            // each server option stores an encoded iframe fragment rather than a
+            // readable URL. Decode the payload before generic URL extraction.
+            for (option in doc.select(".mobius option, option[data-index], select option[value]")) {
+                val encoded = option.attr("value").trim()
+                if (encoded.isBlank()) continue
+                val decoded = runCatching { base64Decode(encoded) }.getOrNull()
+                    ?.takeIf { it.isNotBlank() && it != encoded } ?: continue
+                val decodedDoc = Jsoup.parse(decoded, episodeUrl)
+                for (frame in decodedDoc.select("iframe[src], iframe[data-src], video[src], source[src], a[href]")) {
+                    val raw = listOf("src", "data-src", "href")
+                        .firstNotNullOfOrNull { key -> frame.attr(key).takeIf { it.isNotBlank() } }
+                        ?: continue
+                    val resolved = absoluteUrl(raw, episodeUrl) ?: continue
+                    if (resolved != episodeUrl) candidates.add(resolved)
+                }
+                val rawUrl = decoded.trim().takeIf {
+                    it.startsWith("https://", true) || it.startsWith("http://", true) || it.startsWith("//")
+                }
+                rawUrl?.let { absoluteUrl(it, episodeUrl) }?.let(candidates::add)
             }
 
             for (anchor in doc.select(
