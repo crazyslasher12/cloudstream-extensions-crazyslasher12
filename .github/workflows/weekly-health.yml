@@ -1,0 +1,73 @@
+name: Weekly extension and website health check
+
+on:
+  schedule:
+    - cron: "17 12 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudstream-weekly-health
+  cancel-in-progress: true
+
+jobs:
+  health-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          validate-wrappers: false
+
+      - name: Verify both CloudStream plugins compile
+        run: gradle make makePluginsJson
+
+      - name: Check DonghuaNation and DonghuaZone listing pages
+        run: |
+          python3 - <<'PY'
+          from urllib.request import Request, urlopen
+          from urllib.error import URLError, HTTPError
+          import re
+
+          checks = {
+              "DonghuaNation homepage": ("https://donghuanation.com/", r"/anime/"),
+              "DonghuaNation latest releases": ("https://donghuanation.com/?ru_tab=new-release", r"/anime/"),
+              "DonghuaZone homepage": ("https://www.donghuazone.com/", r"/20\d{2}/\d{2}/[^\"' ]+\.html"),
+          }
+
+          for label, (url, pattern) in checks.items():
+              request = Request(
+                  url,
+                  headers={"User-Agent": "Mozilla/5.0 (compatible; CrazyslasherCloudStreamHealth/1.0)"}
+              )
+              try:
+                  with urlopen(request, timeout=30) as response:
+                      html = response.read().decode("utf-8", errors="replace")
+                      status = response.status
+              except (HTTPError, URLError, TimeoutError) as error:
+                  raise SystemExit(f"FAIL: {label} could not be reached: {error}")
+
+              links = len(re.findall(pattern, html, re.I))
+              if status != 200 or len(html) < 1000 or links == 0:
+                  raise SystemExit(
+                      f"FAIL: {label} responded with HTTP {status}, "
+                      f"{len(html)} characters, and {links} matching listing links"
+                  )
+              print(f"PASS: {label}: HTTP {status}, {links} listing links")
+          PY
+
+      - name: Report diagnostic limits
+        if: always()
+        run: echo "This check verifies website access, listing-page content, and extension compilation. It cannot verify in-app video playback or audio."
