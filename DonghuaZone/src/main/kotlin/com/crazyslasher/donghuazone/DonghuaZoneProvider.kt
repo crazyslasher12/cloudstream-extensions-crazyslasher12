@@ -364,9 +364,9 @@ class DonghuaZoneProvider : MainAPI() {
                 try {
                     val lower = embed.lowercase()
                     val directType = when {
-                        Regex("""\\.m3u8(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.M3U8
-                        Regex("""\\.(?:mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.VIDEO
-                        Regex("""\\.mpd(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.DASH
+                        Regex("""\.m3u8(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.M3U8
+                        Regex("""\.(?:mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.VIDEO
+                        Regex("""\.mpd(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.DASH
                         else -> null
                     }
                     if (directType != null) {
