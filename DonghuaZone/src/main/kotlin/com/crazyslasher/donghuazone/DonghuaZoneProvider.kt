@@ -31,10 +31,21 @@ class DonghuaZoneProvider : MainAPI() {
 
     private fun Element.imageUrl(base: String): String? {
         val image = select("img").firstOrNull() ?: return null
-        val raw = listOf("data-src", "data-lazy-src", "data-original", "src")
+        val raw = listOf("data-src", "data-lazy-src", "data-original", "data-original-src", "src", "srcset")
             .firstNotNullOfOrNull { key ->
-                image.attr(key).takeIf { it.isNotBlank() && !it.startsWith("data:") }
+                image.attr(key).substringBefore(",").substringBefore(" ")
+                    .takeIf { it.isNotBlank() && !it.startsWith("data:") }
             } ?: return null
+        return absoluteUrl(raw, base)
+    }
+
+    private fun feedImage(entry: Element, base: String): String? {
+        val content = entry.selectFirst("content")?.text().orEmpty()
+        val image = Jsoup.parse(content, base).selectFirst("img")
+        val raw = listOf("data-src", "data-original", "src")
+            .firstNotNullOfOrNull { key -> image?.attr(key)?.takeIf { it.isNotBlank() } }
+            ?: entry.getElementsByTag("media:thumbnail").firstOrNull()?.attr("url")
+            ?: return null
         return absoluteUrl(raw, base)
     }
 
@@ -104,9 +115,8 @@ class DonghuaZoneProvider : MainAPI() {
                 slug.contains(seriesSlug) ||
                 seriesTerms.count { normalizedTitle.contains(it) || slug.contains(it) } >= minOf(2, seriesTerms.size)
             if (sameSeries) {
-                found[href] = org.jsoup.nodes.Element("a")
-                    .attr("href", href)
-                    .text(titleText.ifBlank { "$seriesTitle Episode ${number.toInt()}" })
+                if (anchor.text().isBlank() && titleText.isNotBlank()) anchor.text(titleText)
+                found[href] = anchor
             }
         }
 
@@ -141,7 +151,9 @@ class DonghuaZoneProvider : MainAPI() {
                     val href = entry.selectFirst("link[rel=alternate][href]")?.attr("href")
                         ?: entry.selectFirst("link[href]")?.attr("href")
                         ?: continue
-                    addIfEpisode(org.jsoup.nodes.Element("a").attr("href", href).text(title))
+                    val feedAnchor = org.jsoup.nodes.Element("a").attr("href", href).text(title)
+                    feedImage(entry, labelFeed)?.let { feedAnchor.appendElement("img").attr("src", it) }
+                    addIfEpisode(feedAnchor)
                 }
             } catch (_: Exception) {
                 // Keep embedded links already discovered.
@@ -178,14 +190,16 @@ class DonghuaZoneProvider : MainAPI() {
                     val href = entry.selectFirst("link[rel=alternate][href]")?.attr("href")
                         ?: entry.selectFirst("link[href]")?.attr("href")
                         ?: continue
-                    addIfEpisode(org.jsoup.nodes.Element("a").attr("href", href).text(title))
+                    val feedAnchor = org.jsoup.nodes.Element("a").attr("href", href).text(title)
+                    feedImage(entry, feedUrl)?.let { feedAnchor.appendElement("img").attr("src", it) }
+                    addIfEpisode(feedAnchor)
                 }
             } catch (_: Exception) {
                 // Keep any results already discovered.
             }
         }
 
-        return found.values.sortedBy { postNumber(it.text()) ?: Double.MAX_VALUE }
+        return found.values.sortedByDescending { postNumber(it.text()) ?: Double.MIN_VALUE }
     }
 
     // Blogger's Atom feed is a reliable fallback when a theme hides its
@@ -200,7 +214,9 @@ class DonghuaZoneProvider : MainAPI() {
             if (!postPath.matches(absolute)) return@mapNotNull null
             val title = cleanTitle(entry.selectFirst("title")?.text().orEmpty())
             if (title.isBlank() || title.length > 180) return@mapNotNull null
+            val poster = feedImage(entry, feedUrl)
             newAnimeSearchResponse(title, absolute) {
+                posterUrl = poster
                 addDubStatus(dubExist = false, subExist = true)
             }
         }.distinctBy { it.url }
@@ -298,13 +314,13 @@ class DonghuaZoneProvider : MainAPI() {
                 val number = postNumber(episodeTitle) ?: postNumber(episodeUrl)
                 val episodeNumber = number?.toInt() ?: (index + 1)
                 newEpisode(episodeUrl) {
-                    name = episodeTitle
+                    name = if (number != null) "Episode $episodeNumber" else episodeTitle
                     episode = episodeNumber
                     season = 1
                     posterUrl = anchor.imageUrl(pageUrl) ?: poster
                 }
             }
-            .sortedWith(compareBy({ it.season ?: 1 }, { it.episode ?: Int.MAX_VALUE }))
+            .sortedWith(compareByDescending<org.jsoup.nodes.Element> { postNumber(it.text()) ?: Double.MIN_VALUE })
 
         return newAnimeLoadResponse(seriesTitle, pageUrl, TvType.Anime) {
             posterUrl = poster
