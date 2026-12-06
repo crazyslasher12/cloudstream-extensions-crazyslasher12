@@ -204,7 +204,7 @@ class DonghuaNationProvider : MainAPI() {
             }
         }
 
-        val episodes = episodeLinks.entries.mapIndexed { index, entry ->
+        val parsedEpisodes = episodeLinks.entries.mapIndexed { index, entry ->
             val anchor = entry.value
             val rawName = anchor.text().trim().ifBlank {
                 anchor.selectFirst("[title]")?.attr("title")?.trim().orEmpty()
@@ -212,6 +212,8 @@ class DonghuaNationProvider : MainAPI() {
             val number = Regex(
                 """(?i)(?:episode|ep)\s*[-:# ]*([0-9]+(?:\.[0-9]+)?)"""
             ).find(rawName.ifBlank { entry.key })?.groupValues?.getOrNull(1)?.toDoubleOrNull()
+                ?: Regex("""-episode-(\d+)""", RegexOption.IGNORE_CASE)
+                    .find(entry.key)?.groupValues?.getOrNull(1)?.toDoubleOrNull()
             val episodeNumber = number?.toInt() ?: (index + 1)
             val episodeName = when {
                 rawName.isBlank() -> "Episode $episodeNumber"
@@ -225,12 +227,56 @@ class DonghuaNationProvider : MainAPI() {
                 posterUrl = anchor.imageUrl() ?: fallbackPoster
                 description = rawName.takeIf { it.isNotBlank() && it != episodeName }
             }
-        }.sortedWith(compareBy({ it.season ?: 1 }, { it.episode ?: Int.MAX_VALUE }))
+        }
+        val episodes = parsedEpisodes.toMutableList()
+
+        // DonghuaNation paginates long episode selectors. The server-rendered
+        // series page can expose only the newest batch (for example episodes
+        // 21-51), even though earlier episode URLs follow the same watch slug.
+        // When a single-season series has a missing leading range, verify that
+        // episode 1 resolves to this same series before adding the omitted links.
+        val watchBases = episodeLinks.keys.mapNotNull { href ->
+            val cleanHref = href.substringBefore("?").trimEnd('/')
+            Regex("""^(https?://[^/]+/watch/.+)-episode-\d+$""", RegexOption.IGNORE_CASE)
+                .find(cleanHref)?.groupValues?.getOrNull(1)
+        }.distinct()
+        val hasSeasonNavigation = doc.select(
+            "a[href*='season'], .season-list, .seasons, [data-season]"
+        ).isNotEmpty()
+        val knownNumbers = episodes.mapNotNull { it.episode }.toSet()
+        val firstKnownEpisode = knownNumbers.minOrNull() ?: 1
+
+        if (watchBases.size == 1 && firstKnownEpisode > 1 && !hasSeasonNavigation) {
+            val base = watchBases.single()
+            val firstEpisodeUrl = "$base-episode-1"
+            val firstEpisodeExists = runCatching {
+                val firstEpisodeDoc = app.get(firstEpisodeUrl, referer = pageUrl).document
+                val firstEpisodeTitle = cleanTitle(
+                    firstEpisodeDoc.selectFirst("h1")?.text().orEmpty()
+                )
+                firstEpisodeTitle.startsWith(title, ignoreCase = true)
+            }.getOrDefault(false)
+
+            if (firstEpisodeExists) {
+                for (number in 1 until firstKnownEpisode) {
+                    if (number in knownNumbers) continue
+                    episodes.add(newEpisode("$base-episode-$number") {
+                        name = "Episode $number"
+                        episode = number
+                        season = 1
+                        posterUrl = fallbackPoster
+                    })
+                }
+            }
+        }
+
+        val sortedEpisodes = episodes.distinctBy { it.data }
+            .sortedWith(compareBy({ it.season ?: 1 }, { it.episode ?: Int.MAX_VALUE }))
 
         return newAnimeLoadResponse(title, pageUrl, TvType.Anime) {
             posterUrl = fallbackPoster
             this.plot = plot
-            addEpisodes(DubStatus.Subbed, episodes)
+            addEpisodes(DubStatus.Subbed, sortedEpisodes)
         }
     }
 
