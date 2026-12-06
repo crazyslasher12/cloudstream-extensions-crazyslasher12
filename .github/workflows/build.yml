@@ -46,10 +46,11 @@ jobs:
           jq -s '.[0] + .[1]' build/plugins.json extras.json > /tmp/plugins.json
           cp /tmp/plugins.json build/plugins.json
 
-      - name: Verify DonghuaNation package
+      - name: Verify native provider packages
         run: |
           test -s DonghuaNation/build/libs/DonghuaNation.cs3 || find DonghuaNation/build -name '*.cs3' -print
-          jq -e 'length >= 6' build/plugins.json
+          test -s MisterDonghua/build/libs/MisterDonghua.cs3 || find MisterDonghua/build -name '*.cs3' -print
+          jq -e 'length >= 7' build/plugins.json
 
       - name: Collect build output
         run: |
@@ -58,6 +59,7 @@ jobs:
           cp build/plugins.json /tmp/cs-build/plugins.json
           cp repo.json /tmp/cs-build/repo.json
           test -s /tmp/cs-build/DonghuaNation.cs3
+          test -s /tmp/cs-build/MisterDonghua.cs3
           ls -la /tmp/cs-build
 
       - name: Publish builds branch
