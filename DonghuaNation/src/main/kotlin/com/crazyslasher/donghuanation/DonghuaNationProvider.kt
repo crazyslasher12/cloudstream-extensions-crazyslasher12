@@ -18,7 +18,7 @@ class DonghuaNationProvider : MainAPI() {
     // The site renders these catalogue panels on its homepage. Keep the panel
     // key as request data and select that panel from the server-rendered HTML.
     override val mainPage = listOf(
-        MainPageData("New Releases", "new-release", false),
+        MainPageData("Recently Updated", "all", false),
         MainPageData("Popular Now", "popular", false)
     )
 
@@ -136,7 +136,7 @@ class DonghuaNationProvider : MainAPI() {
     }
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse? {
-        val panel = request.data.takeIf { it == "new-release" || it == "popular" }
+        val panel = request.data.takeIf { it == "all" || it == "new-release" || it == "popular" }
         // DonghuaNation serves its Recently Updated tab and its pagination
         // through ru_tab/nr_pg. Request that server-rendered tab directly so
         // CloudStream receives the site's actual newest-first ordering.
