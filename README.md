@@ -10,10 +10,7 @@ Open **Settings → Extensions → Add Repository** and paste:
 
 ## Native plugins
 
-- **DonghuaNation** — DonghuaNation catalogue and its bundled companion anime sources. Version 9 is the established playback baseline.
-- **DonghuaZone** — latest episode listings, search, episode pages, and advertised external player extraction from DonghuaZone.
-
-Each native plugin is published separately, so you can install DonghuaNation and DonghuaZone independently from this one repository.
+- **DonghuaNation** — DonghuaNation catalogue and its bundled companion anime sources. Version 1.0.9 is the established playback baseline.
 
 ## Additional indexed providers
 
@@ -21,6 +18,6 @@ The repository also indexes the existing upstream Animexin, Anizone, Anichi, Ani
 
 ## Build and diagnostics
 
-GitHub Actions builds both native plugins and publishes the CloudStream repository index to the `builds` branch. A weekly scheduled check verifies that both source websites respond with listing content and that both extensions still compile.
+GitHub Actions builds the native DonghuaNation plugin and publishes the CloudStream repository index to the `builds` branch. A weekly scheduled check verifies that DonghuaNation responds with listing content and that the extension still compiles.
 
 Website checks and successful compilation do not prove that a video mirror will play or that audio works in CloudStream. Those parts still require an in-app test.
