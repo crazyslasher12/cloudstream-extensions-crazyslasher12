@@ -324,6 +324,30 @@ class DonghuaZoneProvider : MainAPI() {
         suspend fun tryEpisodePage(episodeUrl: String): Boolean {
             val html = app.get(episodeUrl, referer = mainUrl).text
             val doc = Jsoup.parse(html, episodeUrl)
+
+            // Fast path copied from the proven AnimeXin/DonghuaStream player pattern:
+            // decode server option payloads first, and avoid scanning every DOM
+            // attribute and script when the page already exposes iframe options.
+            var quickOptionFound = false
+            for (option in doc.select(".mobius option, option[data-index]")) {
+                val encoded = option.attr("value").trim()
+                if (encoded.isBlank()) continue
+                val decoded = runCatching { base64Decode(encoded) }.getOrNull()
+                    ?.takeIf { it.isNotBlank() && it != encoded } ?: continue
+                val iframeUrl = Jsoup.parse(decoded, episodeUrl)
+                    .selectFirst("iframe[src], iframe[data-src]")?.let { frame ->
+                        frame.attr("src").ifBlank { frame.attr("data-src") }
+                    }?.let { absoluteUrl(it, episodeUrl) } ?: continue
+                try {
+                    if (loadExtractor(iframeUrl, referer = episodeUrl, subtitleCallback, callback)) {
+                        quickOptionFound = true
+                    }
+                } catch (_: Exception) {
+                    // Try the other advertised server options.
+                }
+            }
+            if (quickOptionFound) return true
+
             val candidates = linkedSetOf<String>()
 
             val selectors = listOf(
