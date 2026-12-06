@@ -104,16 +104,16 @@ class DonghuaZoneProvider : MainAPI() {
             }
         }
 
-        // First collect real episode post links from the series page and its episode
-        // list containers. The page's recommendation widgets are deliberately not
-        // treated as episodes unless their title/slug identifies this series.
+        // DonghuaZone keeps the main synopsis in the article body but renders
+        // the actual episode navigation in a separate series widget/sidebar.
+        // Always scan the complete document; scanning only .post-body silently
+        // drops every episode link on the current Blogger theme.
         val roots = doc.select(".post-body, .entry-content, article, .episode-list, .episodes, #episodes")
-        val scopedAnchors = if (roots.isNotEmpty()) {
-            roots.flatMap { it.select("a[href]") }
-        } else {
-            doc.select("a[href]").toList()
-        }
-        scopedAnchors.distinctBy { it.absUrl("href") }.forEach(::addIfEpisode)
+        val scopedAnchors = roots.flatMap { it.select("a[href]") }
+        val allAnchors = doc.select("a[href]").toList()
+        (scopedAnchors + allAnchors)
+            .distinctBy { it.absUrl("href").ifBlank { it.attr("href") } }
+            .forEach(::addIfEpisode)
 
         // Blogger may render the episode index in a widget that CloudStream's
         // static HTML response omits. Its Atom feed is the canonical list of posts.
