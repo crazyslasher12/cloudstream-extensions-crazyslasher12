@@ -105,14 +105,12 @@ class DonghuaZoneProvider : MainAPI() {
         )
         if (title.isBlank()) return null
 
-        val poster = absoluteUrl(
-            doc.selectFirst("meta[property=og:image]")?.attr("content")
-                ?.takeIf { it.isNotBlank() }
-                ?: doc.selectFirst("meta[name=twitter:image]")?.attr("content").orEmpty(),
-            pageUrl
-        ) ?: doc.selectFirst(".post-body img, .entry-content img, article img")?.let {
-            absoluteUrl(it.attr("data-src").ifBlank { it.attr("src") }, pageUrl)
-        }
+        val metadataPoster: String = doc.selectFirst("meta[property=og:image]")?.attr("content")
+            ?.takeIf { it.isNotBlank() }
+            ?: doc.selectFirst("meta[name=twitter:image]")?.attr("content").orEmpty()
+        val bodyPoster: String? = doc.selectFirst(".post-body img, .entry-content img, article img")
+            ?.let { image -> absoluteUrl(image.attr("data-src").ifBlank { image.attr("src") }, pageUrl) }
+        val poster: String? = absoluteUrl(metadataPoster, pageUrl) ?: bodyPoster
 
         val plot = doc.selectFirst("meta[name=description]")?.attr("content")
             ?.takeIf { it.isNotBlank() }
