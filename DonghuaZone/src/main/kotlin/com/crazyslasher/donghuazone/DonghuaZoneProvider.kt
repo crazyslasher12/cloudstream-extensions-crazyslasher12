@@ -47,14 +47,25 @@ class DonghuaZoneProvider : MainAPI() {
             .find(value)?.groupValues?.getOrNull(1)?.toDoubleOrNull()
 
     private fun Element.postTitle(): String {
+        // Blogger themes frequently make the entire episode card an image link.
+        // In that case anchor.text() is empty and the episode name lives in the
+        // neighbouring card heading or image alt attribute.
         val heading = parents().take(6)
             .firstOrNull { it.select("h2, h3, h4, .post-title, .entry-title").isNotEmpty() }
             ?.select("h2, h3, h4, .post-title, .entry-title")?.firstOrNull()?.text().orEmpty()
-        val ownText = attr("title").ifBlank { text() }
+        val imageAlt = selectFirst("img")?.attr("alt").orEmpty()
+        val ownText = listOf(
+            attr("title"), attr("aria-label"), imageAlt, text()
+        ).firstOrNull { it.isNotBlank() }.orEmpty()
         val combined = if (heading.isNotBlank() &&
             !ownText.contains(heading, ignoreCase = true)) "$heading $ownText" else ownText
         return cleanTitle(combined.ifBlank { heading })
     }
+
+    private fun normalizeSeries(value: String): String =
+        cleanTitle(value).lowercase()
+            .replace(Regex("\\bheavens?\\b"), "heaven")
+            .replace(Regex("[^a-z0-9]+"), " ").trim()
 
     private fun postLinks(doc: org.jsoup.nodes.Document): List<Element> {
         val found = linkedMapOf<String, Element>()
@@ -72,8 +83,7 @@ class DonghuaZoneProvider : MainAPI() {
         pageUrl: String,
         seriesTitle: String
     ): List<Element> {
-        val normalizedSeries = seriesTitle.lowercase()
-            .replace(Regex("[^a-z0-9]+"), " ").trim()
+        val normalizedSeries = normalizeSeries(seriesTitle)
         val seriesSlug = normalizedSeries.replace(" ", "-")
         val found = linkedMapOf<String, Element>()
 
@@ -83,12 +93,11 @@ class DonghuaZoneProvider : MainAPI() {
             val href = absoluteUrl(anchor.attr("href"), pageUrl)?.substringBefore("#") ?: return
             if (!postPath.matches(href) || !href.contains("donghuazone.com", true)) return
 
-            val titleText = cleanTitle(anchor.attr("title").ifBlank { anchor.text() })
+            val titleText = anchor.postTitle()
             val combined = "$titleText $href"
             if (postNumber(combined) == null) return
 
-            val normalizedTitle = titleText.lowercase()
-                .replace(Regex("[^a-z0-9]+"), " ").trim()
+            val normalizedTitle = normalizeSeries(titleText)
             val slug = href.substringAfterLast('/').substringBefore(".html").lowercase()
             val sameSeries = normalizedTitle.contains(normalizedSeries) ||
                 slug.contains(seriesSlug) ||
@@ -105,12 +114,14 @@ class DonghuaZoneProvider : MainAPI() {
         // complete episode catalogue. This is the primary source: unlike the
         // global feed, it is scoped to this series and is not limited to the
         // homepage's five latest posts.
+        val seriesTerms = normalizedSeries.split(" ").filter { it.length > 2 }
         val labelAnchor = doc.select("a[href*=/search/label/]").firstOrNull { anchor ->
-            val label = (anchor.text() + " " + anchor.attr("href")).lowercase()
-                .replace(Regex("[^a-z0-9]+"), " ").trim()
-            normalizedSeries.split(" ").filter { it.length > 2 }
-                .count { label.contains(it) } >= minOf(2, normalizedSeries.split(" ").count { it.length > 2 })
+            val label = normalizeSeries(anchor.text() + " " + anchor.attr("href"))
+            seriesTerms.count { label.contains(it) } >= minOf(2, seriesTerms.size)
         }
+        // DonghuaZone's label names sometimes differ slightly from post titles
+        // (e.g. "Battle Through The Heaven Season 5" vs "Heavens"). The
+        // explicit "Series" label link above is authoritative; this is fallback.
         val encodedLabel = URLEncoder.encode(seriesTitle, "UTF-8").replace("+", "%20")
         var labelPage = labelAnchor?.let { absoluteUrl(it.attr("href"), pageUrl) }
             ?: "$mainUrl/search/label/$encodedLabel"
