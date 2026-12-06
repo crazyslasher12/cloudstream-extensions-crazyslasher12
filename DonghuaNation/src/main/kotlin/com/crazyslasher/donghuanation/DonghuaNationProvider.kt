@@ -17,9 +17,13 @@ class DonghuaNationProvider : MainAPI() {
 
     // The site renders these catalogue panels on its homepage. Keep the panel
     // key as request data and select that panel from the server-rendered HTML.
+    // Keep the five useful catalogue sections exposed by the source site.
     override val mainPage = listOf(
-        MainPageData("New Releases", "new-release", false),
-        MainPageData("Popular Now", "popular", false)
+        MainPageData("New Releases", "$mainUrl/#new-release", false),
+        MainPageData("Popular Now", "$mainUrl/#popular", false),
+        MainPageData("Airing Schedule", "$mainUrl/#schedule", false),
+        MainPageData("Coming Soon", "$mainUrl/#future", false),
+        MainPageData("Browse All", "$mainUrl/#all", false)
     )
 
     private fun absoluteUrl(raw: String, baseUrl: String = mainUrl): String? {
@@ -136,21 +140,18 @@ class DonghuaNationProvider : MainAPI() {
     }
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse? {
-        val panel = request.data.takeIf { it == "new-release" || it == "popular" }
-        // DonghuaNation serves its Recently Updated tab and its pagination
-        // through ru_tab/nr_pg. Request that server-rendered tab directly so
-        // CloudStream receives the site's actual newest-first ordering.
-        val target = if (panel != null) {
-            val pageParam = if (page > 1) "&nr_pg=$page" else ""
-            "$mainUrl/?ru_tab=$panel$pageParam"
-        } else {
-            pageUrl(mainUrl, page)
+        val panel = request.data.substringAfter('#', "").takeIf { it.isNotBlank() }
+        val target = when (panel) {
+            "new-release", "popular" -> {
+                val pageParam = if (page > 1) "&nr_pg=$page" else ""
+                "$mainUrl/?ru_tab=$panel$pageParam"
+            }
+            else -> pageUrl(mainUrl, page)
         }
         val html = app.get(target, referer = mainUrl).text
         val results = parseCards(html, target, panel)
         return newHomePageResponse(request.name, results, hasNext = results.isNotEmpty() && page < 10)
     }
-
     override suspend fun search(query: String): List<SearchResponse>? {
         val encoded = URLEncoder.encode(query, "UTF-8")
         val candidates = listOf(
