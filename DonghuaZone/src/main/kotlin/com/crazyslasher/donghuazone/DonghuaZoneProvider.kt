@@ -78,15 +78,12 @@ class DonghuaZoneProvider : MainAPI() {
         val found = linkedMapOf<String, Element>()
 
         fun addIfEpisode(anchor: Element) {
-            val href = anchor.absUrl("href").ifBlank {
-                absoluteUrl(anchor.attr("href"), pageUrl).orEmpty()
-            }.substringBefore("#")
-            if (href.isBlank() || !postPath.matches(href) ||
-                !href.contains("donghuazone.com", true)) return
+            // Synthetic anchors created from Blogger Atom entries have no base URI.
+            // Resolve their href explicitly instead of relying on absUrl().
+            val href = absoluteUrl(anchor.attr("href"), pageUrl)?.substringBefore("#") ?: return
+            if (!postPath.matches(href) || !href.contains("donghuazone.com", true)) return
 
-            val titleText = anchor.postTitle().ifBlank {
-                anchor.selectFirst("img[alt]")?.attr("alt").orEmpty()
-            }
+            val titleText = cleanTitle(anchor.attr("title").ifBlank { anchor.text() })
             val combined = "$titleText $href"
             if (postNumber(combined) == null) return
 
@@ -104,20 +101,50 @@ class DonghuaZoneProvider : MainAPI() {
             }
         }
 
-        // DonghuaZone keeps the main synopsis in the article body but renders
-        // the actual episode navigation in a separate series widget/sidebar.
-        // Always scan the complete document; scanning only .post-body silently
-        // drops every episode link on the current Blogger theme.
+        // The site's "Series" link opens a Blogger label page containing the
+        // complete episode catalogue. This is the primary source: unlike the
+        // global feed, it is scoped to this series and is not limited to the
+        // homepage's five latest posts.
+        val labelAnchor = doc.select("a[href*=/search/label/]").firstOrNull { anchor ->
+            val label = (anchor.text() + " " + anchor.attr("href")).lowercase()
+                .replace(Regex("[^a-z0-9]+"), " ").trim()
+            normalizedSeries.split(" ").filter { it.length > 2 }
+                .count { label.contains(it) } >= minOf(2, normalizedSeries.split(" ").count { it.length > 2 })
+        }
+        val encodedLabel = URLEncoder.encode(seriesTitle, "UTF-8").replace("+", "%20")
+        var labelPage = labelAnchor?.let { absoluteUrl(it.attr("href"), pageUrl) }
+            ?: "$mainUrl/search/label/$encodedLabel"
+        if (!labelPage.contains("max-results=")) {
+            labelPage += if (labelPage.contains("?")) "&max-results=150" else "?max-results=150"
+        }
+
+        val visitedLabelPages = mutableSetOf<String>()
+        for (page in 0 until 20) {
+            if (!visitedLabelPages.add(labelPage)) break
+            try {
+                val labelHtml = app.get(labelPage, referer = pageUrl).text
+                val labelDoc = Jsoup.parse(labelHtml, labelPage)
+                postLinks(labelDoc).forEach(::addIfEpisode)
+                val next = labelDoc.selectFirst(
+                    "a.blog-pager-older-link[href], a#Blog1_blog-pager-older-link[href], .blog-pager-older-link[href]"
+                )?.let { absoluteUrl(it.attr("href"), labelPage) }
+                if (next.isNullOrBlank() || next in visitedLabelPages) break
+                labelPage = next
+            } catch (_: Exception) {
+                break
+            }
+        }
+
+        // Also inspect the current page and its embedded episode navigation.
         val roots = doc.select(".post-body, .entry-content, article, .episode-list, .episodes, #episodes")
         val scopedAnchors = roots.flatMap { it.select("a[href]") }
         val allAnchors = doc.select("a[href]").toList()
         (scopedAnchors + allAnchors)
-            .distinctBy { it.absUrl("href").ifBlank { it.attr("href") } }
+            .distinctBy { absoluteUrl(it.attr("href"), pageUrl).orEmpty() }
             .forEach(::addIfEpisode)
 
-        // Blogger feeds may be capped by the site's feed setting even when
-        // max-results is larger. Walk the feed with start-index so older
-        // episode posts are not silently discarded after the first batch.
+        // Blogger Atom is retained as a fallback for themes where the series
+        // label is absent or the label page is temporarily unavailable.
         var startIndex = 1
         for (feedPage in 0 until 20) {
             val feedUrl = "$mainUrl/feeds/posts/default?alt=atom&max-results=150&start-index=$startIndex"
@@ -131,29 +158,23 @@ class DonghuaZoneProvider : MainAPI() {
                     val href = entry.selectFirst("link[rel=alternate]")?.attr("href")
                         ?: entry.selectFirst("link[href]")?.attr("href")
                         ?: continue
-                    val synthetic = org.jsoup.nodes.Element("a")
-                        .attr("href", href)
-                        .text(entryTitle)
-                    addIfEpisode(synthetic)
+                    addIfEpisode(org.jsoup.nodes.Element("a").attr("href", href).text(entryTitle))
                 }
                 startIndex += entries.size
                 if (entries.size < 5) break
             } catch (_: Exception) {
-                // Feed endpoints can be disabled; keep trying other discovery paths.
                 break
             }
         }
-        // Blogger's regular search results are a final fallback. Search by the exact
-        // series title, then validate both the episode number and series identity.
+
         if (found.size < 2) {
             val query = URLEncoder.encode(seriesTitle, "UTF-8")
-            val searchUrl = "$mainUrl/search?q=$query"
+            val searchUrl = "$mainUrl/search?q=$query&max-results=150"
             try {
                 val searchHtml = app.get(searchUrl, referer = pageUrl).text
-                val searchDoc = Jsoup.parse(searchHtml, searchUrl)
-                postLinks(searchDoc).forEach(::addIfEpisode)
+                postLinks(Jsoup.parse(searchHtml, searchUrl)).forEach(::addIfEpisode)
             } catch (_: Exception) {
-                // A failed search must not prevent already discovered episode posts.
+                // Keep any episodes already discovered.
             }
         }
 
@@ -226,15 +247,15 @@ class DonghuaZoneProvider : MainAPI() {
         val related = relatedEpisodeLinks(doc, pageUrl, seriesTitle).toMutableList()
         val currentIsEpisode = postNumber(title) != null
         if (currentIsEpisode && related.none {
-                it.absUrl("href").substringBefore("#") == pageUrl.substringBefore("#")
+                absoluteUrl(it.attr("href"), pageUrl)?.substringBefore("#") == pageUrl.substringBefore("#")
             }) {
             related.add(org.jsoup.nodes.Element("a").attr("href", pageUrl).text(title))
         }
 
-        val episodes = related.distinctBy { it.absUrl("href").substringBefore("#") }
+        val episodes = related.distinctBy { absoluteUrl(it.attr("href"), pageUrl)?.substringBefore("#") }
             .mapIndexed { index, anchor ->
-                val episodeUrl = anchor.absUrl("href").ifBlank { pageUrl }
-                val episodeTitle = anchor.postTitle().ifBlank { title }
+                val episodeUrl = absoluteUrl(anchor.attr("href"), pageUrl) ?: pageUrl
+                val episodeTitle = cleanTitle(anchor.text()).ifBlank { title }
                 val number = postNumber(episodeTitle) ?: postNumber(episodeUrl)
                 val episodeNumber = number?.toInt() ?: (index + 1)
                 newEpisode(episodeUrl) {
@@ -396,10 +417,9 @@ class DonghuaZoneProvider : MainAPI() {
         if (title.isBlank() || postNumber(title) != null) return false
 
         val episodes = relatedEpisodeLinks(seriesDoc, requestedUrl, title)
-        for (episode in episodes.take(8)) {
-            val episodeUrl = episode.absUrl("href")
-            if (episodeUrl.isNotBlank() && episodeUrl != requestedUrl &&
-                tryEpisodePage(episodeUrl)) return true
+        for (episode in episodes.take(30)) {
+            val episodeUrl = absoluteUrl(episode.attr("href"), requestedUrl) ?: continue
+            if (episodeUrl != requestedUrl && tryEpisodePage(episodeUrl)) return true
         }
         return false
     }
