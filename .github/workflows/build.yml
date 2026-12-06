@@ -1,0 +1,75 @@
+name: Build CloudStream collection
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "README.md"
+      - "builds/**"
+  pull_request:
+    paths-ignore:
+      - "README.md"
+      - "builds/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cloudstream-publish-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          validate-wrappers: false
+
+      - name: Build all native plugins and repository index
+        run: gradle make makePluginsJson
+
+      - name: Merge upstream provider entries
+        run: |
+          jq -s '.[0] + .[1]' build/plugins.json extras.json > /tmp/plugins.json
+          cp /tmp/plugins.json build/plugins.json
+
+      - name: Verify both native plugin packages
+        run: |
+          test -s DonghuaNation/build/libs/DonghuaNation.cs3 || find DonghuaNation/build -name '*.cs3' -print
+          test -s DonghuaZone/build/libs/DonghuaZone.cs3 || find DonghuaZone/build -name '*.cs3' -print
+          jq -e 'length >= 7' build/plugins.json
+
+      - name: Collect build output
+        run: |
+          mkdir -p /tmp/cs-build
+          find . -path "*/build/*.cs3" -exec cp {} /tmp/cs-build/ \;
+          cp build/plugins.json /tmp/cs-build/plugins.json
+          cp repo.json /tmp/cs-build/repo.json
+          test -s /tmp/cs-build/DonghuaNation.cs3
+          test -s /tmp/cs-build/DonghuaZone.cs3
+          ls -la /tmp/cs-build
+
+      - name: Publish builds branch
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --orphan builds
+          git rm -rf . || true
+          cp /tmp/cs-build/* .
+          git add .
+          git commit -m "Build CloudStream extension collection"
+          git push origin builds --force
