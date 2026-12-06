@@ -146,64 +146,36 @@ class MisterDonghuaProvider : MainAPI() {
 
         fun addCandidate(raw: String?) {
             if (raw.isNullOrBlank()) return
-            val value = raw.trim()
-                .replace("&amp;", "&")
-                .replace("\\/", "/")
-                .replace("\\u002F", "/", true)
+            val value = raw.trim().replace("&amp;", "&")
             val url = fixUrlNull(value) ?: return
             if (url.startsWith("http", true)) candidates.add(url)
-        }
-
-        fun scanEmbeddedText(raw: String) {
-            if (raw.isBlank()) return
-            val normalized = raw.replace("\\/", "/")
-                .replace("\\u002F", "/", true)
-                .replace("\\u003A", ":", true)
-                .replace("&amp;", "&")
-            val embedded = Jsoup.parse(normalized, data)
-            embedded.select("iframe[src], video[src], source[src], [data-src], [data-url], [data-embed], [data-iframe], a[href]").forEach { element ->
-                listOf("src", "data-src", "data-lazy-src", "data-url", "data-embed", "data-iframe", "href", "content").forEach { key ->
-                    addCandidate(element.attr(key))
-                }
-            }
-            Regex("""https?://[^\s"'<>\\]+""").findAll(normalized).forEach { addCandidate(it.value) }
-            Regex("""["']((?:\.\.?/|/)[^"'<>\\\s]+)["']""").findAll(normalized).forEach {
-                addCandidate(it.groupValues[1])
-            }
         }
 
         document.select("meta[itemprop=embedUrl], meta[itemprop=contentUrl]").forEach {
             addCandidate(it.attr("content"))
         }
 
-        // Some server selectors keep the embed in a data-* attribute rather
-        // than in the option value or a rendered iframe.
-        val playerElements = document.select(
-            "select option, iframe, video, source, [data-default-embed], [data-embed], " +
-                "[data-src], [data-lazy-src], [data-url], [data-link], [data-iframe], " +
-                "[data-href], [data-player], [data-embed-url], [data-video]"
-        )
-        for (element in playerElements) {
-            for (key in listOf(
-                "value", "src", "data-default-embed", "data-embed", "data-src",
-                "data-lazy-src", "data-url", "data-link", "data-iframe", "data-href",
-                "data-player", "data-embed-url", "data-video", "href", "content"
-            )) {
-                val raw = element.attr(key)
-                if (raw.isBlank()) continue
-                addCandidate(raw)
-                val decoded = runCatching { base64Decode(raw.trim()) }.getOrNull().orEmpty()
-                if (decoded.isNotBlank() && decoded != raw) scanEmbeddedText(decoded)
-                val urlDecoded = runCatching {
-                    java.net.URLDecoder.decode(raw.trim(), "UTF-8")
-                }.getOrNull().orEmpty()
-                if (urlDecoded.isNotBlank() && urlDecoded != raw) scanEmbeddedText(urlDecoded)
+        document.select("select option[value], [data-default-embed], [data-embed]").forEach { element ->
+            val encoded = element.attr("value")
+                .ifBlank { element.attr("data-default-embed") }
+                .ifBlank { element.attr("data-embed") }
+            if (encoded.isBlank()) return@forEach
+
+            addCandidate(encoded)
+            val decoded = runCatching { base64Decode(encoded) }.getOrNull().orEmpty()
+            if (decoded.isNotBlank()) {
+                val decodedDoc = Jsoup.parse(decoded, data)
+                decodedDoc.select("iframe[src], video[src], source[src]").forEach { frame ->
+                    addCandidate(frame.attr("src"))
+                }
+                Regex("""https?://[^\s"'<>]+""").findAll(decoded).forEach { match ->
+                    addCandidate(match.value)
+                }
             }
         }
 
-        document.select("script:not([src])").forEach { script ->
-            val scriptText = script.data().ifBlank { script.html() }
-            scanEmbeddedText(scriptText)
+        document.select("iframe[src], video[src], source[src]").forEach {
+            addCandidate(it.attr("src"))
         }
 
         var found = false
@@ -214,7 +186,7 @@ class MisterDonghuaProvider : MainAPI() {
                     id?.let { "https://www.dailymotion.com/video/$it" } ?: candidate
                 }
                 candidate.contains("dailymotion.com/crawler/video/", true) ->
-                    "https://www.dailymotion.com/video/" + candidate.substringAfterLast("/")
+                    "https://www.dailymotion.com/video/${candidate.substringAfterLast("/")}"
                 else -> candidate
             }
             found = loadExtractor(finalUrl, referer = data, subtitleCallback, callback) || found
