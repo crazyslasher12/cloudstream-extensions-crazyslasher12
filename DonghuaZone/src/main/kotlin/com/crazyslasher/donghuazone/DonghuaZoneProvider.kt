@@ -46,6 +46,15 @@ class DonghuaZoneProvider : MainAPI() {
         Regex("""(?i)(?:episode|eps?\.?|ep\.?)[\s.:-]*0*(\d+(?:\.\d+)?)""")
             .find(value)?.groupValues?.getOrNull(1)?.toDoubleOrNull()
 
+    private fun Element.postTitle(): String {
+        val heading = parents().take(6)
+            .firstOrNull { it.select("h2, h3, h4, .post-title, .entry-title").isNotEmpty() }
+            ?.select("h2, h3, h4, .post-title, .entry-title")?.firstOrNull()?.text().orEmpty()
+        return cleanTitle(
+            attr("title").ifBlank { text() }.ifBlank { heading }
+        )
+    }
+
     private fun postLinks(doc: org.jsoup.nodes.Document): List<Element> {
         val found = linkedMapOf<String, Element>()
         for (anchor in doc.select("a[href]")) {
@@ -55,6 +64,35 @@ class DonghuaZoneProvider : MainAPI() {
             found[href.substringBefore("#")] = anchor
         }
         return found.values.toList()
+    }
+
+    private suspend fun relatedEpisodeLinks(
+        doc: org.jsoup.nodes.Document,
+        pageUrl: String,
+        seriesTitle: String
+    ): List<Element> {
+        val onPage = postLinks(doc).filter { anchor ->
+            val candidate = anchor.postTitle()
+            candidate.contains(seriesTitle, ignoreCase = true) &&
+                postNumber(candidate.ifBlank { anchor.attr("href") }) != null
+        }.toMutableList()
+
+        // Blogger series pages often render the episode index through a theme widget,
+        // not as ordinary post cards. Query Blogger's own search page as a fallback.
+        if (onPage.size < 2) {
+            val query = URLEncoder.encode(seriesTitle, "UTF-8")
+            val searchUrl = "$mainUrl/search?q=$query"
+            val searchHtml = app.get(searchUrl, referer = pageUrl).text
+            val searchDoc = Jsoup.parse(searchHtml, searchUrl)
+            for (anchor in postLinks(searchDoc)) {
+                val candidate = anchor.postTitle()
+                if (candidate.contains(seriesTitle, ignoreCase = true) &&
+                    postNumber(candidate.ifBlank { anchor.attr("href") }) != null) {
+                    onPage.add(anchor)
+                }
+            }
+        }
+        return onPage.distinctBy { it.absUrl("href").substringBefore("#") }
     }
 
     private fun parseCards(html: String, pageUrl: String): List<SearchResponse> {
@@ -120,20 +158,18 @@ class DonghuaZoneProvider : MainAPI() {
             Regex("(?i)\\s*(?:episode|eps?\\.?|ep\\.?)\\s*\\d+.*$"), ""
         ).trim().ifBlank { title }
 
-        val related = postLinks(doc).filter { anchor ->
-            val candidate = cleanTitle(anchor.text().ifBlank { anchor.attr("title") })
-            candidate.isNotBlank() && candidate.contains(seriesTitle, ignoreCase = true)
-        }.toMutableList()
-        val current = related.any { it.absUrl("href").substringBefore("#") == pageUrl.substringBefore("#") }
-        if (!current) {
+        val related = relatedEpisodeLinks(doc, pageUrl, seriesTitle).toMutableList()
+        val currentIsEpisode = postNumber(title) != null
+        if (currentIsEpisode && related.none {
+                it.absUrl("href").substringBefore("#") == pageUrl.substringBefore("#")
+            }) {
             related.add(org.jsoup.nodes.Element("a").attr("href", pageUrl).text(title))
         }
 
         val episodes = related.distinctBy { it.absUrl("href").substringBefore("#") }
             .mapIndexed { index, anchor ->
                 val episodeUrl = anchor.absUrl("href").ifBlank { pageUrl }
-                val episodeTitle = cleanTitle(anchor.text().ifBlank { anchor.attr("title") })
-                    .ifBlank { title }
+                val episodeTitle = anchor.postTitle().ifBlank { title }
                 val number = postNumber(episodeTitle) ?: postNumber(episodeUrl)
                 val episodeNumber = number?.toInt() ?: (index + 1)
                 newEpisode(episodeUrl) {
