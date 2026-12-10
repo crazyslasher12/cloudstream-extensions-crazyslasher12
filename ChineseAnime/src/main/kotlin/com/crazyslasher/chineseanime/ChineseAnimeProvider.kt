@@ -389,11 +389,11 @@ class ChineseAnimeProvider : MainAPI() {
                 val href = fixUrlNull(anchor.attr("href")) ?: return@mapNotNull null
                 val label = anchor.attr("title").ifBlank { anchor.text() }.trim()
                 val dated = Regex("/20\\d{2}/\\d{1,2}/\\d{1,2}/").containsMatchIn(href)
-                // Series pages sometimes label their episode shortcuts only as
-                // "First Episode" or "New Episode", and their episode table may
-                // omit the word Episode from the visible anchor text. The dated
-                // post permalink is the reliable discriminator on this site.
-                if (dated && href.startsWith(mainUrl, true) && label.isNotBlank()) href else null
+                // ChineseAnime episode tables use dated WordPress permalinks.
+                // Some entries have empty/short labels or JS-driven "First/New
+                // Episode" controls, so the internal dated permalink itself is
+                // the reliable signal; don't require an Episode/Part label.
+                if (dated && href.startsWith(mainUrl, true)) href else null
             }.distinct()
             for (episodePage in episodePages) {
                 val episodeDocument = runCatching {
