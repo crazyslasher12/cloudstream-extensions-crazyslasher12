@@ -1,7 +1,9 @@
 package com.crazyslasher.lmanime
 
+import android.util.Base64
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
+import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import java.net.URLEncoder
 
@@ -33,23 +35,23 @@ class LMANIMEProvider : MainAPI() {
     }
 
     private fun Element.toResult(): SearchResponse? {
-        val anchor = selectFirst("a[itemprop=url]") ?: selectFirst("a[href]") ?: return null
+        val anchor = if (tagName() == "a") this
+            else selectFirst("a.tip, a[itemprop=url], a[href]") ?: return null
         val href = fixUrlNull(anchor.attr("href")) ?: return null
-        val titleBlock = selectFirst("div.tt")
-        val title = titleBlock?.selectFirst("h2, h3")?.text()?.trim()
-            ?.ifBlank { titleBlock.ownText().trim() }
+        val titleBlock = anchor.selectFirst("div.tt, div.ttl")
+        val title = titleBlock?.ownText()?.trim()?.ifBlank { titleBlock.text().trim() }
             ?: anchor.attr("title").ifBlank { anchor.attr("oldtitle") }
         val cleanTitle = title.replace(Regex("(?i)\\s+Episode\\s+\\d+.*$"), "").trim()
         if (cleanTitle.isBlank()) return null
 
-        val badge = selectFirst("span.epx")?.text()?.trim()
+        val badge = anchor.selectFirst("span.epx")?.text()?.trim()
         val displayTitle = if (!badge.isNullOrBlank() &&
             !badge.equals("Ongoing", true) &&
             !badge.equals("Completed", true) &&
             !cleanTitle.contains(badge, true)
         ) "$cleanTitle $badge" else cleanTitle
 
-        val typeText = selectFirst("div.typez")?.text()?.trim()
+        val typeText = anchor.selectFirst("div.typez")?.text()?.trim()
         val type = if (typeText.equals("Movie", true)) TvType.AnimeMovie else TvType.Anime
         return newAnimeSearchResponse(displayTitle, href, type) {
             posterUrl = this@toResult.poster()
@@ -57,11 +59,11 @@ class LMANIMEProvider : MainAPI() {
         }
     }
 
-    private fun cards(html: String): List<SearchResponse> =
-        org.jsoup.Jsoup.parse(html, mainUrl)
-            .select("article.bs")
-            .mapNotNull { it.toResult() }
-            .distinctBy { it.url }
+    private fun Element.toResults(): List<SearchResponse> {
+        val siteCards = select("div.listupd article a.tip")
+        val cards = if (siteCards.isNotEmpty()) siteCards else select("article.bs")
+        return cards.mapNotNull { it.toResult() }.distinctBy { it.url }
+    }
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
         val target = when (request.data) {
@@ -90,30 +92,30 @@ class LMANIMEProvider : MainAPI() {
                             val tabId = tab.id()
                             val genre = document.selectFirst(".nav-tabs a[href='#$tabId']")
                                 ?.text()?.trim()?.takeIf { it.isNotBlank() } ?: "Recommendation"
-                            val items = tab.select("article.bs").mapNotNull { it.toResult() }
+                            val items = tab.toResults()
                             if (items.isNotEmpty()) rows.add(HomePageList(genre, items))
                         }
                     } else {
-                        val items = section.select("article.bs").mapNotNull { it.toResult() }
+                        val items = section.toResults()
                         if (items.isNotEmpty()) rows.add(HomePageList(heading, items))
                     }
                 } else {
-                    val items = section.select("article.bs").mapNotNull { it.toResult() }
+                    val items = section.toResults()
                     if (items.isNotEmpty()) rows.add(HomePageList(heading, items))
                 }
             }
             if (rows.isNotEmpty()) return newHomePageResponse(rows, hasNext = true)
         }
 
-        val items = document.select("article.bs").mapNotNull { it.toResult() }
+        val items = document.toResults()
         return newHomePageResponse(request.name, items, hasNext = items.isNotEmpty())
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
         if (query.isBlank()) return emptyList()
         val encoded = URLEncoder.encode(query.trim(), "UTF-8")
-        val document = app.get("$mainUrl/?s=$encoded", referer = mainUrl).document
-        return document.select("article.bs").mapNotNull { it.toResult() }.distinctBy { it.url }
+        val document = app.get("$mainUrl/page/1/?s=$encoded", referer = mainUrl).document
+        return document.toResults()
     }
 
     override suspend fun quickSearch(query: String): List<SearchResponse> = search(query)
@@ -125,24 +127,23 @@ class LMANIMEProvider : MainAPI() {
 
     private fun parseEpisodes(document: org.jsoup.nodes.Document): List<Episode> {
         val links = document.select(
-            "#singlepisode .episodelist ul li a, .episodelist ul li a, " +
-                "div.bxcl ul li a, .eplister ul li a, #episodelist ul li a, " +
-                "#episode-list a[href], .episode-list a[href], " +
-                "#singlepisode a[href*='-episode-'], .episodelist a[href*='-episode-'], " +
-                ".eplister a[href*='-episode-'], .bxcl a[href*='-episode-'], " +
-                "#episodelist a[href*='-episode-']"
+            "div.eplister > ul > li > a, #singlepisode .episodelist ul li a, " +
+                ".episodelist ul li a, div.bxcl ul li a, .eplister ul li a, " +
+                "#episodelist ul li a, #episode-list a[href], .episode-list a[href], " +
+                "a[href*='-episode-']"
         )
-        val episodeLinks = links.ifEmpty { document.select("a[href*='-episode-']") }
-        return episodeLinks.mapNotNull { anchor ->
+        return links.mapNotNull { anchor ->
             val href = fixUrlNull(anchor.attr("href")) ?: return@mapNotNull null
             if (!href.contains("-episode-", true)) return@mapNotNull null
             val label = anchor.attr("title").ifBlank { anchor.text() }.trim()
-            val number = episodeNumber(href, label)
+            val numberText = anchor.selectFirst(".epl-num")?.text()?.trim()
+            val number = numberText?.substringBefore(" ")?.toIntOrNull()
+                ?: episodeNumber(href, label)
             newEpisode(href) {
-                name = label.ifBlank { "Episode " + (number?.toString() ?: "?") }
+                name = if (number != null) "Episode $number" else label.ifBlank { "Episode ?" }
                 episode = number
             }
-        }.distinctBy { it.data }.sortedBy { it.episode ?: Int.MAX_VALUE }
+        }.distinctBy { it.data }
     }
 
     private fun pageTitle(document: org.jsoup.nodes.Document): String =
@@ -152,7 +153,7 @@ class LMANIMEProvider : MainAPI() {
             ?: "LMANIME"
 
     private fun poster(document: org.jsoup.nodes.Document): String? {
-        val raw = document.selectFirst(".bigcontent .thumb img, .single-info .thumb img")
+        val raw = document.selectFirst("div.thumb > img, div.limage > img, .bigcontent .thumb img, .single-info .thumb img")
             ?.let { it.attr("data-src").ifBlank { it.attr("src") } }
             ?: document.selectFirst("meta[property=og:image]")?.attr("content")
         return raw?.takeIf { it.isNotBlank() }?.let { fixUrlNull(it) }
@@ -211,17 +212,51 @@ class LMANIMEProvider : MainAPI() {
     ): Boolean {
         val document = app.get(data, referer = mainUrl).document
         var found = false
+        val embedUrls = linkedSetOf<String>()
 
-        val frames = document.select(
+        // Primary player: LMANIME currently embeds Dailymotion's geo player.
+        document.select(
             "#player iframe[src], .player-embed iframe[src], iframe[src*='dailymotion'], " +
                 "iframe[data-src*='dailymotion']"
-        )
-        for (frame in frames) {
+        ).forEach { frame ->
             val src = frame.attr("src").ifBlank { frame.attr("data-src") }.trim()
-            if (src.isBlank()) continue
+            fixUrlNull(src)?.let { embedUrls.add(it) }
+        }
+
+        // LMANIME's mirror menu stores either a URL or Base64-encoded embed HTML.
+        // Prefer English and multisub entries so the extension doesn't return unrelated dubs.
+        document.select("select.mirror > option[data-index], ul.mirror a[data-em]").forEach { mirror ->
+            val language = mirror.text().trim()
+            if (!language.contains("English", true) && !language.contains("Multisub", true)) {
+                return@forEach
+            }
+            val encoded = if (mirror.tagName() == "option") mirror.attr("value")
+                else mirror.attr("data-em")
+            if (encoded.isBlank()) return@forEach
+
+            val embed = runCatching {
+                val mirrorDocument = if (encoded.startsWith("http", true)) {
+                    app.get(encoded, referer = data).document
+                } else {
+                    val html = String(Base64.decode(encoded, Base64.DEFAULT), Charsets.UTF_8)
+                    Jsoup.parse(html, mainUrl)
+                }
+                val element = mirrorDocument.selectFirst(
+                    "iframe[src], iframe[data-src], meta[itemprop=embedUrl][content]"
+                ) ?: return@runCatching null
+                val raw = if (element.tagName() == "meta") element.attr("content")
+                    else element.attr("src").ifBlank { element.attr("data-src") }
+                fixUrlNull(raw)
+            }.getOrNull()
+            if (embed != null) embedUrls.add(embed)
+        }
+
+        for (embed in embedUrls) {
             runCatching {
-                loadExtractor(fixUrl(src), data, subtitleCallback, callback)
-                found = true
+                loadExtractor(embed, data, subtitleCallback) { link ->
+                    found = true
+                    callback(link)
+                }
             }
         }
 
