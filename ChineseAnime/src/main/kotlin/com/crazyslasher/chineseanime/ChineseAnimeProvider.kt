@@ -384,16 +384,23 @@ class ChineseAnimeProvider : MainAPI() {
         // a dated Part-1/Part-2/Part-3 post. CloudStream's test path can call
         // loadLinks with the parent URL, so follow the site's episode list and
         // resolve the newest available part instead of returning zero links.
-        val episodePages = document.select("a[href]").mapNotNull { anchor ->
+        // A series page already has its own episode navigation. Never crawl every
+        // dated episode post from that page: doing so aggregates dozens of unrelated
+        // players and makes CloudStream appear to load links indefinitely.
+        // Keep the dated-post fallback only for parent entries without a recognized
+        // episode-list container (for example, multi-part movie landing pages).
+        val hasEpisodeList = document.selectFirst(
+            "div.eplister, #singlepisode .episodelist, .episodelist, div.bxcl, " +
+                "#episodelist, #episode-list, .episode-list, .episodes-list, .ep-list"
+        ) != null
+
+        if (!hasEpisodeList) {
+            val episodePages = document.select("a[href]").mapNotNull { anchor ->
                 val href = fixUrlNull(anchor.attr("href")) ?: return@mapNotNull null
-                val label = anchor.attr("title").ifBlank { anchor.text() }.trim()
                 val dated = Regex("/20\\d{2}/\\d{1,2}/\\d{1,2}/").containsMatchIn(href)
-                // ChineseAnime episode tables use dated WordPress permalinks.
-                // Some entries have empty/short labels or JS-driven "First/New
-                // Episode" controls, so the internal dated permalink itself is
-                // the reliable signal; don't require an Episode/Part label.
                 if (dated && href.startsWith(mainUrl, true)) href else null
             }.distinct()
+
             for (episodePage in episodePages) {
                 val episodeDocument = runCatching {
                     app.get(episodePage, referer = data).document
@@ -440,9 +447,8 @@ class ChineseAnimeProvider : MainAPI() {
                         fixUrlNull(candidate)?.let { embedUrls.add(it) }
                     }
                 }
-                // Keep scanning every part: later parts can expose additional
-                // servers (for example Rumble) that are absent from the first part.
             }
+        }
 
         for (embed in embedUrls) {
             runCatching {
