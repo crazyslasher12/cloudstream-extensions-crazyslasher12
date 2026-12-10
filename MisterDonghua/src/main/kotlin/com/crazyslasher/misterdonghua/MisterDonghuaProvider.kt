@@ -2,8 +2,7 @@ package com.crazyslasher.misterdonghua
 
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
+import org.json.JSONObject
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import java.net.URLEncoder
@@ -141,7 +140,7 @@ class MisterDonghuaProvider : MainAPI() {
         val pageUrl = fixUrlNull(url) ?: return null
         val document = app.get(pageUrl, referer = mainUrl).document
         val title = document.selectFirst("h1.entry-title, h1")?.text()?.trim()
-            ?.replace(Regex("(?i)\s*episode\s*\d+.*$"), "")
+            ?.replace(Regex("""(?i)\s*episode\s*\d+.*$"""), "")
             ?.takeIf { it.isNotBlank() } ?: return null
 
         val image = document.selectFirst(
@@ -184,8 +183,8 @@ class MisterDonghuaProvider : MainAPI() {
         return newAnimeLoadResponse(title, pageUrl, TvType.Anime) {
             posterUrl = poster
             plot = synopsis
-            year = year
-            duration = duration
+            this.year = year
+            this.duration = duration
             tags = genres
             showStatus = when (siteStatus) {
                 "ongoing" -> ShowStatus.Ongoing
@@ -205,7 +204,7 @@ class MisterDonghuaProvider : MainAPI() {
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         val embedId = Regex(
-            """rumble\\.com/embed/(v[a-z0-9]+)""",
+            """rumble\.com/embed/(v[a-z0-9]+)""",
             RegexOption.IGNORE_CASE
         ).find(candidate)?.groupValues?.getOrNull(1) ?: return false
 
@@ -215,25 +214,22 @@ class MisterDonghuaProvider : MainAPI() {
             app.get(embedUrl, referer = "https://rumble.com/").text.trim()
         }.getOrNull()?.takeIf { it.isNotBlank() && it != "false" && !it.startsWith("<") }
             ?: return false
-        val root = runCatching { ObjectMapper().readTree(response) }.getOrNull()
-            ?.takeIf { it.isObject } ?: return false
+        val root = runCatching { JSONObject(response) }.getOrNull() ?: return false
 
         val streams = linkedMapOf<String, String>()
-        fun collectHls(node: JsonNode?, label: String) {
-            if (node == null || !node.isObject) return
-            val fields = node.fields()
-            while (fields.hasNext()) {
-                val entry = fields.next()
-                val streamUrl = entry.value.path("url").asText("")
+        val hlsVariants = root.optJSONObject("ua")?.optJSONObject("hls")
+        if (hlsVariants != null) {
+            val keys = hlsVariants.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val streamUrl = hlsVariants.optJSONObject(key)?.optString("url").orEmpty()
                 if (streamUrl.startsWith("https://") || streamUrl.startsWith("http://")) {
-                    streams.putIfAbsent(entry.key.ifBlank { label }, streamUrl)
+                    streams.putIfAbsent(key.ifBlank { "Rumble" }, streamUrl)
                 }
             }
         }
 
-        collectHls(root.path("ua").get("hls"), "Rumble")
-        val fallback = root.path("u").get("hls")
-        val fallbackUrl = fallback?.path("url")?.asText("").orEmpty()
+        val fallbackUrl = root.optJSONObject("u")?.optJSONObject("hls")?.optString("url").orEmpty()
         if (fallbackUrl.startsWith("https://") || fallbackUrl.startsWith("http://")) {
             streams.putIfAbsent("Rumble", fallbackUrl)
         }
