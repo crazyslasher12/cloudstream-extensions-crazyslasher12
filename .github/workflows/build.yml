@@ -24,46 +24,40 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
-
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
-
       - uses: gradle/actions/setup-gradle@v4
         with:
           validate-wrappers: false
-
       - name: Build native plugin and repository index
         run: gradle make makePluginsJson
-
       - name: Merge upstream provider entries
         run: |
           jq -s '.[0] + .[1]' build/plugins.json extras.json > /tmp/plugins.json
           cp /tmp/plugins.json build/plugins.json
-
       - name: Verify native provider packages
         run: |
           test -s DonghuaNation/build/libs/DonghuaNation.cs3 || find DonghuaNation/build -name '*.cs3' -print
           test -s MisterDonghua/build/libs/MisterDonghua.cs3 || find MisterDonghua/build -name '*.cs3' -print
           test -s LMAnime/build/libs/LMAnime.cs3 || find LMAnime/build -name '*.cs3' -print
-          jq -e 'length >= 7' build/plugins.json
-
+          test -s TopDonghua/build/libs/TopDonghua.cs3 || find TopDonghua/build -name '*.cs3' -print
+          jq -e 'length >= 8' build/plugins.json
       - name: Collect build output
         run: |
           mkdir -p /tmp/cs-build
-          find . -path "*/build/*.cs3" -exec cp {} /tmp/cs-build/ \;
+          find . -path "*/build/*.cs3" -exec cp {} /tmp/cs-build/ \\\;
           cp build/plugins.json /tmp/cs-build/plugins.json
           cp repo.json /tmp/cs-build/repo.json
           test -s /tmp/cs-build/DonghuaNation.cs3
           test -s /tmp/cs-build/MisterDonghua.cs3
           test -s /tmp/cs-build/LMAnime.cs3
+          test -s /tmp/cs-build/TopDonghua.cs3
           ls -la /tmp/cs-build
-
       - name: Publish builds branch
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
