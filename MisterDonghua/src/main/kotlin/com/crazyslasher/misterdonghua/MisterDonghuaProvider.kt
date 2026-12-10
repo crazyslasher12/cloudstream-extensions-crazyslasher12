@@ -120,10 +120,10 @@ class MisterDonghuaProvider : MainAPI() {
             ).firstOrNull { it.isNotBlank() }?.trim().orEmpty()
 
             val numberText = row.selectFirst(".epl-num")?.text().orEmpty().ifBlank { label }
-            val episodeNumber = Regex("""(?i)(?:episode|ep)[^0-9]*(\\d+)""")
+            val episodeNumber = Regex("""(?i)(?:episode|ep)[^0-9]*(\d+)""")
                 .find(numberText)?.groupValues?.getOrNull(1)?.toIntOrNull()
-                ?: Regex("""\\d+""").find(numberText)?.value?.toIntOrNull()
-                ?: Regex("""(?i)(?:-episode-|/episode/)(\\d+)""")
+                ?: Regex("""\d+""").find(numberText)?.value?.toIntOrNull()
+                ?: Regex("""(?i)(?:-episode-|/episode/)(\d+)""")
                     .find(episodeUrl)?.groupValues?.getOrNull(1)?.toIntOrNull()
 
             newEpisode(episodeUrl) {
@@ -145,10 +145,10 @@ class MisterDonghuaProvider : MainAPI() {
             ) return@mapNotNull null
             val label = anchor.attr("title").ifBlank { anchor.text() }.trim()
             val numberText = anchor.selectFirst(".epl-num")?.text().orEmpty().ifBlank { label }
-            val episodeNumber = Regex("""(?i)(?:episode|ep)[^0-9]*(\\d+)""")
+            val episodeNumber = Regex("""(?i)(?:episode|ep)[^0-9]*(\d+)""")
                 .find(numberText)?.groupValues?.getOrNull(1)?.toIntOrNull()
-                ?: Regex("""\\d+""").find(numberText)?.value?.toIntOrNull()
-                ?: Regex("""(?i)(?:-episode-|/episode/)(\\d+)""")
+                ?: Regex("""\d+""").find(numberText)?.value?.toIntOrNull()
+                ?: Regex("""(?i)(?:-episode-|/episode/)(\d+)""")
                     .find(episodeUrl)?.groupValues?.getOrNull(1)?.toIntOrNull()
             newEpisode(episodeUrl) {
                 name = label.ifBlank { "Episode $episodeNumber" }
