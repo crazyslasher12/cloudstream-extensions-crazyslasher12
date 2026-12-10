@@ -75,9 +75,27 @@ class DonghuaNationProvider : MainAPI() {
 
     private fun homeCards(html: String, pageUrl: String, panel: String): List<SearchResponse> {
         val doc = Jsoup.parse(html, pageUrl)
+
+        // Keep the site's known tab panels as the first choice for the two existing rows.
+        val tabCards = when (panel) {
+            "recent" -> doc.select("#recentSection .home-tab-panel[data-tab='all'] .anime-card").toList()
+            "popular-episodes" -> {
+                var cards = doc.select("#recentSection .home-tab-panel[data-tab='popular'] .anime-card").toList()
+                if (cards.isEmpty()) {
+                    val template = doc.selectFirst(
+                        "#recentSection .home-tab-panel[data-tab='popular'] template.dn-defer"
+                    )
+                    if (template != null) {
+                        cards = Jsoup.parseBodyFragment(template.html(), pageUrl)
+                            .select(".anime-card").toList()
+                    }
+                }
+                cards
+            }
+            else -> emptyList()
+        }
+
         val headingAliases = when (panel) {
-            "recent" -> setOf("recently updated")
-            "popular-episodes" -> setOf("recently updated")
             "new-donghua" -> setOf("new donghua")
             "trending" -> setOf("top trending donghua", "top trending")
             "completed" -> setOf("completed donghua")
@@ -86,41 +104,34 @@ class DonghuaNationProvider : MainAPI() {
             else -> emptySet()
         }
 
-        val anchors: List<Element> = if (panel == "schedule") {
-            doc.select("a[href*='/watch/'], a[href*='/anime/']").toList()
-        } else {
-            val heading = doc.select("h1, h2, h3, h4").firstOrNull {
-                normalizeTitle(it.text()) in headingAliases
+        val anchors: List<Element> = when {
+            tabCards.isNotEmpty() -> tabCards.mapNotNull {
+                it.selectFirst("a[href*='/watch/'], a[href*='/anime/']")
             }
+            panel == "schedule" -> doc.select("a[href*='/watch/'], a[href*='/anime/']").toList()
+            else -> {
+                val heading = doc.select("h1, h2, h3, h4").firstOrNull {
+                    normalizeTitle(it.text()) in headingAliases
+                }
 
-            var container: Element? = heading
-            var section: Element? = null
-            while (container != null) {
-                val candidates = container.select("a[href*='/watch/'], a[href*='/anime/']")
-                val nestedSectionHeadings = container.select("h1, h2, h3, h4").count {
-                    normalizeTitle(it.text()) in setOf(
-                        "recently updated", "new donghua", "top trending donghua",
-                        "top trending", "completed donghua", "recommendation"
-                    )
+                var container: Element? = heading
+                var section: Element? = null
+                while (container != null) {
+                    val candidates = container.select("a[href*='/watch/'], a[href*='/anime/']")
+                    val nestedSectionHeadings = container.select("h1, h2, h3, h4").count {
+                        normalizeTitle(it.text()) in setOf(
+                            "recently updated", "new donghua", "top trending donghua",
+                            "top trending", "completed donghua", "recommendation"
+                        )
+                    }
+                    if (candidates.isNotEmpty() && candidates.size <= 40 && nestedSectionHeadings <= 1) {
+                        section = container
+                        break
+                    }
+                    container = container.parent()
                 }
-                if (candidates.isNotEmpty() && candidates.size <= 40 && nestedSectionHeadings <= 1) {
-                    section = container
-                    break
-                }
-                container = container.parent()
+                section?.select("a[href*='/watch/'], a[href*='/anime/']")?.toList().orEmpty()
             }
-
-            val selected = section?.select("a[href*='/watch/'], a[href*='/anime/']")?.toList()
-                ?: when (panel) {
-                    "recent" -> doc.select(
-                        "#recentSection .home-tab-panel[data-tab='all'] .anime-card a[href], .anime-card a[href]"
-                    ).toList()
-                    "popular-episodes" -> doc.select(
-                        "#recentSection .home-tab-panel[data-tab='popular'] .anime-card a[href]"
-                    ).toList()
-                    else -> emptyList()
-                }
-            selected
         }
 
         val results = linkedMapOf<String, SearchResponse>()
@@ -132,6 +143,7 @@ class DonghuaNationProvider : MainAPI() {
                 .ifBlank { anchor.selectFirst(".card-title, .title, h2, h3, h4")?.text()?.trim().orEmpty() }
                 .ifBlank { anchor.text().trim() }
                 .replace(Regex("""(?i)^\s*(?:ONA|TV|Special|Movie)?\s*(?:Ep(?:isode)?\s*\d+)?\s*(?:4K|HD)?\s*"""), "")
+                .replace(Regex("""^\s*\d+\s+"""), "")
                 .replace(Regex("""\s*[•·]\s*★.*$"""), "")
                 .trim()
             if (title.isBlank()) continue
