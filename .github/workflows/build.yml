@@ -50,6 +50,7 @@ jobs:
         run: |
           test -s DonghuaNation/build/libs/DonghuaNation.cs3 || find DonghuaNation/build -name '*.cs3' -print
           test -s MisterDonghua/build/libs/MisterDonghua.cs3 || find MisterDonghua/build -name '*.cs3' -print
+          test -s LMAnime/build/libs/LMAnime.cs3 || find LMAnime/build -name '*.cs3' -print
           jq -e 'length >= 7' build/plugins.json
 
       - name: Collect build output
@@ -60,6 +61,7 @@ jobs:
           cp repo.json /tmp/cs-build/repo.json
           test -s /tmp/cs-build/DonghuaNation.cs3
           test -s /tmp/cs-build/MisterDonghua.cs3
+          test -s /tmp/cs-build/LMAnime.cs3
           ls -la /tmp/cs-build
 
       - name: Publish builds branch
