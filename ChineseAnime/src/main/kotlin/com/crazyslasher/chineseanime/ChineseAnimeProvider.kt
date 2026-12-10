@@ -130,13 +130,18 @@ class ChineseAnimeProvider : MainAPI() {
         val listLinks = document.select(
             "div.eplister > ul > li > a, #singlepisode .episodelist ul li a, " +
                 ".episodelist ul li a, div.bxcl ul li a, .eplister ul li a, " +
-                "#episodelist ul li a, #episode-list a[href], .episode-list a[href]"
+                "#episodelist ul li a, #episode-list a[href], .episode-list a[href], " +
+                ".episodes-list a[href], .ep-list a[href]"
         )
-        val links = listLinks.ifEmpty { document.select("a[href*='-episode-']") }
-        return links.mapNotNull { anchor ->
+        val candidates = if (listLinks.isNotEmpty()) listLinks else document.select("a[href]")
+        return candidates.mapNotNull { anchor ->
             val href = fixUrlNull(anchor.attr("href")) ?: return@mapNotNull null
-            if (!href.contains("-episode-", true)) return@mapNotNull null
             val label = anchor.attr("title").ifBlank { anchor.text() }.trim()
+            val looksLikeEpisode = href.contains("-episode-", true) ||
+                Regex("(?i)\\b(?:episode|ep)\\s*[-:#]?\\s*\\d+").containsMatchIn(label)
+            val isDatePermalink = Regex("/20\\d{2}/\\d{1,2}/\\d{1,2}/").containsMatchIn(href)
+            if (!looksLikeEpisode && !(isDatePermalink && label.isNotBlank())) return@mapNotNull null
+            if (label.contains("Previous", true) || label.contains("Next", true)) return@mapNotNull null
             val numberText = anchor.selectFirst(".epl-num")?.text()?.trim()
             val number = numberText?.substringBefore(" ")?.toIntOrNull()
                 ?: episodeNumber(href, label)
@@ -163,7 +168,11 @@ class ChineseAnimeProvider : MainAPI() {
 
     override suspend fun load(url: String): LoadResponse {
         val document = app.get(url, referer = mainUrl).document
-        val isEpisode = url.contains("-episode-", true) || document.selectFirst("#singlepisode") != null
+        val heading = pageTitle(document)
+        val isEpisode = url.contains("-episode-", true) ||
+            Regex("/20\\d{2}/\\d{1,2}/\\d{1,2}/").containsMatchIn(url) ||
+            Regex("(?i)\\bEpisode\\s+\\d+").containsMatchIn(heading) ||
+            document.selectFirst("#singlepisode") != null
 
         val seriesUrl = if (isEpisode) {
             (document.selectFirst(
@@ -216,41 +225,54 @@ class ChineseAnimeProvider : MainAPI() {
         var found = false
         val embedUrls = linkedSetOf<String>()
 
-        // Primary player: ChineseAnime currently embeds Dailymotion's geo player.
-        document.select(
-            "iframe[src], #player iframe[src], .player-embed iframe[src], iframe[src*='dailymotion'], " +
-                "iframe[data-src*='dailymotion']"
-        ).forEach { frame ->
-            val src = frame.attr("src").ifBlank { frame.attr("data-src") }.trim()
-            fixUrlNull(src)?.let { embedUrls.add(it) }
+        // Collect every player already present in the page, not only the first Dailymotion iframe.
+        document.select("iframe, video[src], video source[src]").forEach { frame ->
+            val src = listOf("src", "data-src", "data-lazy-src", "data-embed", "data-url")
+                .firstNotNullOfOrNull { frame.attr(it).trim().takeIf(String::isNotBlank) }
+            if (!src.isNullOrBlank()) fixUrlNull(src)?.let { embedUrls.add(it) }
         }
 
-        // ChineseAnime's mirror menu stores either a URL or Base64-encoded embed HTML.
-        // Prefer English and multisub entries so the extension doesn't return unrelated dubs.
-        document.select("select.mirror > option[data-index], ul.mirror a[data-em]").forEach { mirror ->
+        // The site changes mirror-menu markup between episode posts. Read player options and
+        // common mirror data attributes while retaining English/multisub streams only.
+        val mirrors = document.select(
+            "select option, .mirror a, .server a, .servers a, .player-list a, " +
+                "[data-em], [data-embed], [data-url], [data-link]"
+        )
+        mirrors.forEach { mirror ->
             val language = mirror.text().trim()
-            if (!language.contains("English", true) && !language.contains("Multisub", true)) {
+            val hasLanguageLabel = language.isNotBlank()
+            if (hasLanguageLabel && !language.contains("English", true) &&
+                !language.contains("Multisub", true) && !language.contains("Multi Sub", true) &&
+                !language.contains("Eng Sub", true) && !language.contains("Sub Eng", true)) {
                 return@forEach
             }
-            val encoded = if (mirror.tagName() == "option") mirror.attr("value")
-                else mirror.attr("data-em")
-            if (encoded.isBlank()) return@forEach
+            val rawValue = listOf("data-em", "data-embed", "data-url", "data-link", "value", "href")
+                .firstNotNullOfOrNull { key -> mirror.attr(key).trim().takeIf(String::isNotBlank) }
+                ?: return@forEach
 
-            val embed = runCatching {
-                val mirrorDocument = if (encoded.startsWith("http", true)) {
-                    app.get(encoded, referer = data).document
+            runCatching {
+                if (rawValue.startsWith("http", true) || rawValue.startsWith("//") || rawValue.startsWith("/")) {
+                    fixUrlNull(rawValue)?.let { embedUrls.add(it) }
                 } else {
-                    val html = String(Base64.decode(encoded, Base64.DEFAULT), Charsets.UTF_8)
-                    Jsoup.parse(html, mainUrl)
+                    val decoded = runCatching {
+                        String(Base64.decode(rawValue, Base64.DEFAULT), Charsets.UTF_8)
+                    }.getOrNull()
+                    val candidates = listOfNotNull(decoded, rawValue)
+                    candidates.forEach { html ->
+                        val mirrorDocument = Jsoup.parse(html, mainUrl)
+                        mirrorDocument.select("iframe, video[src], video source[src], meta[itemprop=embedUrl][content]")
+                            .forEach { element ->
+                                val src = if (element.tagName() == "meta") element.attr("content")
+                                    else listOf("src", "data-src", "data-embed", "data-url")
+                                        .firstNotNullOfOrNull { element.attr(it).trim().takeIf(String::isNotBlank) }
+                                if (!src.isNullOrBlank()) fixUrlNull(src)?.let { embedUrls.add(it) }
+                            }
+                        Regex("""https?://[^\\s"'<>]+""").findAll(html).forEach { match ->
+                            fixUrlNull(match.value.trimEnd(')', ';', ','))?.let { embedUrls.add(it) }
+                        }
+                    }
                 }
-                val element = mirrorDocument.selectFirst(
-                    "iframe[src], iframe[data-src], meta[itemprop=embedUrl][content]"
-                ) ?: return@runCatching null
-                val raw = if (element.tagName() == "meta") element.attr("content")
-                    else element.attr("src").ifBlank { element.attr("data-src") }
-                fixUrlNull(raw)
-            }.getOrNull()
-            if (embed != null) embedUrls.add(embed)
+            }
         }
 
         for (embed in embedUrls) {
