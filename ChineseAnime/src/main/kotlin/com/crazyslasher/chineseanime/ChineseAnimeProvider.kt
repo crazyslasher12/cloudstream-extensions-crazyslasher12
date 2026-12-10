@@ -438,7 +438,8 @@ class ChineseAnimeProvider : MainAPI() {
                         fixUrlNull(candidate)?.let { embedUrls.add(it) }
                     }
                 }
-                if (embedUrls.isNotEmpty()) break
+                // Keep scanning every part: later parts can expose additional
+                // servers (for example Rumble) that are absent from the first part.
             }
         }
 
