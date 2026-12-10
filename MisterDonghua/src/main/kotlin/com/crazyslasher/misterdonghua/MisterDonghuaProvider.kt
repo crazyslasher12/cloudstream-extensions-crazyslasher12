@@ -112,49 +112,61 @@ class MisterDonghuaProvider : MainAPI() {
     }
 
     private fun parseEpisodes(document: org.jsoup.nodes.Document, currentUrl: String): List<Episode> {
-        // Mister Donghua has used several episode-list layouts. The current
-        // theme also renders episode anchors outside the older .eplister/.bxcl
-        // wrappers, so collect both known list rows and direct episode links.
+        // Parse the actual Mister Donghua episode index. Its listing mixes
+        // single episodes with grouped posts such as "684 to 686" and
+        // "710 AND 711"; each grouped post must become separate CloudStream
+        // episodes while retaining the same source page URL.
         val anchors = linkedMapOf<String, Element>()
         document.select(
-            "div.eplister ul li a[href], div.episodelist ul li a[href], ul.episodelist li a[href], " +
-                "div.ep_list ul li a[href], .bixbox.bxcl ul li a[href], " +
-                "a[href*='-episode-'], a[href*='/episode/']"
+            ".episodios a[href], .episodios ul li a[href], .episodios table a[href], " +
+                ".eplister a[href], .episodelist a[href], .episode-list a[href], " +
+                ".bxcl a[href], .bixbox a[href], a[href*='-episode-'], a[href*='/episode/']"
         ).forEach { anchor ->
             val href = fixUrlNull(anchor.attr("href")) ?: return@forEach
+            val path = runCatching { java.net.URI(href).path.orEmpty() }.getOrDefault("")
             if (!href.contains(mainUrl, true)) return@forEach
-            if (!Regex("(?i)(?:-episode-|/episode/)\\d+").containsMatchIn(href)) return@forEach
-            anchors[href] = anchor
+            if (!Regex("(?i)(?:-episode-|/episode/)[^/]*\\d+").containsMatchIn(path)) return@forEach
+            anchors[href.substringBefore("?").substringBefore("#")] = anchor
         }
 
-        return anchors.flatMap { (episodeUrl, anchor) ->
-            val row = anchor.parent()
-            val label = anchor.attr("title").ifBlank { anchor.text() }.trim()
-                .ifBlank { row?.text()?.trim().orEmpty() }
-            val numberText = row?.selectFirst(".epl-num")?.text().orEmpty().ifBlank { label }
-            val rangeText = "$numberText $episodeUrl"
-            val range = Regex(
+        fun episodeNumbers(label: String, url: String): List<Int> {
+            // Prefer a range explicitly printed in the episode title or URL.
+            val sources = listOf(label, url.substringAfterLast("/"))
+            val rangePattern = Regex(
                 "(?i)(?:episode[-\\s]*)?(\\d+)\\s*(?:to|[-–—]|&|and)\\s*(?:episode[-\\s]*)?(\\d+)"
-            ).find(rangeText)
-            val numbers = if (range != null) {
-                val first = range.groupValues[1].toIntOrNull()
-                val last = range.groupValues[2].toIntOrNull()
-                if (first != null && last != null && last >= first && last - first <= 20) {
-                    (first..last).toList()
-                } else emptyList()
-            } else {
-                val single = Regex("(?i)(?:episode|ep)[^0-9]*(\\d+)")
-                    .find(numberText)?.groupValues?.getOrNull(1)?.toIntOrNull()
-                    ?: Regex("(?i)(?:-episode-|/episode/)(\\d+)")
-                        .find(episodeUrl)?.groupValues?.getOrNull(1)?.toIntOrNull()
-                    ?: Regex("\\d+").find(numberText)?.value?.toIntOrNull()
-                listOfNotNull(single)
+            )
+            for (source in sources) {
+                val range = rangePattern.find(source) ?: continue
+                val first = range.groupValues[1].toIntOrNull() ?: continue
+                val last = range.groupValues[2].toIntOrNull() ?: continue
+                if (last >= first && last - first <= 30) return (first..last).toList()
             }
 
+            // Single-episode titles use several site-specific wordings.
+            val titleNumber = Regex("(?i)episode\\s*(\\d+)").find(label)
+                ?.groupValues?.getOrNull(1)?.toIntOrNull()
+            val slugNumber = Regex("(?i)(?:-episode-|/episode/)(\\d+)").find(url)
+                ?.groupValues?.getOrNull(1)?.toIntOrNull()
+            val leadingNumber = Regex("^\\s*(\\d+)").find(label)
+                ?.groupValues?.getOrNull(1)?.toIntOrNull()
+            return listOfNotNull(titleNumber, slugNumber, leadingNumber).distinct().take(1)
+        }
+
+        return anchors.mapNotNull { (episodeUrl, anchor) ->
+            val row = anchor.parent()
+            val label = listOf(
+                anchor.attr("title"),
+                anchor.attr("aria-label"),
+                anchor.text(),
+                row?.text().orEmpty()
+            ).firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+            val numbers = episodeNumbers(label, episodeUrl)
             if (numbers.isEmpty()) {
-                listOf(newEpisode(episodeUrl) {
+                // Keep unusual but valid episode posts visible instead of
+                // silently dropping them because their title format changed.
+                newEpisode(episodeUrl) {
                     name = label.ifBlank { "Episode" }
-                })
+                }
             } else {
                 numbers.map { number ->
                     newEpisode(episodeUrl) {
@@ -163,7 +175,8 @@ class MisterDonghuaProvider : MainAPI() {
                     }
                 }
             }
-        }.distinctBy { it.episode ?: it.data }
+        }.flatten()
+            .distinctBy { it.episode ?: it.data }
             .sortedWith(compareBy({ it.episode ?: Int.MAX_VALUE }, { it.name ?: "" }))
     }
 
