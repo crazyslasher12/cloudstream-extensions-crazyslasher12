@@ -80,7 +80,7 @@ class LMANIMEProvider : MainAPI() {
         }
         val document = app.get(target, referer = mainUrl).document
 
-        if (request.data == "latest" && page == 1) {
+        if (request.data == "latest") {
             val rows = mutableListOf<HomePageList>()
             document.select("div.bixbox").forEach { section ->
                 val heading = section.selectFirst("h2, h3")?.text()?.trim().orEmpty()
