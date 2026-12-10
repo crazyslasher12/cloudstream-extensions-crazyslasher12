@@ -112,15 +112,15 @@ class MisterDonghuaProvider : MainAPI() {
     }
 
     private fun parseEpisodes(document: org.jsoup.nodes.Document, currentUrl: String): List<Episode> {
-        // Parse the actual Mister Donghua episode index. Its listing mixes
-        // single episodes with grouped posts such as "684 to 686" and
-        // "710 AND 711"; each grouped post must become separate CloudStream
-        // episodes while retaining the same source page URL.
+        // Preserve the site's episode-post structure. If Mister Donghua
+        // publishes one grouped post (for example, 684 to 686), CloudStream
+        // gets one grouped entry pointing to that post, not fabricated
+        // individual entries that all lead to the same page.
         val anchors = linkedMapOf<String, Element>()
         document.select(
-            ".episodios a[href], .episodios ul li a[href], .episodios table a[href], " +
-                ".eplister a[href], .episodelist a[href], .episode-list a[href], " +
-                ".bxcl a[href], .bixbox a[href], a[href*='-episode-'], a[href*='/episode/']"
+            ".episodios a[href], .eplister a[href], .episodelist a[href], " +
+                ".episode-list a[href], .bxcl a[href], .bixbox a[href], " +
+                "a[href*='-episode-'], a[href*='/episode/']"
         ).forEach { anchor ->
             val href = fixUrlNull(anchor.attr("href")) ?: return@forEach
             val path = runCatching { java.net.URI(href).path.orEmpty() }.getOrDefault("")
@@ -129,54 +129,29 @@ class MisterDonghuaProvider : MainAPI() {
             anchors[href.substringBefore("?").substringBefore("#")] = anchor
         }
 
-        fun episodeNumbers(label: String, url: String): List<Int> {
-            // Prefer a range explicitly printed in the episode title or URL.
-            val sources = listOf(label, url.substringAfterLast("/"))
-            val rangePattern = Regex(
-                "(?i)(?:episode[-\\s]*)?(\\d+)\\s*(?:to|[-–—]|&|and)\\s*(?:episode[-\\s]*)?(\\d+)"
-            )
-            for (source in sources) {
-                val range = rangePattern.find(source) ?: continue
-                val first = range.groupValues[1].toIntOrNull() ?: continue
-                val last = range.groupValues[2].toIntOrNull() ?: continue
-                if (last >= first && last - first <= 30) return (first..last).toList()
-            }
-
-            // Single-episode titles use several site-specific wordings.
-            val titleNumber = Regex("(?i)episode\\s*(\\d+)").find(label)
-                ?.groupValues?.getOrNull(1)?.toIntOrNull()
-            val slugNumber = Regex("(?i)(?:-episode-|/episode/)(\\d+)").find(url)
-                ?.groupValues?.getOrNull(1)?.toIntOrNull()
-            val leadingNumber = Regex("^\\s*(\\d+)").find(label)
-                ?.groupValues?.getOrNull(1)?.toIntOrNull()
-            return listOfNotNull(titleNumber, slugNumber, leadingNumber).distinct().take(1)
-        }
-
-        return anchors.flatMap { (episodeUrl, anchor) ->
+        return anchors.mapNotNull { (episodeUrl, anchor) ->
             val row = anchor.parent()
             val label = listOf(
                 anchor.attr("title"),
                 anchor.attr("aria-label"),
                 anchor.text(),
-                row?.text().orEmpty()
+                row?.text().orEmpty(),
+                episodeUrl.substringAfterLast("/")
             ).firstOrNull { it.isNotBlank() }?.trim().orEmpty()
-            val numbers = episodeNumbers(label, episodeUrl)
-            if (numbers.isEmpty()) {
-                // Keep unusual but valid episode posts visible instead of
-                // silently dropping them because their title format changed.
-                listOf(newEpisode(episodeUrl) {
-                    name = label.ifBlank { "Episode" }
-                })
-            } else {
-                numbers.map { number ->
-                    newEpisode(episodeUrl) {
-                        name = "Episode $number"
-                        episode = number
-                    }
-                }
+
+            // Use the first number only as the sort/index number. Keep the
+            // complete visible site label (including any range) as the name.
+            val episodeNumber = Regex("(?i)(?:episode|ep)[^0-9]*(\\d+)")
+                .find(label)?.groupValues?.getOrNull(1)?.toIntOrNull()
+                ?: Regex("(?i)(?:-episode-|/episode/)(\\d+)")
+                    .find(episodeUrl)?.groupValues?.getOrNull(1)?.toIntOrNull()
+                ?: Regex("^\\s*(\\d+)").find(label)?.groupValues?.getOrNull(1)?.toIntOrNull()
+
+            newEpisode(episodeUrl) {
+                name = label.ifBlank { "Episode" }
+                episode = episodeNumber
             }
-        }
-            .distinctBy { it.episode ?: it.data }
+        }.distinctBy { it.data }
             .sortedWith(compareBy({ it.episode ?: Int.MAX_VALUE }, { it.name ?: "" }))
     }
 
