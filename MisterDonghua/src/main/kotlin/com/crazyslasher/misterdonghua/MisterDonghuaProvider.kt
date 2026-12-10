@@ -220,6 +220,72 @@ class MisterDonghuaProvider : MainAPI() {
         }
     }
 
+    // Dailymotion compatibility adapter. It mirrors CloudStream's own metadata
+    // endpoint and HLS selection, but explicitly carries the embed referer onto
+    // the playback link (the built-in extractor currently leaves that field blank).
+    private suspend fun loadDailymotionLinks(
+        candidate: String,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit
+    ): Boolean {
+        val videoId = Regex(
+            """(?:[?&]video=|/(?:video|embed/video|crawler/video)/)([kx][A-Za-z0-9]+)""",
+            RegexOption.IGNORE_CASE
+        ).find(candidate)?.groupValues?.getOrNull(1) ?: return false
+
+        val embedUrl = when {
+            candidate.contains("geo.dailymotion.com", true) ->
+                "https://www.dailymotion.com/embed/video/$videoId"
+            candidate.contains("/crawler/video/", true) ->
+                "https://www.dailymotion.com/video/$videoId"
+            else -> candidate
+        }
+        val metadataUrl = "https://www.dailymotion.com/player/metadata/video/$videoId"
+        val response = runCatching {
+            app.get(metadataUrl, referer = embedUrl).text
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: return false
+        val metadata = runCatching { JSONObject(response) }.getOrNull() ?: return false
+
+        var found = false
+        val qualities = metadata.optJSONObject("qualities")?.optJSONArray("auto")
+            ?: return false
+        for (index in 0 until qualities.length()) {
+            val quality = qualities.optJSONObject(index) ?: continue
+            val streamUrl = quality.optString("url").takeIf {
+                it.startsWith("https://") || it.startsWith("http://")
+            } ?: continue
+            if (!streamUrl.contains(".m3u8", true)) continue
+
+            callback(
+                newExtractorLink(name, "Dailymotion", streamUrl, ExtractorLinkType.M3U8) {
+                    this.referer = embedUrl
+                    this.quality = Qualities.Unknown.value
+                }
+            )
+            found = true
+        }
+
+        // Keep subtitles from the same metadata response, just like CloudStream's
+        // native Dailymotion extractor.
+        val subtitleData = metadata.optJSONObject("subtitles")?.optJSONObject("data")
+        if (subtitleData != null) {
+            val keys = subtitleData.keys()
+            while (keys.hasNext()) {
+                val language = keys.next()
+                val subtitle = subtitleData.optJSONObject(language) ?: continue
+                val label = subtitle.optString("label").ifBlank { language }
+                val urls = subtitle.optJSONArray("urls") ?: continue
+                for (index in 0 until urls.length()) {
+                    val subtitleUrl = urls.optString(index)
+                    if (subtitleUrl.startsWith("https://") || subtitleUrl.startsWith("http://")) {
+                        subtitleCallback(newSubtitleFile(label, subtitleUrl))
+                    }
+                }
+            }
+        }
+        return found
+    }
+
     // Isolated compatibility adapter for Mister Donghua's original Rumble server.
     // The site supplies the Rumble embed; this asks Rumble for its own HLS variants.
     // All other hosts continue through CloudStream's built-in extractors.
@@ -379,17 +445,34 @@ class MisterDonghuaProvider : MainAPI() {
 
         var found = false
         for (candidate in candidates) {
-            // Rumble remains the only isolated adapter. Everything else, including
-            // GeoDailymotion, goes through CloudStream unchanged.
-            if (candidate.contains("rumble.com/embed/", true)) {
-                found = loadRumbleLinks(candidate, callback) || found
-            } else {
-                found = loadExtractor(
-                    candidate,
-                    referer = candidate,
-                    subtitleCallback,
-                    callback
-                ) || found
+            when {
+                candidate.contains("rumble.com/embed/", true) -> {
+                    found = loadRumbleLinks(candidate, callback) || found
+                }
+                candidate.contains("dailymotion.com", true) -> {
+                    // Try the source's single Dailymotion video through the
+                    // CloudStream-compatible metadata endpoint, with playback
+                    // referer retained. Fall back to the native extractor only
+                    // if the metadata adapter cannot resolve that candidate.
+                    val resolved = loadDailymotionLinks(candidate, subtitleCallback, callback)
+                    found = resolved || found
+                    if (!resolved) {
+                        found = loadExtractor(
+                            candidate,
+                            referer = data,
+                            subtitleCallback,
+                            callback
+                        ) || found
+                    }
+                }
+                else -> {
+                    found = loadExtractor(
+                        candidate,
+                        referer = data,
+                        subtitleCallback,
+                        callback
+                    ) || found
+                }
             }
         }
         return found
