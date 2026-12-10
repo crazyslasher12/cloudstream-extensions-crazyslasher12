@@ -40,9 +40,9 @@ class MisterDonghuaProvider : MainAPI() {
         val path = runCatching { java.net.URI(cleanUrl).path.orEmpty() }.getOrDefault("")
         val seriesUrl = when {
             path.contains("/anime/") -> cleanUrl
-            Regex("(?i)-episode-\d+").containsMatchIn(path) -> {
+            Regex("""(?i)-episode-\d+""").containsMatchIn(path) -> {
                 val slug = path.substringAfterLast("/")
-                    .replace(Regex("(?i)-episode-\d+.*$"), "")
+                    .replace(Regex("""(?i)-episode-\d+.*$"""), "")
                     .trim('/')
                 if (slug.isBlank()) return null
                 "$mainUrl/anime/$slug"
@@ -106,7 +106,7 @@ class MisterDonghuaProvider : MainAPI() {
             val href = fixUrlNull(anchor.attr("href")) ?: return@forEach
             val path = runCatching { java.net.URI(href).path.orEmpty() }.getOrDefault("")
             if (!href.contains(mainUrl, true)) return@forEach
-            if (!Regex("(?i)(?:-episode-|/episode/)[^/]*\d+").containsMatchIn(path)) return@forEach
+            if (!Regex("""(?i)(?:-episode-|/episode/)[^/]*\d+""").containsMatchIn(path)) return@forEach
             anchors[href.substringBefore("?").substringBefore("#")] = anchor
         }
 
@@ -122,11 +122,11 @@ class MisterDonghuaProvider : MainAPI() {
 
             // Use the first number only as the sort/index number. Keep the
             // complete visible site label (including any range) as the name.
-            val episodeNumber = Regex("(?i)(?:episode|ep)[^0-9]*(\d+)")
+            val episodeNumber = Regex("""(?i)(?:episode|ep)[^0-9]*(\d+)""")
                 .find(label)?.groupValues?.getOrNull(1)?.toIntOrNull()
-                ?: Regex("(?i)(?:-episode-|/episode/)(\d+)")
+                ?: Regex("""(?i)(?:-episode-|/episode/)(\d+)""")
                     .find(episodeUrl)?.groupValues?.getOrNull(1)?.toIntOrNull()
-                ?: Regex("^\s*(\d+)").find(label)?.groupValues?.getOrNull(1)?.toIntOrNull()
+                ?: Regex("""^\s*(\d+)""").find(label)?.groupValues?.getOrNull(1)?.toIntOrNull()
 
             newEpisode(episodeUrl) {
                 name = label.ifBlank { "Episode" }
