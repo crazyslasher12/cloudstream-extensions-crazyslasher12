@@ -248,6 +248,37 @@ class MisterDonghuaProvider : MainAPI() {
         return emitted
     }
 
+    // Mister Donghua's mirror selector follows the established AnimeStream pattern:
+    // each option value can be a URL to a separate /v/<server>/ page, not Base64.
+    // Fetch that mirror page, then read the actual player iframe or schema.org embed URL.
+    private suspend fun resolveMirrorPage(rawValue: String, episodeUrl: String): List<String> {
+        val value = rawValue.trim()
+        if (value.isBlank()) return emptyList()
+
+        val mirrorDocument = if (value.startsWith("http://", true) || value.startsWith("https://", true)) {
+            runCatching { app.get(value, referer = episodeUrl).document }.getOrNull()
+                ?: return emptyList()
+        } else {
+            val decoded = runCatching { base64Decode(value) }.getOrNull()
+                ?.takeIf { it.isNotBlank() } ?: return emptyList()
+            Jsoup.parse(decoded, episodeUrl)
+        }
+
+        val urls = linkedSetOf<String>()
+        // Prefer the real player container so unrelated ad iframes are never mistaken for streams.
+        mirrorDocument.select(
+            "#embed_holder iframe[src], #pembed iframe[src], .player-embed iframe[src], " +
+                "#embed_holder video[src], #embed_holder source[src]"
+        ).forEach { element ->
+            val raw = element.attr("src").ifBlank { element.attr("data-src") }
+            fixUrlNull(raw)?.let(urls::add)
+        }
+        mirrorDocument.select("meta[itemprop=embedUrl], meta[itemprop=contentUrl]").forEach { meta ->
+            fixUrlNull(meta.attr("content"))?.let(urls::add)
+        }
+        return urls.toList()
+    }
+
     override suspend fun loadLinks(
         data: String,
         isCasting: Boolean,
@@ -259,55 +290,36 @@ class MisterDonghuaProvider : MainAPI() {
 
         fun addCandidate(raw: String?) {
             if (raw.isNullOrBlank()) return
-            val value = raw.trim().replace("&amp;", "&")
-            val url = fixUrlNull(value) ?: return
+            val url = fixUrlNull(raw.trim().replace("&amp;", "&")) ?: return
             if (url.startsWith("http", true)) candidates.add(url)
         }
 
+        // Read the site's actual server selector. The option value is commonly a
+        // /v/1/, /v/2/, etc. mirror-page URL; data-em anchors are also supported
+        // by the shared AnimeStream implementation.
+        val mirrors = document.select(
+            "select.mirror > option[data-index], .mobius select option[data-index], " +
+                "ul.mirror a[data-em]"
+        )
+        for (mirror in mirrors) {
+            val value = if (mirror.tagName() == "option") mirror.attr("value") else mirror.attr("data-em")
+            if (value.isBlank()) continue
+            resolveMirrorPage(value, data).forEach(::addCandidate)
+        }
+
+        // Also retain any player already embedded directly in the episode page.
         document.select("meta[itemprop=embedUrl], meta[itemprop=contentUrl]").forEach {
             addCandidate(it.attr("content"))
         }
-
-        document.select("select option[value], [data-default-embed], [data-embed]").forEach { element ->
-            val encoded = element.attr("value")
-                .ifBlank { element.attr("data-default-embed") }
-                .ifBlank { element.attr("data-embed") }
-            if (encoded.isBlank()) return@forEach
-
-            addCandidate(encoded)
-            val decoded = runCatching { base64Decode(encoded) }.getOrNull().orEmpty()
-            if (decoded.isNotBlank()) {
-                val decodedDoc = Jsoup.parse(decoded, data)
-                decodedDoc.select("iframe[src], video[src], source[src]").forEach { frame ->
-                    addCandidate(frame.attr("src"))
-                }
-                Regex("""https?://[^\s"'<>]+""").findAll(decoded).forEach { match ->
-                    addCandidate(match.value)
-                }
-            }
-        }
-
-        // Some Mister Donghua player templates lazy-load the selected server.
-        // Read the common lazy/embed attributes as well as ordinary src values.
         document.select(
-            "iframe[src], iframe[data-src], iframe[data-lazy-src], " +
-                "video[src], video[data-src], source[src], " +
-                "[data-embed], [data-embed-url], [data-default-embed]"
+            "#embed_holder iframe[src], #pembed iframe[src], .player-embed iframe[src], " +
+                "#embed_holder video[src], #embed_holder source[src]"
         ).forEach { element ->
-            listOf("src", "data-src", "data-lazy-src", "data-embed-url", "data-embed", "data-default-embed")
-                .map { element.attr(it) }
-                .filter { it.isNotBlank() }
-                .forEach(::addCandidate)
+            addCandidate(element.attr("src").ifBlank { element.attr("data-src") })
         }
 
         var found = false
         for (candidate in candidates) {
-            // Only route genuine Rumble embed URLs through the dedicated
-            // resolver. Other hosts continue through CloudStream's extractors.
-            if (candidate.contains("rumble.com/embed/", true)) {
-                found = loadRumbleLinks(candidate, data, callback) || found
-                continue
-            }
             val finalUrl = when {
                 candidate.contains("geo.dailymotion.com", true) -> {
                     val id = Regex("video=([A-Za-z0-9]+)").find(candidate)?.groupValues?.get(1)
@@ -317,8 +329,14 @@ class MisterDonghuaProvider : MainAPI() {
                     "https://www.dailymotion.com/video/${candidate.substringAfterLast("/")}"
                 else -> candidate
             }
-            found = loadExtractor(finalUrl, referer = data, subtitleCallback, callback) || found
+
+            if (finalUrl.contains("rumble.com/embed/", true)) {
+                found = loadRumbleLinks(finalUrl, callback) || found
+            } else {
+                found = loadExtractor(finalUrl, referer = data, subtitleCallback, callback) || found
+            }
         }
         return found
     }
+}
 }
