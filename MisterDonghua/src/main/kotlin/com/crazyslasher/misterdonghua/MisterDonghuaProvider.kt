@@ -152,7 +152,7 @@ class MisterDonghuaProvider : MainAPI() {
             return listOfNotNull(titleNumber, slugNumber, leadingNumber).distinct().take(1)
         }
 
-        return anchors.mapNotNull { (episodeUrl, anchor) ->
+        return anchors.flatMap { (episodeUrl, anchor) ->
             val row = anchor.parent()
             val label = listOf(
                 anchor.attr("title"),
@@ -164,9 +164,9 @@ class MisterDonghuaProvider : MainAPI() {
             if (numbers.isEmpty()) {
                 // Keep unusual but valid episode posts visible instead of
                 // silently dropping them because their title format changed.
-                newEpisode(episodeUrl) {
+                listOf(newEpisode(episodeUrl) {
                     name = label.ifBlank { "Episode" }
-                }
+                })
             } else {
                 numbers.map { number ->
                     newEpisode(episodeUrl) {
@@ -175,7 +175,7 @@ class MisterDonghuaProvider : MainAPI() {
                     }
                 }
             }
-        }.flatten()
+        }
             .distinctBy { it.episode ?: it.data }
             .sortedWith(compareBy({ it.episode ?: Int.MAX_VALUE }, { it.name ?: "" }))
     }
