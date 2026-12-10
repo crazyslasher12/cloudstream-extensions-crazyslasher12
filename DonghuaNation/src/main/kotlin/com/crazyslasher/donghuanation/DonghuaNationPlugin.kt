@@ -7,18 +7,14 @@ import com.lagradost.cloudstream3.extractors.Dailymotion
 import com.lagradost.cloudstream3.extractors.Geodailymotion
 
 @CloudstreamPlugin
-// Registered sources are packaged together in the published DonghuaNation.cs3 plugin.
 class DonghuaNationPlugin : Plugin() {
     override fun load(context: Context) {
+        // Register only the players actually offered by DonghuaNation.
         registerExtractorAPI(Dailymotion())
         registerExtractorAPI(Geodailymotion())
         registerExtractorAPI(DonghuaNationRumbleExtractor())
+
+        // This package is a DonghuaNation provider, not a bundle of unrelated anime sites.
         registerMainAPI(DonghuaNationProvider())
-        registerMainAPI(AnimeGGPort())
-        registerMainAPI(AnimeHeavenPort())
-        registerMainAPI(AnimeParadisePort())
-        registerMainAPI(AnimeXPort())
-        registerMainAPI(LMAnimePort())
-        registerMainAPI(LuciferDonghuaPort())
     }
 }
