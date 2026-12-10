@@ -337,13 +337,9 @@ class ChineseAnimeProvider : MainAPI() {
                 "[data-em], [data-embed], [data-url], [data-link]"
         )
         mirrors.forEach { mirror ->
-            val language = mirror.text().trim()
-            val hasLanguageLabel = language.isNotBlank()
-            if (hasLanguageLabel && !language.contains("English", true) &&
-                !language.contains("Multisub", true) && !language.contains("Multi Sub", true) &&
-                !language.contains("Eng Sub", true) && !language.contains("Sub Eng", true)) {
-                return@forEach
-            }
+            // These options are both language tracks and player/server choices.
+            // Do not discard entries such as "Rumble" just because the label is not
+            // an English-language tag; mirror the source site's complete selector.
             val rawValue = listOf("data-em", "data-embed", "data-url", "data-link", "value", "href")
                 .firstNotNullOfOrNull { key -> mirror.attr(key).trim().takeIf(String::isNotBlank) }
                 ?: return@forEach
