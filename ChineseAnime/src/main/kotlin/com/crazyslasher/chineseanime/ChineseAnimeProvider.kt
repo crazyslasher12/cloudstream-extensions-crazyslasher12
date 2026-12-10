@@ -383,6 +383,69 @@ class ChineseAnimeProvider : MainAPI() {
             }
         }
 
+        // Some ChineseAnime catalogue entries (notably multi-part donghua movies)
+        // are parent pages with no player of their own. The actual player lives on
+        // a dated Part-1/Part-2/Part-3 post. CloudStream's test path can call
+        // loadLinks with the parent URL, so follow the site's episode list and
+        // resolve the newest available part instead of returning zero links.
+        if (embedUrls.isEmpty()) {
+            val episodePages = document.select("a[href]").mapNotNull { anchor ->
+                val href = fixUrlNull(anchor.attr("href")) ?: return@mapNotNull null
+                val label = anchor.attr("title").ifBlank { anchor.text() }.trim()
+                val dated = Regex("/20\\d{2}/\\d{1,2}/\\d{1,2}/").containsMatchIn(href)
+                val episodeLabel = Regex("(?i)\\b(?:episode|part)[\\s-]*\\d+").containsMatchIn(label)
+                if (dated && episodeLabel && href.startsWith(mainUrl, true)) href else null
+            }.distinct()
+            for (episodePage in episodePages) {
+                val episodeDocument = runCatching {
+                    app.get(episodePage, referer = data).document
+                }.getOrNull() ?: continue
+                episodeDocument.select("iframe, video[src], video source[src]").forEach { frame ->
+                    val src = listOf("src", "data-src", "data-lazy-src", "data-embed", "data-url")
+                        .firstNotNullOfOrNull { frame.attr(it).trim().takeIf(String::isNotBlank) }
+                    if (!src.isNullOrBlank()) fixUrlNull(src)?.let { embedUrls.add(it) }
+                }
+                episodeDocument.select(
+                    "select option, .mirror a, .server a, .servers a, .player-list a, " +
+                        "[data-em], [data-embed], [data-url], [data-link]"
+                ).forEach { mirror ->
+                    val raw = listOf("data-em", "data-embed", "data-url", "data-link", "value", "href")
+                        .firstNotNullOfOrNull { mirror.attr(it).trim().takeIf(String::isNotBlank) }
+                        ?: return@forEach
+                    if (raw.startsWith("http", true) || raw.startsWith("//") || raw.startsWith("/")) {
+                        fixUrlNull(raw)?.let { embedUrls.add(it) }
+                    } else {
+                        val decoded = runCatching {
+                            String(Base64.decode(raw, Base64.DEFAULT), Charsets.UTF_8)
+                        }.getOrNull().orEmpty()
+                        val html = decoded.ifBlank { raw }
+                        val mirrorDocument = Jsoup.parse(html, episodePage)
+                        mirrorDocument.select("iframe[src], iframe[data-src], video[src], video source[src], meta[itemprop=embedUrl][content]")
+                            .forEach { element ->
+                                val src = if (element.tagName() == "meta") element.attr("content")
+                                    else element.attr("src").ifBlank { element.attr("data-src") }
+                                if (src.isNotBlank()) fixUrlNull(src)?.let { embedUrls.add(it) }
+                            }
+                        Regex("""https?://[^\\s"'<>]+""").findAll(html).forEach { match ->
+                            val candidate = match.value.trimEnd(')', ';', ',')
+                            if (candidate.contains("dailymotion.com", true) ||
+                                candidate.contains("rumble.com/embed/", true)) {
+                                fixUrlNull(candidate)?.let { embedUrls.add(it) }
+                            }
+                        }
+                    }
+                }
+                Regex("""https?://[^\\s"'<>]+""").findAll(episodeDocument.html()).forEach { match ->
+                    val candidate = match.value.trimEnd(')', ';', ',')
+                    if (candidate.contains("dailymotion.com", true) ||
+                        candidate.contains("rumble.com/embed/", true)) {
+                        fixUrlNull(candidate)?.let { embedUrls.add(it) }
+                    }
+                }
+                if (embedUrls.isNotEmpty()) break
+            }
+        }
+
         for (embed in embedUrls) {
             runCatching {
                 when {
