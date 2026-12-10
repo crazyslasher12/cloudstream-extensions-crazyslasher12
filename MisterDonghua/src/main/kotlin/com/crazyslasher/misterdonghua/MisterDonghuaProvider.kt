@@ -371,14 +371,61 @@ class MisterDonghuaProvider : MainAPI() {
 
         var found = false
         for (candidate in candidates) {
-            // Keep the one proven Dailymotion handoff from v6: Mister Donghua's
-            // GeoDailymotion and crawler wrappers identify a Dailymotion video,
-            // but CloudStream's standard Dailymotion extractor expects its video URL.
-            val extractorUrl = when {
-                candidate.contains("geo.dailymotion.com", true) -> {
-                    val id = Regex("video=([A-Za-z0-9]+)").find(candidate)?.groupValues?.get(1)
-                    id?.let { "https://www.dailymotion.com/video/$it" } ?: candidate
+            // Keep the original GeoDailymotion URL and also try the standard
+            // Dailymotion video URL for the same ID. This deliberately exposes
+            // two clearly named CloudStream-native extractor results for testing.
+            if (candidate.contains("geo.dailymotion.com", true)) {
+                val id = Regex("video=([A-Za-z0-9]+)").find(candidate)?.groupValues?.get(1)
+                val geoFound = loadExtractor(
+                    candidate,
+                    referer = data,
+                    subtitleCallback
+                ) { link ->
+                    @Suppress("DEPRECATION")
+                    callback(
+                        ExtractorLink(
+                            source = link.source,
+                            name = "GeoDailymotion",
+                            url = link.url,
+                            referer = link.referer,
+                            quality = link.quality,
+                            headers = link.headers,
+                            extractorData = link.extractorData,
+                            type = link.type,
+                            audioTracks = link.audioTracks
+                        )
+                    )
                 }
+                found = geoFound || found
+
+                val standardUrl = id?.let { "https://www.dailymotion.com/video/$it" }
+                if (standardUrl != null) {
+                    val standardFound = loadExtractor(
+                        standardUrl,
+                        referer = data,
+                        subtitleCallback
+                    ) { link ->
+                        @Suppress("DEPRECATION")
+                        callback(
+                            ExtractorLink(
+                                source = link.source,
+                                name = "Dailymotion",
+                                url = link.url,
+                                referer = link.referer,
+                                quality = link.quality,
+                                headers = link.headers,
+                                extractorData = link.extractorData,
+                                type = link.type,
+                                audioTracks = link.audioTracks
+                            )
+                        )
+                    }
+                    found = standardFound || found
+                }
+                continue
+            }
+
+            val extractorUrl = when {
                 candidate.contains("dailymotion.com/crawler/video/", true) ->
                     "https://www.dailymotion.com/video/${candidate.substringAfterLast("/")}"
                 else -> candidate
