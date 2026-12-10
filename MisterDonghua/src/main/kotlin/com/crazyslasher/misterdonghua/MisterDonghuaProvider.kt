@@ -344,26 +344,12 @@ class MisterDonghuaProvider : MainAPI() {
 
         var found = false
         for (candidate in candidates) {
-            // Preserve GeoDailymotion URLs. CloudStream ships a dedicated
-            // GeoDailymotion extractor that converts the site's player URL to
-            // Dailymotion's canonical embed URL before requesting stream metadata.
-            // Rewriting it to /video/<id> bypasses that official path.
-            val finalUrl = when {
-                // Restore the v6 behavior confirmed by the user's audio test:
-                // normalize GeoDailymotion's video= URL to the standard video URL.
-                candidate.contains("geo.dailymotion.com", true) -> {
-                    val id = Regex("video=([A-Za-z0-9]+)").find(candidate)?.groupValues?.get(1)
-                    id?.let { "https://www.dailymotion.com/video/$it" } ?: candidate
-                }
-                candidate.contains("dailymotion.com/crawler/video/", true) ->
-                    "https://www.dailymotion.com/video/${candidate.substringAfterLast("/")}"
-                else -> candidate
-            }
-
-            if (finalUrl.contains("rumble.com/embed/", true)) {
-                found = loadRumbleLinks(finalUrl, callback) || found
+            // Pass the exact player URL scraped from Mister Donghua to CloudStream.
+            // Do not canonicalize, unwrap, or otherwise rewrite source-site URLs.
+            if (candidate.contains("rumble.com/embed/", true)) {
+                found = loadRumbleLinks(candidate, callback) || found
             } else {
-                found = loadExtractor(finalUrl, referer = data, subtitleCallback, callback) || found
+                found = loadExtractor(candidate, referer = data, subtitleCallback, callback) || found
             }
         }
         return found
