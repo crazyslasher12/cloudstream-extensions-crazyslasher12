@@ -344,11 +344,11 @@ class MisterDonghuaProvider : MainAPI() {
 
         var found = false
         for (candidate in candidates) {
+            // Preserve GeoDailymotion URLs. CloudStream ships a dedicated
+            // GeoDailymotion extractor that converts the site's player URL to
+            // Dailymotion's canonical embed URL before requesting stream metadata.
+            // Rewriting it to /video/<id> bypasses that official path.
             val finalUrl = when {
-                candidate.contains("geo.dailymotion.com", true) -> {
-                    val id = Regex("video=([A-Za-z0-9]+)").find(candidate)?.groupValues?.get(1)
-                    id?.let { "https://www.dailymotion.com/video/$it" } ?: candidate
-                }
                 candidate.contains("dailymotion.com/crawler/video/", true) ->
                     "https://www.dailymotion.com/video/${candidate.substringAfterLast("/")}"
                 else -> candidate
