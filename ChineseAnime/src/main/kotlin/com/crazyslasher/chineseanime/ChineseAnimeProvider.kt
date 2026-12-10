@@ -241,8 +241,8 @@ class ChineseAnimeProvider : MainAPI() {
         val qualities = metadata.optJSONObject("qualities")?.optJSONArray("auto") ?: return false
         var found = false
         for (index in 0 until qualities.length()) {
-            val quality = qualities.optJSONObject(index) ?: continue
-            val streamUrl = quality.optString("url").takeIf {
+            val qualityItem = qualities.optJSONObject(index) ?: continue
+            val streamUrl = qualityItem.optString("url").takeIf {
                 it.startsWith("https://") || it.startsWith("http://")
             } ?: continue
             if (!streamUrl.contains(".m3u8", true)) continue
