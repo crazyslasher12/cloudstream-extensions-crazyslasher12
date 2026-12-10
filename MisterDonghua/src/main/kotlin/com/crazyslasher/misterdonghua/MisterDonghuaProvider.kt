@@ -342,102 +342,54 @@ class MisterDonghuaProvider : MainAPI() {
             addCandidate(element.attr("src").ifBlank { element.attr("data-src") })
         }
 
-        // Restore v6's legacy player-field discovery for Dailymotion only.
-        // Keep the current mirror-page extraction above for every other server.
+        // Match the established DonghuaStream/Phisher pattern: read the player
+        // iframe from the site's selected server, preserve that exact URL, and
+        // hand it directly to CloudStream's extractor with the iframe as referer.
+        // CloudStream's GeoDailymotion extractor already understands Geo URLs;
+        // its Dailymotion extractor also understands /video/ and crawler/video paths.
         document.select("select option[value], [data-default-embed], [data-embed]").forEach { element ->
             val encoded = element.attr("value")
                 .ifBlank { element.attr("data-default-embed") }
                 .ifBlank { element.attr("data-embed") }
             if (encoded.isBlank()) return@forEach
 
-            fun addDailymotionOnly(raw: String?) {
-                if (raw.isNullOrBlank()) return
-                val resolved = fixUrlNull(raw.trim().replace("&amp;", "&")) ?: return
-                if (resolved.contains("dailymotion.com", true)) candidates.add(resolved)
-            }
-
-            addDailymotionOnly(encoded)
+            addCandidate(encoded)
             val decoded = runCatching { base64Decode(encoded) }.getOrNull().orEmpty()
             if (decoded.isNotBlank()) {
                 val decodedDoc = Jsoup.parse(decoded, data)
                 decodedDoc.select("iframe[src], iframe[data-src], video[src], source[src]").forEach { frame ->
-                    addDailymotionOnly(frame.attr("src").ifBlank { frame.attr("data-src") })
+                    addCandidate(frame.attr("src").ifBlank { frame.attr("data-src") })
                 }
                 Regex("""https?://[^\s"'<>]+""").findAll(decoded).forEach { match ->
-                    addDailymotionOnly(match.value)
+                    addCandidate(match.value)
                 }
             }
         }
 
+        document.select(
+            "iframe[src], iframe[data-src], iframe[data-lazy-src], " +
+                "video[src], video[data-src], source[src], " +
+                "[data-embed-url], [data-default-embed]"
+        ).forEach { element ->
+            listOf("src", "data-src", "data-lazy-src", "data-embed-url", "data-default-embed")
+                .map { element.attr(it) }
+                .filter { it.isNotBlank() }
+                .forEach(::addCandidate)
+        }
+
         var found = false
         for (candidate in candidates) {
-            // Keep the original GeoDailymotion URL and also try the standard
-            // Dailymotion video URL for the same ID. This deliberately exposes
-            // two clearly named CloudStream-native extractor results for testing.
-            if (candidate.contains("geo.dailymotion.com", true)) {
-                val id = Regex("video=([A-Za-z0-9]+)").find(candidate)?.groupValues?.get(1)
-                val geoFound = loadExtractor(
-                    candidate,
-                    referer = data,
-                    subtitleCallback
-                ) { link ->
-                    @Suppress("DEPRECATION")
-                    callback(
-                        ExtractorLink(
-                            source = link.source,
-                            name = "GeoDailymotion",
-                            url = link.url,
-                            referer = link.referer,
-                            quality = link.quality,
-                            headers = link.headers,
-                            extractorData = link.extractorData,
-                            type = link.type,
-                            audioTracks = link.audioTracks
-                        )
-                    )
-                }
-                found = geoFound || found
-
-                val standardUrl = id?.let { "https://www.dailymotion.com/video/$it" }
-                if (standardUrl != null) {
-                    val standardFound = loadExtractor(
-                        standardUrl,
-                        referer = data,
-                        subtitleCallback
-                    ) { link ->
-                        @Suppress("DEPRECATION")
-                        callback(
-                            ExtractorLink(
-                                source = link.source,
-                                name = "Dailymotion",
-                                url = link.url,
-                                referer = link.referer,
-                                quality = link.quality,
-                                headers = link.headers,
-                                extractorData = link.extractorData,
-                                type = link.type,
-                                audioTracks = link.audioTracks
-                            )
-                        )
-                    }
-                    found = standardFound || found
-                }
-                continue
-            }
-
-            val extractorUrl = when {
-                candidate.contains("dailymotion.com/crawler/video/", true) ->
-                    "https://www.dailymotion.com/video/${candidate.substringAfterLast("/")}"
-                else -> candidate
-            }
-
-            // The sole exception to native CloudStream extraction: Rumble has no
-            // built-in extractor in the current registry. Resolve only the original
-            // Rumble embed selected by Mister Donghua, without changing the site UI.
-            if (extractorUrl.contains("rumble.com/embed/", true)) {
-                found = loadRumbleLinks(extractorUrl, callback) || found
+            // Rumble remains the only isolated adapter. Everything else, including
+            // GeoDailymotion, goes through CloudStream unchanged.
+            if (candidate.contains("rumble.com/embed/", true)) {
+                found = loadRumbleLinks(candidate, callback) || found
             } else {
-                found = loadExtractor(extractorUrl, referer = data, subtitleCallback, callback) || found
+                found = loadExtractor(
+                    candidate,
+                    referer = candidate,
+                    subtitleCallback,
+                    callback
+                ) || found
             }
         }
         return found
