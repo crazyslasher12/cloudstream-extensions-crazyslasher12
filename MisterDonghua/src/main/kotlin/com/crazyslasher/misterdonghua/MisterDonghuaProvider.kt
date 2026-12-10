@@ -2,6 +2,8 @@ package com.crazyslasher.misterdonghua
 
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
+import com.fasterxml.jackson.databind.JsonNode
+import com.fasterxml.jackson.databind.ObjectMapper
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import java.net.URLEncoder
@@ -194,6 +196,62 @@ class MisterDonghuaProvider : MainAPI() {
         }
     }
 
+    // Resolve Mister Donghua's optional Rumble server using Rumble's own
+    // embedJS metadata endpoint. Keep this isolated from the proven Dailymotion
+    // extractor path so a Rumble failure never suppresses working servers.
+    private suspend fun loadRumbleLinks(
+        candidate: String,
+        data: String,
+        callback: (ExtractorLink) -> Unit
+    ): Boolean {
+        val embedId = Regex(
+            """rumble\\.com/embed/(v[a-z0-9]+)""",
+            RegexOption.IGNORE_CASE
+        ).find(candidate)?.groupValues?.getOrNull(1) ?: return false
+
+        val embedUrl = "https://rumble.com/embedJS/u3/?request=video&ver=2&v=" +
+            URLEncoder.encode(embedId, "UTF-8")
+        val response = runCatching {
+            app.get(embedUrl, referer = "https://rumble.com/").text.trim()
+        }.getOrNull()?.takeIf { it.isNotBlank() && it != "false" && !it.startsWith("<") }
+            ?: return false
+        val root = runCatching { ObjectMapper().readTree(response) }.getOrNull()
+            ?.takeIf { it.isObject } ?: return false
+
+        val streams = linkedMapOf<String, String>()
+        fun collectHls(node: JsonNode?, label: String) {
+            if (node == null || !node.isObject) return
+            val fields = node.fields()
+            while (fields.hasNext()) {
+                val entry = fields.next()
+                val streamUrl = entry.value.path("url").asText("")
+                if (streamUrl.startsWith("https://") || streamUrl.startsWith("http://")) {
+                    streams.putIfAbsent(entry.key.ifBlank { label }, streamUrl)
+                }
+            }
+        }
+
+        collectHls(root.path("ua").get("hls"), "Rumble")
+        val fallback = root.path("u").get("hls")
+        val fallbackUrl = fallback?.path("url")?.asText("").orEmpty()
+        if (fallbackUrl.startsWith("https://") || fallbackUrl.startsWith("http://")) {
+            streams.putIfAbsent("Rumble", fallbackUrl)
+        }
+
+        var emitted = false
+        for ((label, streamUrl) in streams) {
+            callback(
+                newExtractorLink(name, "Rumble $label", streamUrl) {
+                    this.type = ExtractorLinkType.M3U8
+                    this.referer = "https://rumble.com/"
+                    this.quality = Qualities.Unknown.value
+                }
+            )
+            emitted = true
+        }
+        return emitted
+    }
+
     override suspend fun loadLinks(
         data: String,
         isCasting: Boolean,
@@ -248,6 +306,12 @@ class MisterDonghuaProvider : MainAPI() {
 
         var found = false
         for (candidate in candidates) {
+            // Only route genuine Rumble embed URLs through the dedicated
+            // resolver. Other hosts continue through CloudStream's extractors.
+            if (candidate.contains("rumble.com/embed/", true)) {
+                found = loadRumbleLinks(candidate, data, callback) || found
+                continue
+            }
             val finalUrl = when {
                 candidate.contains("geo.dailymotion.com", true) -> {
                     val id = Regex("video=([A-Za-z0-9]+)").find(candidate)?.groupValues?.get(1)
