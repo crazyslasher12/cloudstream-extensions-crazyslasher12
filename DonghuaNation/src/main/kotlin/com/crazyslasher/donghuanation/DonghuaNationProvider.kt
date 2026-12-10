@@ -18,10 +18,15 @@ class DonghuaNationProvider : MainAPI() {
     override val hasQuickSearch = true
     override val supportedTypes = setOf(TvType.Anime, TvType.OVA, TvType.Movie)
 
-    // Use the exact two server-rendered panels from the current homepage.
+    // Mirror DonghuaNation's own homepage sections and their source ordering.
     override val mainPage = listOf(
-        MainPageData("Latest Episodes", "latest", false),
-        MainPageData("Popular", "popular", false)
+        MainPageData("Recently Updated", "recent", false),
+        MainPageData("Popular Episodes", "popular-episodes", false),
+        MainPageData("New Donghua", "new-donghua", false),
+        MainPageData("Top Trending", "trending", false),
+        MainPageData("Completed Donghua", "completed", false),
+        MainPageData("Recommendations", "recommendation", false),
+        MainPageData("Release Schedule", "schedule", false)
     )
 
     private val mobileUserAgent =
@@ -70,38 +75,71 @@ class DonghuaNationProvider : MainAPI() {
 
     private fun homeCards(html: String, pageUrl: String, panel: String): List<SearchResponse> {
         val doc = Jsoup.parse(html, pageUrl)
-        val selector = when (panel) {
-            "latest" -> "#recentSection .home-tab-panel[data-tab='all'] .anime-card"
-            "popular" -> "#recentSection .home-tab-panel[data-tab='popular'] .anime-card"
-            else -> return emptyList()
+        val headingAliases = when (panel) {
+            "recent" -> setOf("recently updated")
+            "popular-episodes" -> setOf("recently updated")
+            "new-donghua" -> setOf("new donghua")
+            "trending" -> setOf("top trending donghua", "top trending")
+            "completed" -> setOf("completed donghua")
+            "recommendation" -> setOf("recommendation")
+            "schedule" -> emptySet()
+            else -> emptySet()
         }
 
-        var cards = doc.select(selector).toList()
-
-        // The Popular panel is deferred inside a template on the live site.
-        if (cards.isEmpty() && panel == "popular") {
-            val template = doc.selectFirst(
-                "#recentSection .home-tab-panel[data-tab='popular'] template.dn-defer"
-            )
-            if (template != null) {
-                cards = Jsoup.parseBodyFragment(template.html(), pageUrl)
-                    .select(".anime-card")
-                    .toList()
+        val anchors: List<Element> = if (panel == "schedule") {
+            doc.select("a[href*='/watch/'], a[href*='/anime/']").toList()
+        } else {
+            val heading = doc.select("h1, h2, h3, h4").firstOrNull {
+                normalizeTitle(it.text()) in headingAliases
             }
+
+            var container: Element? = heading
+            var section: Element? = null
+            while (container != null) {
+                val candidates = container.select("a[href*='/watch/'], a[href*='/anime/']")
+                val nestedSectionHeadings = container.select("h1, h2, h3, h4").count {
+                    normalizeTitle(it.text()) in setOf(
+                        "recently updated", "new donghua", "top trending donghua",
+                        "top trending", "completed donghua", "recommendation"
+                    )
+                }
+                if (candidates.isNotEmpty() && candidates.size <= 40 && nestedSectionHeadings <= 1) {
+                    section = container
+                    break
+                }
+                container = container.parent()
+            }
+
+            val selected = section?.select("a[href*='/watch/'], a[href*='/anime/']")?.toList()
+                ?: when (panel) {
+                    "recent" -> doc.select(
+                        "#recentSection .home-tab-panel[data-tab='all'] .anime-card a[href], .anime-card a[href]"
+                    ).toList()
+                    "popular-episodes" -> doc.select(
+                        "#recentSection .home-tab-panel[data-tab='popular'] .anime-card a[href]"
+                    ).toList()
+                    else -> emptyList()
+                }
+            selected
         }
 
         val results = linkedMapOf<String, SearchResponse>()
-        for (card in cards) {
-            val anchor = card.selectFirst("a[href*='/watch/'], a[href*='/anime/']") ?: continue
+        for (anchor in anchors) {
             val href = seriesUrl(anchor.attr("href"), pageUrl) ?: continue
-            val title = card.selectFirst(".card-title, h3, h2")?.text()?.trim()
-                .orEmpty()
-                .ifBlank { card.selectFirst("img[alt]")?.attr("alt")?.trim().orEmpty() }
+            val image = anchor.selectFirst("img")
+            val title = anchor.attr("title").trim()
+                .ifBlank { image?.attr("alt")?.trim().orEmpty() }
+                .ifBlank { anchor.selectFirst(".card-title, .title, h2, h3, h4")?.text()?.trim().orEmpty() }
+                .ifBlank { anchor.text().trim() }
+                .replace(Regex("""(?i)^\s*(?:ONA|TV|Special|Movie)?\s*(?:Ep(?:isode)?\s*\d+)?\s*(?:4K|HD)?\s*"""), "")
+                .replace(Regex("""\s*[•·]\s*★.*$"""), "")
+                .trim()
             if (title.isBlank()) continue
 
             if (!results.containsKey(href)) {
                 results[href] = newAnimeSearchResponse(title, href) {
-                    posterUrl = imageUrl(card, pageUrl)
+                    posterUrl = imageUrl(anchor, pageUrl)
+                        ?: imageUrl(anchor.parent(), pageUrl)
                     addDubStatus(dubExist = false, subExist = true)
                 }
             }
@@ -114,7 +152,13 @@ class DonghuaNationProvider : MainAPI() {
             return newHomePageResponse(request.name, emptyList(), hasNext = false)
         }
 
-        val pageUrl = "$mainUrl/"
+        val pageUrl = when (request.data) {
+            "new-donghua" -> "$mainUrl/?ru_tab=new-release"
+            "popular-episodes" -> "$mainUrl/?ru_tab=popular"
+            "completed" -> "$mainUrl/?ru_tab=completed"
+            "schedule" -> "$mainUrl/schedule"
+            else -> "$mainUrl/"
+        }
         val html = app.get(pageUrl, referer = mainUrl).text
         val results = homeCards(html, pageUrl, request.data)
         return newHomePageResponse(request.name, results, hasNext = false)
@@ -208,7 +252,6 @@ class DonghuaNationProvider : MainAPI() {
                 posterUrl = imageUrl(anchor, pageUrl) ?: poster
             }
         }.distinctBy { it.data }
-            .sortedBy { it.episode ?: Int.MAX_VALUE }
 
         return newAnimeLoadResponse(title, pageUrl, TvType.Anime) {
             posterUrl = poster
@@ -395,7 +438,8 @@ class DonghuaNationProvider : MainAPI() {
     ): Boolean {
         val watchUrl = absoluteUrl(data) ?: return false
         val doc = app.get(watchUrl, referer = mainUrl).document
-        val buttons = doc.select("button[data-player-config-url]")
+        // Read every server button carrying the site's config endpoint, not just <button> tags.
+        val buttons = doc.select("[data-player-config-url]")
             .distinctBy { it.attr("data-player-config-url") }
 
         var found = false
