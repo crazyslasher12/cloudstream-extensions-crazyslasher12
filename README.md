@@ -13,6 +13,7 @@ Open **Settings → Extensions → Add Repository** and paste:
 - **DonghuaNation** — established Chinese animation catalogue and playback provider.
 - **Mister Donghua** — English-subbed donghua provider.
 - **LMAnime** — LMANIME catalogue with site-matched homepage sections, episode navigation, and Dailymotion player extraction.
+- **ChineseAnime** — ChineseAnime.in catalogue with English-subbed episodes and GeoDailymotion extraction; playback requires in-app verification.
 
 ## Additional indexed providers
 
