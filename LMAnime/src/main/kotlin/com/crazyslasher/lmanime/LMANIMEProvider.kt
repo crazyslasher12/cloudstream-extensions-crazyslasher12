@@ -115,7 +115,8 @@ class LMANIMEProvider : MainAPI() {
     private fun parseEpisodes(document: org.jsoup.nodes.Document): List<Episode> {
         val links = document.select(
             "#singlepisode .episodelist ul li a, .episodelist ul li a, " +
-                ".eplister ul li a, #episode-list a[href], .episode-list a[href]"
+                "div.bxcl ul li a, .eplister ul li a, #episodelist ul li a, " +
+                "#episode-list a[href], .episode-list a[href]"
         )
         return links.mapNotNull { anchor ->
             val href = fixUrlNull(anchor.attr("href")) ?: return@mapNotNull null
