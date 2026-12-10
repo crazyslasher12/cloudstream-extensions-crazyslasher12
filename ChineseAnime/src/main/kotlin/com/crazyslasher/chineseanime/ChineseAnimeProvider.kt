@@ -5,6 +5,7 @@ import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
+import org.json.JSONObject
 import java.net.URLEncoder
 
 class ChineseAnimeProvider : MainAPI() {
@@ -215,6 +216,103 @@ class ChineseAnimeProvider : MainAPI() {
         }
     }
 
+
+    // Dailymotion compatibility path used by the working MisterDonghua provider.
+    private suspend fun loadDailymotionLinks(
+        candidate: String,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit
+    ): Boolean {
+        val videoId = Regex(
+            """(?:[?&]video=|/(?:video|embed/video|crawler/video)/)([kx][A-Za-z0-9]+)""",
+            RegexOption.IGNORE_CASE
+        ).find(candidate)?.groupValues?.getOrNull(1) ?: return false
+        val embedUrl = when {
+            candidate.contains("geo.dailymotion.com", true) ->
+                "https://www.dailymotion.com/embed/video/$videoId"
+            candidate.contains("/crawler/video/", true) ->
+                "https://www.dailymotion.com/video/$videoId"
+            else -> candidate
+        }
+        val metadataUrl = "https://www.dailymotion.com/player/metadata/video/$videoId"
+        val response = runCatching { app.get(metadataUrl, referer = embedUrl).text }
+            .getOrNull()?.takeIf { it.isNotBlank() } ?: return false
+        val metadata = runCatching { JSONObject(response) }.getOrNull() ?: return false
+        val qualities = metadata.optJSONObject("qualities")?.optJSONArray("auto") ?: return false
+        var found = false
+        for (index in 0 until qualities.length()) {
+            val quality = qualities.optJSONObject(index) ?: continue
+            val streamUrl = quality.optString("url").takeIf {
+                it.startsWith("https://") || it.startsWith("http://")
+            } ?: continue
+            if (!streamUrl.contains(".m3u8", true)) continue
+            callback(newExtractorLink(name, "Dailymotion", streamUrl, ExtractorLinkType.M3U8) {
+                referer = embedUrl
+                quality = Qualities.Unknown.value
+            })
+            found = true
+        }
+        val subtitleData = metadata.optJSONObject("subtitles")?.optJSONObject("data")
+        if (subtitleData != null) {
+            val keys = subtitleData.keys()
+            while (keys.hasNext()) {
+                val language = keys.next()
+                val subtitle = subtitleData.optJSONObject(language) ?: continue
+                val label = subtitle.optString("label").ifBlank { language }
+                val urls = subtitle.optJSONArray("urls") ?: continue
+                for (index in 0 until urls.length()) {
+                    val subtitleUrl = urls.optString(index)
+                    if (subtitleUrl.startsWith("https://") || subtitleUrl.startsWith("http://")) {
+                        subtitleCallback(newSubtitleFile(label, subtitleUrl))
+                    }
+                }
+            }
+        }
+        return found
+    }
+
+    // Resolve Rumble embeds through Rumble's own endpoint and expose HLS as a
+    // dedicated player entry, instead of relying on generic iframe extraction.
+    private suspend fun loadRumbleLinks(candidate: String, callback: (ExtractorLink) -> Unit): Boolean {
+        val embedId = Regex(
+            """rumble\.com/embed/(v[a-z0-9]+)""",
+            RegexOption.IGNORE_CASE
+        ).find(candidate)?.groupValues?.getOrNull(1) ?: return false
+        val embedUrl = "https://rumble.com/embedJS/u3/?request=video&ver=2&v=" +
+            URLEncoder.encode(embedId, "UTF-8")
+        val response = runCatching {
+            app.get(embedUrl, referer = "https://rumble.com/").text.trim()
+        }.getOrNull()?.takeIf { it.isNotBlank() && it != "false" && !it.startsWith("<") }
+            ?: return false
+        val root = runCatching { JSONObject(response) }.getOrNull() ?: return false
+        val streams = linkedMapOf<String, String>()
+        val variants = root.optJSONObject("ua")?.optJSONObject("hls")
+        if (variants != null) {
+            val keys = variants.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val stream = variants.optJSONObject(key)?.optString("url").orEmpty()
+                if (stream.startsWith("https://") || stream.startsWith("http://")) {
+                    streams.putIfAbsent(key.ifBlank { "Rumble" }, stream)
+                }
+            }
+        }
+        val fallback = root.optJSONObject("u")?.optJSONObject("hls")?.optString("url").orEmpty()
+        if (fallback.startsWith("https://") || fallback.startsWith("http://")) {
+            streams.putIfAbsent("Rumble", fallback)
+        }
+        var emitted = false
+        for ((label, stream) in streams) {
+            callback(newExtractorLink(name, "Rumble $label", stream) {
+                type = ExtractorLinkType.M3U8
+                referer = "https://rumble.com/"
+                quality = Qualities.Unknown.value
+            })
+            emitted = true
+        }
+        return emitted
+    }
+
     override suspend fun loadLinks(
         data: String,
         isCasting: Boolean,
@@ -275,11 +373,38 @@ class ChineseAnimeProvider : MainAPI() {
             }
         }
 
+        // Recover known player embeds that are present in inline scripts as well
+        // as ordinary iframe attributes. Do not treat unrelated ad URLs as mirrors.
+        Regex("""https?://[^\\s"'<>]+""").findAll(document.html()).forEach { match ->
+            val candidate = match.value.trimEnd(')', ';', ',')
+            if (candidate.contains("dailymotion.com", true) ||
+                candidate.contains("rumble.com/embed/", true)) {
+                fixUrlNull(candidate)?.let { embedUrls.add(it) }
+            }
+        }
+
         for (embed in embedUrls) {
             runCatching {
-                loadExtractor(embed, data, subtitleCallback) { link ->
-                    found = true
-                    callback(link)
+                when {
+                    embed.contains("rumble.com/embed/", true) -> {
+                        found = loadRumbleLinks(embed, callback) || found
+                    }
+                    embed.contains("dailymotion.com", true) -> {
+                        val resolved = loadDailymotionLinks(embed, subtitleCallback, callback)
+                        found = resolved || found
+                        if (!resolved) {
+                            found = loadExtractor(embed, data, subtitleCallback) { link ->
+                                found = true
+                                callback(link)
+                            } || found
+                        }
+                    }
+                    else -> {
+                        found = loadExtractor(embed, data, subtitleCallback) { link ->
+                            found = true
+                            callback(link)
+                        } || found
+                    }
                 }
             }
         }
