@@ -452,14 +452,17 @@ class DonghuaNationProvider : MainAPI() {
     ): Boolean {
         val watchUrl = absoluteUrl(data) ?: return false
         val doc = app.get(watchUrl, referer = mainUrl).document
-        // Read every server button carrying the site's config endpoint, not just <button> tags.
-        val buttons = doc.select("[data-player-config-url]")
+        // Only use actual visible player buttons. Ignore hidden/config wrapper elements
+        // that have no server label; they can create a misleading generic "Auto" entry.
+        val buttons = doc.select("button[data-player-config-url], a[data-player-config-url]")
+            .filter { it.text().trim().isNotBlank() }
             .distinctBy { it.attr("data-player-config-url") }
 
         var found = false
         for (button in buttons) {
             val configUrl = absoluteUrl(button.attr("data-player-config-url"), watchUrl) ?: continue
-            val serverName = button.text().trim().ifBlank { "DonghuaNation Server" }
+            val serverName = button.text().trim()
+            if (serverName.isBlank()) continue
 
             try {
                 val configText = app.get(
