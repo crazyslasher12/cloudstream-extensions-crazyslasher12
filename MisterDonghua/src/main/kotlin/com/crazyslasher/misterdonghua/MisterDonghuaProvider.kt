@@ -127,22 +127,43 @@ class MisterDonghuaProvider : MainAPI() {
             anchors[href] = anchor
         }
 
-        return anchors.map { (episodeUrl, anchor) ->
+        return anchors.flatMap { (episodeUrl, anchor) ->
             val row = anchor.parent()
             val label = anchor.attr("title").ifBlank { anchor.text() }.trim()
                 .ifBlank { row?.text()?.trim().orEmpty() }
             val numberText = row?.selectFirst(".epl-num")?.text().orEmpty().ifBlank { label }
-            val number = Regex("(?i)(?:episode|ep)[^0-9]*(\\d+)")
-                .find(numberText)?.groupValues?.getOrNull(1)?.toIntOrNull()
-                ?: Regex("(?i)(?:-episode-|/episode/)(\\d+)")
-                    .find(episodeUrl)?.groupValues?.getOrNull(1)?.toIntOrNull()
-                ?: Regex("\\d+").find(numberText)?.value?.toIntOrNull()
-
-            newEpisode(episodeUrl) {
-                name = number?.let { "Episode $it" } ?: label.ifBlank { "Episode" }
-                episode = number
+            val rangeText = "$numberText $episodeUrl"
+            val range = Regex(
+                "(?i)(?:episode[-\\s]*)?(\\d+)\\s*(?:to|[-–—]|&|and)\\s*(?:episode[-\\s]*)?(\\d+)"
+            ).find(rangeText)
+            val numbers = if (range != null) {
+                val first = range.groupValues[1].toIntOrNull()
+                val last = range.groupValues[2].toIntOrNull()
+                if (first != null && last != null && last >= first && last - first <= 20) {
+                    (first..last).toList()
+                } else emptyList()
+            } else {
+                val single = Regex("(?i)(?:episode|ep)[^0-9]*(\\d+)")
+                    .find(numberText)?.groupValues?.getOrNull(1)?.toIntOrNull()
+                    ?: Regex("(?i)(?:-episode-|/episode/)(\\d+)")
+                        .find(episodeUrl)?.groupValues?.getOrNull(1)?.toIntOrNull()
+                    ?: Regex("\\d+").find(numberText)?.value?.toIntOrNull()
+                listOfNotNull(single)
             }
-        }.distinctBy { it.data }
+
+            if (numbers.isEmpty()) {
+                listOf(newEpisode(episodeUrl) {
+                    name = label.ifBlank { "Episode" }
+                })
+            } else {
+                numbers.map { number ->
+                    newEpisode(episodeUrl) {
+                        name = "Episode $number"
+                        episode = number
+                    }
+                }
+            }
+        }.distinctBy { it.episode ?: it.data }
             .sortedWith(compareBy({ it.episode ?: Int.MAX_VALUE }, { it.name ?: "" }))
     }
 
@@ -216,8 +237,17 @@ class MisterDonghuaProvider : MainAPI() {
             }
         }
 
-        document.select("iframe[src], video[src], source[src]").forEach {
-            addCandidate(it.attr("src"))
+        // Some Mister Donghua player templates lazy-load the selected server.
+        // Read the common lazy/embed attributes as well as ordinary src values.
+        document.select(
+            "iframe[src], iframe[data-src], iframe[data-lazy-src], " +
+                "video[src], video[data-src], source[src], " +
+                "[data-embed], [data-embed-url], [data-default-embed]"
+        ).forEach { element ->
+            listOf("src", "data-src", "data-lazy-src", "data-embed-url", "data-embed", "data-default-embed")
+                .map { element.attr(it) }
+                .filter { it.isNotBlank() }
+                .forEach(::addCandidate)
         }
 
         var found = false
