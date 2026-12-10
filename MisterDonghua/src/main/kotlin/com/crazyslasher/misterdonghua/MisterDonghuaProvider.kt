@@ -349,6 +349,12 @@ class MisterDonghuaProvider : MainAPI() {
             // Dailymotion's canonical embed URL before requesting stream metadata.
             // Rewriting it to /video/<id> bypasses that official path.
             val finalUrl = when {
+                // Restore the v6 behavior confirmed by the user's audio test:
+                // normalize GeoDailymotion's video= URL to the standard video URL.
+                candidate.contains("geo.dailymotion.com", true) -> {
+                    val id = Regex("video=([A-Za-z0-9]+)").find(candidate)?.groupValues?.get(1)
+                    id?.let { "https://www.dailymotion.com/video/$it" } ?: candidate
+                }
                 candidate.contains("dailymotion.com/crawler/video/", true) ->
                     "https://www.dailymotion.com/video/${candidate.substringAfterLast("/")}"
                 else -> candidate
