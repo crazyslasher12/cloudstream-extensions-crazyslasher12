@@ -384,8 +384,7 @@ class ChineseAnimeProvider : MainAPI() {
         // a dated Part-1/Part-2/Part-3 post. CloudStream's test path can call
         // loadLinks with the parent URL, so follow the site's episode list and
         // resolve the newest available part instead of returning zero links.
-        {
-            val episodePages = document.select("a[href]").mapNotNull { anchor ->
+        val episodePages = document.select("a[href]").mapNotNull { anchor ->
                 val href = fixUrlNull(anchor.attr("href")) ?: return@mapNotNull null
                 val label = anchor.attr("title").ifBlank { anchor.text() }.trim()
                 val dated = Regex("/20\\d{2}/\\d{1,2}/\\d{1,2}/").containsMatchIn(href)
@@ -444,7 +443,6 @@ class ChineseAnimeProvider : MainAPI() {
                 // Keep scanning every part: later parts can expose additional
                 // servers (for example Rumble) that are absent from the first part.
             }
-        }
 
         for (embed in embedUrls) {
             runCatching {
