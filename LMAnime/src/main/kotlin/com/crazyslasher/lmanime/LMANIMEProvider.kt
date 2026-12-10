@@ -17,7 +17,10 @@ class LMANIMEProvider : MainAPI() {
         MainPageData("Latest Release", "latest", false),
         MainPageData("Popular", "anime/?status=&type=&order=popular", false),
         MainPageData("Ongoing", "ongoing/", false),
-        MainPageData("Completed Series", "anime/?status=completed&type=&order=update", false)
+        MainPageData("Completed Series", "anime/?status=completed&type=&order=update", false),
+        MainPageData("Upcoming", "upcoming/", false),
+        MainPageData("Schedule", "schedule/", false),
+        MainPageData("Anime List", "anime-list/", false)
     )
 
     private fun Element.poster(): String? {
@@ -116,9 +119,13 @@ class LMANIMEProvider : MainAPI() {
         val links = document.select(
             "#singlepisode .episodelist ul li a, .episodelist ul li a, " +
                 "div.bxcl ul li a, .eplister ul li a, #episodelist ul li a, " +
-                "#episode-list a[href], .episode-list a[href]"
+                "#episode-list a[href], .episode-list a[href], " +
+                "#singlepisode a[href*='-episode-'], .episodelist a[href*='-episode-'], " +
+                ".eplister a[href*='-episode-'], .bxcl a[href*='-episode-'], " +
+                "#episodelist a[href*='-episode-']"
         )
-        return links.mapNotNull { anchor ->
+        val episodeLinks = links.ifEmpty { document.select("a[href*='-episode-']") }
+        return episodeLinks.mapNotNull { anchor ->
             val href = fixUrlNull(anchor.attr("href")) ?: return@mapNotNull null
             if (!href.contains("-episode-", true)) return@mapNotNull null
             val label = anchor.attr("title").ifBlank { anchor.text() }.trim()
@@ -148,10 +155,12 @@ class LMANIMEProvider : MainAPI() {
         val isEpisode = url.contains("-episode-", true) || document.selectFirst("#singlepisode") != null
 
         val seriesUrl = if (isEpisode) {
-            document.selectFirst(
+            (document.selectFirst(
                 "#singlepisode .headlist .det h2 a, #singlepisode .headlist .det h3 a, " +
                     ".naveps .nvsc a, .navepsx .nvsc a"
-            )?.attr("href")?.let { fixUrl(it) }
+            ) ?: document.select("a[href]").firstOrNull {
+                it.text().contains("All Episodes", true)
+            })?.attr("href")?.let { fixUrl(it) }
                 ?.takeIf { it.isNotBlank() && !it.contains("-episode-", true) }
                 ?: url.replace(Regex("(?i)-episode-\\d+.*$"), "/")
         } else url
