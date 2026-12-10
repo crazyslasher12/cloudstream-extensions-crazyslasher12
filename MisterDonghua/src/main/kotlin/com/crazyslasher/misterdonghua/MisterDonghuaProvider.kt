@@ -342,6 +342,33 @@ class MisterDonghuaProvider : MainAPI() {
             addCandidate(element.attr("src").ifBlank { element.attr("data-src") })
         }
 
+        // Restore v6's legacy player-field discovery for Dailymotion only.
+        // Keep the current mirror-page extraction above for every other server.
+        document.select("select option[value], [data-default-embed], [data-embed]").forEach { element ->
+            val encoded = element.attr("value")
+                .ifBlank { element.attr("data-default-embed") }
+                .ifBlank { element.attr("data-embed") }
+            if (encoded.isBlank()) return@forEach
+
+            fun addDailymotionOnly(raw: String?) {
+                if (raw.isNullOrBlank()) return
+                val resolved = fixUrlNull(raw.trim().replace("&amp;", "&")) ?: return
+                if (resolved.contains("dailymotion.com", true)) candidates.add(resolved)
+            }
+
+            addDailymotionOnly(encoded)
+            val decoded = runCatching { base64Decode(encoded) }.getOrNull().orEmpty()
+            if (decoded.isNotBlank()) {
+                val decodedDoc = Jsoup.parse(decoded, data)
+                decodedDoc.select("iframe[src], iframe[data-src], video[src], source[src]").forEach { frame ->
+                    addDailymotionOnly(frame.attr("src").ifBlank { frame.attr("data-src") })
+                }
+                Regex("""https?://[^\\s"'<>]+""").findAll(decoded).forEach { match ->
+                    addDailymotionOnly(match.value)
+                }
+            }
+        }
+
         var found = false
         for (candidate in candidates) {
             // Keep the one proven Dailymotion handoff from v6: Mister Donghua's
