@@ -39,8 +39,9 @@ class LMANIMEProvider : MainAPI() {
             else selectFirst("a.tip, a[itemprop=url], a[href]") ?: return null
         val href = fixUrlNull(anchor.attr("href")) ?: return null
         val titleBlock = anchor.selectFirst("div.tt, div.ttl")
-        val title = titleBlock?.ownText()?.trim()?.ifBlank { titleBlock.text().trim() }
-            ?: anchor.attr("title").ifBlank { anchor.attr("oldtitle") }
+        val title = titleBlock?.let { block ->
+            block.ownText().trim().ifBlank { block.text().trim() }
+        } ?: anchor.attr("title").ifBlank { anchor.attr("oldtitle") }
         val cleanTitle = title.replace(Regex("(?i)\\s+Episode\\s+\\d+.*$"), "").trim()
         if (cleanTitle.isBlank()) return null
 
@@ -126,12 +127,12 @@ class LMANIMEProvider : MainAPI() {
             ?: Regex("^\\s*(\\d+)").find(label)?.groupValues?.get(1)?.toIntOrNull()
 
     private fun parseEpisodes(document: org.jsoup.nodes.Document): List<Episode> {
-        val links = document.select(
+        val listLinks = document.select(
             "div.eplister > ul > li > a, #singlepisode .episodelist ul li a, " +
                 ".episodelist ul li a, div.bxcl ul li a, .eplister ul li a, " +
-                "#episodelist ul li a, #episode-list a[href], .episode-list a[href], " +
-                "a[href*='-episode-']"
+                "#episodelist ul li a, #episode-list a[href], .episode-list a[href]"
         )
+        val links = listLinks.ifEmpty { document.select("a[href*='-episode-']") }
         return links.mapNotNull { anchor ->
             val href = fixUrlNull(anchor.attr("href")) ?: return@mapNotNull null
             if (!href.contains("-episode-", true)) return@mapNotNull null
