@@ -200,7 +200,6 @@ class MisterDonghuaProvider : MainAPI() {
     // extractor path so a Rumble failure never suppresses working servers.
     private suspend fun loadRumbleLinks(
         candidate: String,
-        data: String,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         val embedId = Regex(
