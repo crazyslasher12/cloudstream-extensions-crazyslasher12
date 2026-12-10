@@ -93,46 +93,71 @@ class MisterDonghuaProvider : MainAPI() {
     }
 
     private fun parseEpisodes(document: org.jsoup.nodes.Document, currentUrl: String): List<Episode> {
-        // Preserve the site's episode-post structure. If Mister Donghua
-        // publishes one grouped post (for example, 684 to 686), CloudStream
-        // gets one grouped entry pointing to that post, not fabricated
-        // individual entries that all lead to the same page.
-        val anchors = linkedMapOf<String, Element>()
-        document.select(
-            ".episodios a[href], .eplister a[href], .episodelist a[href], " +
-                ".episode-list a[href], .bxcl a[href], .bixbox a[href], " +
-                "a[href*='-episode-'], a[href*='/episode/']"
-        ).forEach { anchor ->
-            val href = fixUrlNull(anchor.attr("href")) ?: return@forEach
-            val path = runCatching { java.net.URI(href).path.orEmpty() }.getOrDefault("")
-            if (!href.contains(mainUrl, true)) return@forEach
-            if (!Regex("""(?i)(?:-episode-|/episode/)[^/]*\d+""").containsMatchIn(path)) return@forEach
-            anchors[href.substringBefore("?").substringBefore("#")] = anchor
-        }
+        // Use Mister Donghua's actual episode-list rows first. Some rows carry
+        // the current episode without a normal href; selected/playinfo rows
+        // should still resolve to the page currently being loaded.
+        val episodeRows = document.select(
+            "div.eplister ul li, div.episodelist ul li, ul.episodelist li, " +
+                "div.ep_list ul li, .bixbox.bxcl ul li"
+        )
+        val episodes = episodeRows.mapNotNull { row ->
+            val anchor = row.selectFirst("a[href]")
+            val rawHref = if (anchor != null) anchor.attr("href")
+                else if (row.hasClass("selected") || row.hasAttr("selected") ||
+                    row.selectFirst("div.playinfo") != null
+                ) currentUrl else return@mapNotNull null
+            val episodeUrl = fixUrlNull(rawHref) ?: return@mapNotNull null
+            val parsedHost = runCatching { java.net.URI(episodeUrl).host.orEmpty() }.getOrDefault("")
+            val mainHost = runCatching { java.net.URI(mainUrl).host.orEmpty() }.getOrDefault("")
+            if (parsedHost.isNotBlank() && mainHost.isNotBlank() &&
+                parsedHost.removePrefix("www.").equals(mainHost.removePrefix("www."), true).not()
+            ) return@mapNotNull null
 
-        return anchors.mapNotNull { (episodeUrl, anchor) ->
-            val row = anchor.parent()
             val label = listOf(
-                anchor.attr("title"),
-                anchor.attr("aria-label"),
-                anchor.text(),
-                row?.text().orEmpty(),
-                episodeUrl.substringAfterLast("/")
+                anchor?.attr("title").orEmpty(),
+                anchor?.text().orEmpty(),
+                row.text()
             ).firstOrNull { it.isNotBlank() }?.trim().orEmpty()
 
-            // Use the first number only as the sort/index number. Keep the
-            // complete visible site label (including any range) as the name.
-            val episodeNumber = Regex("""(?i)(?:episode|ep)[^0-9]*(\d+)""")
-                .find(label)?.groupValues?.getOrNull(1)?.toIntOrNull()
-                ?: Regex("""(?i)(?:-episode-|/episode/)(\d+)""")
+            val numberText = row.selectFirst(".epl-num")?.text().orEmpty().ifBlank { label }
+            val episodeNumber = Regex("""(?i)(?:episode|ep)[^0-9]*(\\d+)""")
+                .find(numberText)?.groupValues?.getOrNull(1)?.toIntOrNull()
+                ?: Regex("""\\d+""").find(numberText)?.value?.toIntOrNull()
+                ?: Regex("""(?i)(?:-episode-|/episode/)(\\d+)""")
                     .find(episodeUrl)?.groupValues?.getOrNull(1)?.toIntOrNull()
-                ?: Regex("""^\s*(\d+)""").find(label)?.groupValues?.getOrNull(1)?.toIntOrNull()
 
             newEpisode(episodeUrl) {
-                name = label.ifBlank { "Episode" }
+                name = label.ifBlank { "Episode $episodeNumber" }
                 episode = episodeNumber
             }
-        }.distinctBy { it.data }
+        }
+
+        // Retain a fallback for theme variations that expose episode anchors
+        // outside the normal eplister list.
+        val fallbackEpisodes = document.select(
+            "a[href*='-episode-'], a[href*='/episode/']"
+        ).mapNotNull { anchor ->
+            val episodeUrl = fixUrlNull(anchor.attr("href")) ?: return@mapNotNull null
+            val parsedHost = runCatching { java.net.URI(episodeUrl).host.orEmpty() }.getOrDefault("")
+            val mainHost = runCatching { java.net.URI(mainUrl).host.orEmpty() }.getOrDefault("")
+            if (parsedHost.isNotBlank() && mainHost.isNotBlank() &&
+                parsedHost.removePrefix("www.").equals(mainHost.removePrefix("www."), true).not()
+            ) return@mapNotNull null
+            val label = anchor.attr("title").ifBlank { anchor.text() }.trim()
+            val numberText = anchor.selectFirst(".epl-num")?.text().orEmpty().ifBlank { label }
+            val episodeNumber = Regex("""(?i)(?:episode|ep)[^0-9]*(\\d+)""")
+                .find(numberText)?.groupValues?.getOrNull(1)?.toIntOrNull()
+                ?: Regex("""\\d+""").find(numberText)?.value?.toIntOrNull()
+                ?: Regex("""(?i)(?:-episode-|/episode/)(\\d+)""")
+                    .find(episodeUrl)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            newEpisode(episodeUrl) {
+                name = label.ifBlank { "Episode $episodeNumber" }
+                episode = episodeNumber
+            }
+        }
+
+        return (episodes + fallbackEpisodes)
+            .distinctBy { it.data }
             .sortedWith(compareBy({ it.episode ?: Int.MAX_VALUE }, { it.name ?: "" }))
     }
 
