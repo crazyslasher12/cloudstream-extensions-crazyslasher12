@@ -1,4 +1,4 @@
-version = 6
+version = 7
 
 cloudstream {
     description = "English-subbed Chinese animation from Mister Donghua."
