@@ -2,7 +2,6 @@ package com.crazyslasher.misterdonghua
 
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
-import org.json.JSONObject
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import java.net.URLEncoder
@@ -220,58 +219,6 @@ class MisterDonghuaProvider : MainAPI() {
         }
     }
 
-    // Resolve Mister Donghua's optional Rumble server using Rumble's own
-    // embedJS metadata endpoint. Keep this isolated from the proven Dailymotion
-    // extractor path so a Rumble failure never suppresses working servers.
-    private suspend fun loadRumbleLinks(
-        candidate: String,
-        callback: (ExtractorLink) -> Unit
-    ): Boolean {
-        val embedId = Regex(
-            """rumble\.com/embed/(v[a-z0-9]+)""",
-            RegexOption.IGNORE_CASE
-        ).find(candidate)?.groupValues?.getOrNull(1) ?: return false
-
-        val embedUrl = "https://rumble.com/embedJS/u3/?request=video&ver=2&v=" +
-            URLEncoder.encode(embedId, "UTF-8")
-        val response = runCatching {
-            app.get(embedUrl, referer = "https://rumble.com/").text.trim()
-        }.getOrNull()?.takeIf { it.isNotBlank() && it != "false" && !it.startsWith("<") }
-            ?: return false
-        val root = runCatching { JSONObject(response) }.getOrNull() ?: return false
-
-        val streams = linkedMapOf<String, String>()
-        val hlsVariants = root.optJSONObject("ua")?.optJSONObject("hls")
-        if (hlsVariants != null) {
-            val keys = hlsVariants.keys()
-            while (keys.hasNext()) {
-                val key = keys.next()
-                val streamUrl = hlsVariants.optJSONObject(key)?.optString("url").orEmpty()
-                if (streamUrl.startsWith("https://") || streamUrl.startsWith("http://")) {
-                    streams.putIfAbsent(key.ifBlank { "Rumble" }, streamUrl)
-                }
-            }
-        }
-
-        val fallbackUrl = root.optJSONObject("u")?.optJSONObject("hls")?.optString("url").orEmpty()
-        if (fallbackUrl.startsWith("https://") || fallbackUrl.startsWith("http://")) {
-            streams.putIfAbsent("Rumble", fallbackUrl)
-        }
-
-        var emitted = false
-        for ((label, streamUrl) in streams) {
-            callback(
-                newExtractorLink(name, "Rumble $label", streamUrl) {
-                    this.type = ExtractorLinkType.M3U8
-                    this.referer = "https://rumble.com/"
-                    this.quality = Qualities.Unknown.value
-                }
-            )
-            emitted = true
-        }
-        return emitted
-    }
-
     // Mister Donghua's mirror selector follows the established AnimeStream pattern:
     // each option value can be a URL to a separate /v/<server>/ page, not Base64.
     // Fetch that mirror page, then read the actual player iframe or schema.org embed URL.
@@ -346,11 +293,7 @@ class MisterDonghuaProvider : MainAPI() {
         for (candidate in candidates) {
             // Pass the exact player URL scraped from Mister Donghua to CloudStream.
             // Do not canonicalize, unwrap, or otherwise rewrite source-site URLs.
-            if (candidate.contains("rumble.com/embed/", true)) {
-                found = loadRumbleLinks(candidate, callback) || found
-            } else {
-                found = loadExtractor(candidate, referer = data, subtitleCallback, callback) || found
-            }
+            found = loadExtractor(candidate, referer = data, subtitleCallback, callback) || found
         }
         return found
     }
