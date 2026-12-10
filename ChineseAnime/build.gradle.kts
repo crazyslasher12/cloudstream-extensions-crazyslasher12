@@ -1,4 +1,4 @@
-version = 4
+version = 5
 
 cloudstream {
     description = "Chinese animation and English-subbed donghua from ChineseAnime.in."
