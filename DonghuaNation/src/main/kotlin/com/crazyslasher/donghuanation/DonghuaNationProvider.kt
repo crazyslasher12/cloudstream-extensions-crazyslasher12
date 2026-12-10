@@ -23,6 +23,7 @@ class DonghuaNationProvider : MainAPI() {
         MainPageData("Recently Updated", "recent", false),
         MainPageData("Popular Episodes", "popular-episodes", false),
         MainPageData("New Donghua", "new-donghua", false),
+        MainPageData("Future Releases", "future-releases", false),
         MainPageData("Top Trending", "trending", false),
         MainPageData("Completed Donghua", "completed", false),
         MainPageData("Recommendations", "recommendation", false),
@@ -97,6 +98,7 @@ class DonghuaNationProvider : MainAPI() {
 
         val headingAliases = when (panel) {
             "new-donghua" -> setOf("new donghua")
+            "future-releases" -> setOf("future releases")
             "trending" -> setOf("top trending donghua", "top trending")
             "completed" -> setOf("completed donghua")
             "recommendation" -> setOf("recommendation")
