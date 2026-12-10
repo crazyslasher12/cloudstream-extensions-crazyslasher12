@@ -338,4 +338,3 @@ class MisterDonghuaProvider : MainAPI() {
         return found
     }
 }
-}
