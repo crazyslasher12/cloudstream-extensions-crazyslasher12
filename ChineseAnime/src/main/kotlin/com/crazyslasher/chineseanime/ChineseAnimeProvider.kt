@@ -384,7 +384,7 @@ class ChineseAnimeProvider : MainAPI() {
         // a dated Part-1/Part-2/Part-3 post. CloudStream's test path can call
         // loadLinks with the parent URL, so follow the site's episode list and
         // resolve the newest available part instead of returning zero links.
-        if (embedUrls.isEmpty()) {
+        {
             val episodePages = document.select("a[href]").mapNotNull { anchor ->
                 val href = fixUrlNull(anchor.attr("href")) ?: return@mapNotNull null
                 val label = anchor.attr("title").ifBlank { anchor.text() }.trim()
