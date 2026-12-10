@@ -50,7 +50,7 @@ jobs:
       - name: Collect build output
         run: |
           mkdir -p /tmp/cs-build
-          find . -path "*/build/*.cs3" -exec cp {} /tmp/cs-build/ \\\;
+          find . -path "*/build/*.cs3" -exec cp {} /tmp/cs-build/ \;
           cp build/plugins.json /tmp/cs-build/plugins.json
           cp repo.json /tmp/cs-build/repo.json
           test -s /tmp/cs-build/DonghuaNation.cs3
