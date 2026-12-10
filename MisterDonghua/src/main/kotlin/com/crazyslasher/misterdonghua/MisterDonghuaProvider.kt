@@ -363,7 +363,7 @@ class MisterDonghuaProvider : MainAPI() {
                 decodedDoc.select("iframe[src], iframe[data-src], video[src], source[src]").forEach { frame ->
                     addDailymotionOnly(frame.attr("src").ifBlank { frame.attr("data-src") })
                 }
-                Regex("""https?://[^\\s"'<>]+""").findAll(decoded).forEach { match ->
+                Regex("""https?://[^\s"'<>]+""").findAll(decoded).forEach { match ->
                     addDailymotionOnly(match.value)
                 }
             }
