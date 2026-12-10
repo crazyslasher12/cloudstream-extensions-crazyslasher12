@@ -79,20 +79,28 @@ class LMANIMEProvider : MainAPI() {
 
         if (request.data == "latest" && page == 1) {
             val rows = mutableListOf<HomePageList>()
-            document.selectFirst("div.bixbox:has(.latesthome)")?.let { section ->
-                val items = section.select("article.bs").mapNotNull { it.toResult() }
-                if (items.isNotEmpty()) rows.add(HomePageList("Latest Release", items))
-            }
-            document.selectFirst("div.bixbox:has(h3:contains(Completed))")?.let { section ->
-                val items = section.select("article.bs").mapNotNull { it.toResult() }
-                if (items.isNotEmpty()) rows.add(HomePageList("Completed Series", items))
-            }
-            document.select("div.tab-pane").forEach { tab ->
-                val tabId = tab.id()
-                val genre = document.selectFirst(".nav-tabs a[href='#$tabId']")?.text()?.trim()
-                    ?.takeIf { it.isNotBlank() } ?: "Recommended"
-                val items = tab.select("article.bs").mapNotNull { it.toResult() }
-                if (items.isNotEmpty()) rows.add(HomePageList(genre, items))
+            document.select("div.bixbox").forEach { section ->
+                val heading = section.selectFirst("h2, h3")?.text()?.trim().orEmpty()
+                if (heading.isBlank()) return@forEach
+
+                if (heading.contains("Recommendation", true)) {
+                    val tabs = section.select("div.tab-pane")
+                    if (tabs.isNotEmpty()) {
+                        tabs.forEach { tab ->
+                            val tabId = tab.id()
+                            val genre = document.selectFirst(".nav-tabs a[href='#$tabId']")
+                                ?.text()?.trim()?.takeIf { it.isNotBlank() } ?: "Recommendation"
+                            val items = tab.select("article.bs").mapNotNull { it.toResult() }
+                            if (items.isNotEmpty()) rows.add(HomePageList(genre, items))
+                        }
+                    } else {
+                        val items = section.select("article.bs").mapNotNull { it.toResult() }
+                        if (items.isNotEmpty()) rows.add(HomePageList(heading, items))
+                    }
+                } else {
+                    val items = section.select("article.bs").mapNotNull { it.toResult() }
+                    if (items.isNotEmpty()) rows.add(HomePageList(heading, items))
+                }
             }
             if (rows.isNotEmpty()) return newHomePageResponse(rows, hasNext = true)
         }
