@@ -14,48 +14,26 @@ class MisterDonghuaProvider : MainAPI() {
     override val hasQuickSearch = true
     override val supportedTypes = setOf(TvType.Anime, TvType.AnimeMovie)
 
+    // These are the same catalogue sort modes exposed by Mister Donghua.
     override val mainPage = listOf(
-        MainPageData("Latest Releases", "anime/?status=&type=&order=update", false),
-        MainPageData("Popular", "anime/?status=&type=&order=popular", false),
-        MainPageData("Completed", "anime/?status=completed&type=&order=update", false)
+        MainPageData("Latest Update", "anime/?order=update&status=&type=", false),
+        MainPageData("Latest Added", "anime/?order=added&status=&type=", false),
+        MainPageData("Popular", "anime/?order=popular&status=&type=", false),
+        MainPageData("Highest Rated", "anime/?order=rating&status=&type=", false),
+        MainPageData("Completed", "anime/?status=completed", false)
     )
 
     private fun Element.posterUrl(): String? {
         val image = selectFirst("img") ?: return null
-        val raw = listOf("data-src", "data-lazy-src", "data-original", "src")
+        val raw = listOf("data-src", "data-lazy-src", "data-original", "data-cfsrc", "src")
             .firstNotNullOfOrNull { key ->
                 image.attr(key).trim().takeIf { it.isNotBlank() && !it.startsWith("data:") }
             } ?: return null
         return fixUrlNull(raw.substringBefore("?"))
     }
 
-    private fun normalizeTitle(value: String): String =
-        value.lowercase()
-            .replace(Regex("[^a-z0-9]+"), " ")
-            .trim()
-            .replace(Regex("\\s+"), " ")
-
-    private fun matchesSearch(title: String, query: String): Boolean {
-        val queryWords = normalizeTitle(query).split(" ").filter { it.isNotBlank() }
-        val titleWords = normalizeTitle(title).split(" ").filter { it.isNotBlank() }
-        if (queryWords.isEmpty() || titleWords.isEmpty()) return false
-
-        val allWordsMatch = queryWords.all { queryWord ->
-            titleWords.any { titleWord ->
-                titleWord == queryWord ||
-                    (queryWord.length >= 3 && titleWord.startsWith(queryWord))
-            }
-        }
-        if (allWordsMatch) return true
-
-        // Preserve common initialism searches such as BTTH.
-        val acronym = titleWords.joinToString("") { it.take(1) }
-        return queryWords.size == 1 && queryWords[0].length >= 2 &&
-            acronym.startsWith(queryWords[0])
-    }
-
     private fun Element.toSearchResult(query: String? = null): SearchResponse? {
-        val anchor = selectFirst("a[href]") ?: return null
+        val anchor = selectFirst("a[href*='/anime/']") ?: selectFirst("a[href]") ?: return null
         val rawUrl = fixUrlNull(anchor.attr("href")) ?: return null
         val cleanUrl = rawUrl.substringBefore("?").substringBefore("#").trimEnd('/')
         val path = runCatching { java.net.URI(cleanUrl).path.orEmpty() }.getOrDefault("")
@@ -80,7 +58,7 @@ class MisterDonghuaProvider : MainAPI() {
         }.ifBlank {
             selectFirst("img[alt]")?.attr("alt").orEmpty()
         }.trim()
-        if (title.isBlank() || (query != null && !matchesSearch(title, query))) return null
+        if (title.isBlank()) return null
 
         return newAnimeSearchResponse(title, "$seriesUrl/", TvType.Anime) {
             posterUrl = this@toSearchResult.posterUrl()
@@ -107,7 +85,9 @@ class MisterDonghuaProvider : MainAPI() {
         val html = app.get("$mainUrl/?s=$encoded", referer = mainUrl).text
         return Jsoup.parse(html, mainUrl)
             .select("article.bs > div.bsx, article.bs .bsx")
-            .mapNotNull { it.toSearchResult(query.trim()) }
+            // Trust Mister Donghua's own search results; local title filtering
+            // can incorrectly discard alternate-title and acronym matches.
+            .mapNotNull { it.toSearchResult() }
             .distinctBy { it.url }
     }
 
@@ -166,11 +146,31 @@ class MisterDonghuaProvider : MainAPI() {
             ".bigcontent .thumb img, .bixbox .thumb img, article .thumb img, .infox .imgbox img, .ts-post-image"
         )
         val poster = image?.let { element ->
-            fixUrlNull(element.attr("data-src").ifBlank { element.attr("src") })
+            val imageUrl = listOf("data-src", "data-lazy-src", "data-original", "src")
+                .firstNotNullOfOrNull { key ->
+                    element.attr(key).trim().takeIf { it.isNotBlank() && !it.startsWith("data:") }
+                }
+            fixUrlNull(imageUrl)
         } ?: document.selectFirst("meta[property=og:image]")?.attr("content")?.let(::fixUrlNull)
 
-        val synopsis = document.selectFirst(".entry-content, .synp .entry-content, #synopsis, .desc")
-            ?.text()?.trim()
+        // Mister Donghua exposes these fields together in its series information
+        // block. Read the visible labels rather than borrowing another provider's
+        // metadata assumptions.
+        val pageText = document.body()?.text().orEmpty()
+        val year = Regex("""(?i)\\bReleased:\\s*(?:[A-Za-z]+\\s+\\d{1,2},\\s*)?(\\d{4})\\b""")
+            .find(pageText)?.groupValues?.getOrNull(1)?.toIntOrNull()
+        val duration = Regex("""(?i)\\bDuration:\\s*(\\d+)\\s*min""")
+            .find(pageText)?.groupValues?.getOrNull(1)?.toIntOrNull()
+        val siteStatus = Regex("""(?i)\\bStatus:\\s*(Ongoing|Completed)\\b""")
+            .find(pageText)?.groupValues?.getOrNull(1)?.lowercase()
+        val genres = document.select("a[href*='/genres/']")
+            .map { it.text().trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .takeIf { it.isNotEmpty() }
+        val synopsis = document.selectFirst(
+            ".synp .entry-content, #synopsis, .entry-content, .desc, .synopsis"
+        )?.text()?.trim()
         val episodes = parseEpisodes(document, pageUrl).ifEmpty {
             val firstEpisode = document.selectFirst(
                 ".epcurfirst a[href], .epcurlast a[href], .inepcx a[href], .bxcl a[href], a[href*='-episode-']"
@@ -182,6 +182,14 @@ class MisterDonghuaProvider : MainAPI() {
         return newAnimeLoadResponse(title, pageUrl, TvType.Anime) {
             posterUrl = poster
             plot = synopsis
+            year = year
+            duration = duration
+            tags = genres
+            showStatus = when (siteStatus) {
+                "ongoing" -> ShowStatus.Ongoing
+                "completed" -> ShowStatus.Completed
+                else -> null
+            }
             addEpisodes(DubStatus.Subbed, episodes)
         }
     }
