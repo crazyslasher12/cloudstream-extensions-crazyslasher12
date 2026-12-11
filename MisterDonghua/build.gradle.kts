@@ -1,4 +1,4 @@
-version = 17
+version = 18
 cloudstream {
     description = "English-subbed Chinese animation from Mister Donghua."
     authors = listOf("crazyslasher12")
