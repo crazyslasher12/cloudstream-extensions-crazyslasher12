@@ -1,15 +1,14 @@
 package com.crazyslasher.chineseanime
 
-import android.content.Context
 import com.lagradost.cloudstream3.extractors.Dailymotion
 import com.lagradost.cloudstream3.extractors.Geodailymotion
 import com.lagradost.cloudstream3.extractors.Odnoklassniki
 import com.lagradost.cloudstream3.plugins.CloudstreamPlugin
-import com.lagradost.cloudstream3.plugins.Plugin
+import com.lagradost.cloudstream3.plugins.BasePlugin
 
 @CloudstreamPlugin
-class ChineseAnimePlugin : Plugin() {
-    override fun load(context: Context) {
+class ChineseAnimePlugin : BasePlugin() {
+    override fun load() {
         // Register all common site-provided mirrors; only links found on the page are offered.
         registerExtractorAPI(Dailymotion())
         registerExtractorAPI(Geodailymotion())
