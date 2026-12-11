@@ -93,6 +93,7 @@ class MyDonghuaProvider : MainAPI() {
  override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(SubtitleFile)->Unit,callback:(ExtractorLink)->Unit):Boolean{
   val u=abs(data)?:return false;val d=app.get(u,referer=mainUrl).document;val mirrors=linkedSetOf<String>()
   d.select("iframe[src],iframe[data-src],video[src],source[src],a[href],button,[data-src],[data-url],[data-embed],[data-hash],[data-link],[data-iframe],[data-video],[data-server],[data-embed-url],[data-player],[data-host],[onclick]").forEach { e ->
+   if(e.isCommunityElement()) return@forEach
    val label=(e.text()+" "+e.attr("title")+" "+e.attr("aria-label")).lowercase()
    val playerAttrs=listOf("data-link","data-iframe","data-video","data-server","data-embed-url","data-player","data-host")
    val inServerMenu=e.parents().any { parent -> parent.hasClass("mirror") || parent.hasClass("server") || parent.hasClass("servers") || parent.hasClass("player-list") }
