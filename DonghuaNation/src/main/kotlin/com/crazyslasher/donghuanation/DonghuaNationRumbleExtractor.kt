@@ -52,7 +52,7 @@ class DonghuaNationRumbleExtractor : ExtractorApi() {
         )
         for (match in subtitleRegex.findAll(playerScript)) {
             subtitleCallback(
-                SubtitleFile(
+                newSubtitleFile(
                     match.groupValues[2],
                     match.groupValues[1].replace("\\/", "/")
                 )
