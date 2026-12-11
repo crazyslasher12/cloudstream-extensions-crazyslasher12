@@ -49,6 +49,23 @@ class ChineseAnimeTVProvider : MainAPI() {
   }
   return out.values.toList()
  }
+ private fun catalogueSearch(html:String,page:String,query:String):List<SearchResponse>{
+  val d=org.jsoup.Jsoup.parse(html,page); val out=linkedMapOf<String,SearchResponse>()
+  val terms=query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
+  // Current ChineseAnimeTV exposes its catalogue at /anime-list and series
+  // pages under /anime/<slug>. This fallback avoids relying on old card markup.
+  for(a in d.select("a[href]")){
+   if(a.isCommunityElement()) continue
+   val u=abs(a.attr("href"),page)?:continue
+   val path=runCatching { URI(u).path.orEmpty().trimEnd('/') }.getOrDefault("")
+   if(!path.startsWith("/anime/")||path=="/anime"||path=="/anime-list") continue
+   val t=a.text().trim().ifBlank { a.attr("title").ifBlank { a.attr("aria-label") } }
+   if(t.isBlank()||t.length>180||terms.isNotEmpty()&&!terms.all { t.lowercase().contains(it) }) continue
+   val card=a.parent()?:a
+   out.putIfAbsent(u,newAnimeSearchResponse(t,u){ posterUrl=poster(card,page); addDubStatus(dubExist=false,subExist=true) })
+  }
+  return out.values.toList()
+ }
  override suspend fun getMainPage(page:Int,request:MainPageRequest):HomePageResponse{
   val p=request.data.trim('/'); val u=when {page<=1&&p.isBlank()->"$mainUrl/";page<=1->"$mainUrl/$p";p.isBlank()->"$mainUrl/page/$page/";else->"$mainUrl/$p/page/$page/"}
   val d=app.get(u,referer=mainUrl).document; val items=cards(d.toString(),u)
@@ -59,7 +76,11 @@ class ChineseAnimeTVProvider : MainAPI() {
   for(u in listOf("$mainUrl/?s=$q","$mainUrl/search?q=$q","$mainUrl/?search=$q")){
    val r=runCatching { cards(app.get(u,referer=mainUrl).text,u) }.getOrDefault(emptyList())
    if(r.isNotEmpty())return r.distinctBy { it.url }
-  }; return emptyList()
+  }
+  // The current site publishes its full catalogue at /anime-list. Use it as
+  // a safe fallback when the site's newer search markup is not recognized.
+  val catalogue=runCatching { app.get("$mainUrl/anime-list",referer=mainUrl).text }.getOrDefault("")
+  return catalogueSearch(catalogue,"$mainUrl/anime-list",query).distinctBy { it.url }
  }
  override suspend fun quickSearch(query:String)=search(query)
  override suspend fun load(url:String):LoadResponse?{
