@@ -45,6 +45,7 @@ jobs:
               "DonghuaNation homepage": ("https://donghuanation.com/", r"/anime/"),
               "DonghuaNation recently updated": ("https://donghuanation.com/?ru_tab=all", r"/anime/"),
               "MisterDonghua homepage": ("https://misterdonghua.com/", r"/anime/"),
+              "DonghuaZone homepage": ("https://www.donghuazone.com/", r"/20\\d{2}/\\d{1,2}/[^\\\"]+\\.html"),
           }
 
           for label, (url, pattern) in checks.items():
