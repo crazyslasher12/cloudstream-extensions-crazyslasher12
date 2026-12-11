@@ -94,7 +94,7 @@ jobs:
           except (HTTPError, URLError, TimeoutError) as error:
               raise SystemExit(f"FAIL: DonghuaZone Atom feed could not be reached: {error}")
 
-          post_links = re.findall(r'<link[^>]+href="([^"]+\.html)"', feed, re.I)
+          post_links = re.findall(r'https?://www\.donghuazone\.com/20\d{2}/\d{1,2}/[^<>"\s]+?\.html', feed, re.I)
           if not post_links:
               raise SystemExit("FAIL: DonghuaZone Atom feed has no Blogger post permalink")
 
