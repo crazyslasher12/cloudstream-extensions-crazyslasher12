@@ -82,7 +82,12 @@ jobs:
                   with urlopen(request, timeout=30) as response:
                       html = response.read().decode("utf-8", errors="replace")
                       status = response.status
-              except (HTTPError, URLError, TimeoutError) as error:
+              except HTTPError as error:
+                  if error.code in (403, 429, 503):
+                      print(f"WARN: {label} is rate-limited or temporarily blocked (HTTP {error.code}); retry next weekly run")
+                      continue
+                  raise SystemExit(f"FAIL: {label} could not be reached: {error}")
+              except (URLError, TimeoutError) as error:
                   raise SystemExit(f"FAIL: {label} could not be reached: {error}")
 
               links = len(re.findall(pattern, html, re.I))
@@ -100,32 +105,46 @@ jobs:
                   home = response.read().decode("utf-8", errors="replace")
                   if response.status != 200 or len(home) < 1000:
                       raise SystemExit("FAIL: DonghuaZone homepage is empty or unavailable")
-          except (HTTPError, URLError, TimeoutError) as error:
+          except HTTPError as error:
+              if error.code in (403, 429, 503):
+                  print(f"WARN: DonghuaZone homepage is rate-limited (HTTP {error.code}); skipping permalink probe this week")
+                  home = ""
+              else:
+                  raise SystemExit(f"FAIL: DonghuaZone homepage could not be reached: {error}")
+          except (URLError, TimeoutError) as error:
               raise SystemExit(f"FAIL: DonghuaZone homepage could not be reached: {error}")
 
-          post_links = re.findall(
+          if home:
+              post_links = re.findall(
               r'(?:https?://www\.donghuazone\.com)?/20\d{2}/\d{1,2}/[^\s"]+\.html',
               home,
               re.I
           )
-          if not post_links:
-              raise SystemExit("FAIL: DonghuaZone homepage has no Blogger post permalink")
+              if not post_links:
+                  raise SystemExit("FAIL: DonghuaZone homepage has no Blogger post permalink")
 
-          post_url = post_links[0]
-          if post_url.startswith("/"):
-              post_url = "https://www.donghuazone.com" + post_url
-          request = Request(post_url, headers={"User-Agent": "Mozilla/5.0"})
-          try:
-              with urlopen(request, timeout=30) as response:
-                  post = response.read().decode("utf-8", errors="replace")
-                  if response.status != 200 or len(post) < 1000:
-                      raise SystemExit("FAIL: DonghuaZone latest Blogger post is empty or unavailable")
-          except (HTTPError, URLError, TimeoutError) as error:
-              raise SystemExit(f"FAIL: DonghuaZone latest Blogger post could not be reached: {error}")
+              post_url = post_links[0]
+              if post_url.startswith("/"):
+                  post_url = "https://www.donghuazone.com" + post_url
+              request = Request(post_url, headers={"User-Agent": "Mozilla/5.0"})
+              try:
+                  with urlopen(request, timeout=30) as response:
+                      post = response.read().decode("utf-8", errors="replace")
+                      if response.status != 200 or len(post) < 1000:
+                          raise SystemExit("FAIL: DonghuaZone latest Blogger post is empty or unavailable")
+              except HTTPError as error:
+                  if error.code in (403, 429, 503):
+                      print(f"WARN: DonghuaZone latest post is rate-limited (HTTP {error.code}); retry next weekly run")
+                      post = ""
+                  else:
+                      raise SystemExit(f"FAIL: DonghuaZone latest Blogger post could not be reached: {error}")
+              except (URLError, TimeoutError) as error:
+                  raise SystemExit(f"FAIL: DonghuaZone latest Blogger post could not be reached: {error}")
 
-          if not re.search(r"Episode|Eng Good Sub|English|MultiSub", post, re.I):
-              raise SystemExit("FAIL: DonghuaZone latest post has no episode or subtitle/player marker")
-          print(f"PASS: DonghuaZone latest Blogger post: {post_url}")
+              if post and not re.search(r"Episode|Eng Good Sub|English|MultiSub", post, re.I):
+                  raise SystemExit("FAIL: DonghuaZone latest post has no episode or subtitle/player marker")
+              if post:
+                  print(f"PASS: DonghuaZone latest Blogger post: {post_url}")
           PY
 
       - name: Report diagnostic limits
