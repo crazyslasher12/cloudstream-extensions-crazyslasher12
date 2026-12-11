@@ -11,7 +11,11 @@ class MisterDonghuaProvider : MainAPI() {
     private fun Element.isCommunityElement(): Boolean = closest(
         "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.comment-meta,.comment-content,.comment-form,.wpdiscuz,#wpdcom,.disqus,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,.sidebar,.widget_recent_comments,nav,footer"
     ) != null
-    override var mainUrl = "https://misterdonghua.com"
+
+
+    private fun Element.isPlayerNoise(): Boolean = closest(
+        "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.comment-meta,.comment-content,.comment-form,.wpdiscuz,#wpdcom,.disqus,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,.sidebar,.widget_recent_comments,footer"
+    ) != null    override var mainUrl = "https://misterdonghua.com"
     override var name = "Mister Donghua"
     override var lang = "en"
     override val hasMainPage = true
@@ -345,12 +349,12 @@ class MisterDonghuaProvider : MainAPI() {
             "select.mirror option, .mobius select option"
         )
         optionElements
-            .filter { !it.isCommunityElement() && it.hasAttr("selected") }
+            .filter { !it.isPlayerNoise() && it.hasAttr("selected") }
             .forEach { option ->
                 option.attr("value").trim().takeIf { it.isNotBlank() && it != "#" }
                     ?.let(mirrorValues::add)
             }
-        optionElements.filterNot { it.isCommunityElement() }.forEach { option ->
+        optionElements.filterNot { it.isPlayerNoise() }.forEach { option ->
             option.attr("value").trim().takeIf {
                 it.isNotBlank() && it != "#" && !option.hasAttr("disabled")
             }?.let(mirrorValues::add)
@@ -361,14 +365,14 @@ class MisterDonghuaProvider : MainAPI() {
                 ".mirror a[data-em], .mobius a[data-em], a[data-em]"
         )
         mirrorAnchors
-            .filter { !it.isCommunityElement() && (
+            .filter { !it.isPlayerNoise() && (
                 it.hasClass("active") || it.attr("aria-selected").equals("true", true))
             }
             .forEach { anchor ->
                 anchor.attr("data-em").trim().takeIf { it.isNotBlank() }
                     ?.let(mirrorValues::add)
             }
-        mirrorAnchors.filterNot { it.isCommunityElement() }.forEach { anchor ->
+        mirrorAnchors.filterNot { it.isPlayerNoise() }.forEach { anchor ->
             anchor.attr("data-em").trim().takeIf { it.isNotBlank() }
                 ?.let(mirrorValues::add)
         }
