@@ -248,10 +248,10 @@ class DonghuaNationProvider : MainAPI() {
 
         // The current public detail page exposes episode anchors as .ep-pill.
         // Only publish real watch URLs; never invent missing episode links.
-        var episodeAnchors = doc.select(".ep-pill[href*='/watch/']").toList()
+        var episodeAnchors = doc.select(".ep-pill[href*='/watch/']").filterNot { it.isCommunityElement() }
         if (episodeAnchors.isEmpty()) {
             episodeAnchors = doc.select("a[href*='/watch/']")
-                .filter { it.attr("href").contains(Regex("""-episode-\d+""", RegexOption.IGNORE_CASE)) }
+                .filter { !it.isCommunityElement() && it.attr("href").contains(Regex("""-episode-\d+""", RegexOption.IGNORE_CASE)) }
         }
 
         val episodes = episodeAnchors.mapNotNull { anchor ->
