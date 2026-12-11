@@ -1,4 +1,4 @@
-version = 15
+version = 16
 
 cloudstream {
     description = "DonghuaZone catalogue with English and Multi Sub episode players."
