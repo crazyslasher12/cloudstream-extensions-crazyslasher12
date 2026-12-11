@@ -174,10 +174,12 @@ class Anime4iProvider : MainAPI() {
         val embeds = linkedSetOf<String>()
         document.select(
             "iframe[src], iframe[data-src], video[src], video source[src], select option, " +
-                ".server a, .servers a, .mirror a, .player-list a, [data-em], [data-embed], " +
-                "[data-url], [data-link], [data-src]"
+                ".server a, .servers a, .mirror a, .player-list a, .player button, .server button, " +
+                ".servers button, .mirror button, .player-list button, .player-options button, " +
+                "[data-em], [data-embed], [data-url], [data-link], [data-src], " +
+                "[data-iframe], [data-video], [data-server], [data-player], [onclick]"
         ).filterNot { it.isPlayerNoise() }.forEach { element ->
-            val raw = listOf("src", "data-src", "data-em", "data-embed", "data-url", "data-link", "value", "href")
+            val raw = listOf("src", "data-src", "data-em", "data-embed", "data-url", "data-link", "data-iframe", "data-video", "data-server", "data-player", "value", "href", "onclick")
                 .firstNotNullOfOrNull { element.attr(it).trim().takeIf(String::isNotBlank) } ?: return@forEach
             if (raw.startsWith("http", true) || raw.startsWith("//") || raw.startsWith("/")) {
                 fixUrlNull(raw)?.let { embeds.add(it) }
