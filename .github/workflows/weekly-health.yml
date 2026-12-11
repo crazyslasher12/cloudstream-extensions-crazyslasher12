@@ -56,6 +56,8 @@ jobs:
               "NarulDonghua series page": ("https://naruldonghua.com/perfect-world/", r"Episode 282|Episode 281"),
               "ChineseAnimeTV homepage": ("https://chineseanimetv.com/", r"Latest Episodes|Donghua"),
               "ChineseAnimeTV player page": ("https://chineseanimetv.com/watch/battle-through-the-heavens-season-5-episode-1", r"Gdriveplayer|OK.ru"),
+              "Anime4i homepage": ("https://anime4i.com/", r"Latest Release|Popular Today|Anime Lists"),
+              "Anime4i episode page": ("https://anime4i.com/renegade-immortal-xian-ni-episode-170-english-subtitles", r"Dailymotion|Okru|Episode 170"),
               "MyDonghua homepage": ("https://mydonghua.com/", r"Latest Release|Hot Anime"),
               "MyDonghua series page": ("https://mydonghua.com/anime/battle-through-the-heavens-season-5-doupo-cangqiong-nian-fan", r"Episode 221|Episode 220"),
               # Each check uses a live URL and structure from that provider's own site.
