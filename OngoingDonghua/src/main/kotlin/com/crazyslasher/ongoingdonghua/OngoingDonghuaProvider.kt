@@ -230,7 +230,6 @@ class OngoingDonghuaProvider : MainAPI() {
       }
      }
     }
-    }
    } catch (_:Exception) { }
   }
   return found
