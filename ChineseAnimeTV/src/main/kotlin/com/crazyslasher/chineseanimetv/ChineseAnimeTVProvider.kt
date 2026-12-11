@@ -84,7 +84,7 @@ class ChineseAnimeTVProvider : MainAPI() {
   var anchors:List<Element> = emptyList()
   while(container!=null){
    val candidates=container.select("a[href*='/watch/']").filterNot { it.isCommunityElement() }
-   val headings=container.select("h1,h2,h3,h4").count { it.text().trim().equals("Latest Episodes",true) }
+   val headings=container.select("h1,h2,h3,h4").size
    if(candidates.isNotEmpty()&&candidates.size<=60&&headings<=1){anchors=candidates;break}
    container=container.parent()
   }
