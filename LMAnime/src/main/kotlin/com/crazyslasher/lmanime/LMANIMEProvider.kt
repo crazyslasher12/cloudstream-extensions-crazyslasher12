@@ -237,41 +237,10 @@ class LMANIMEProvider : MainAPI() {
             fixUrlNull(src)?.let { embedUrls.add(it) }
         }
 
-        // The live episode template also publishes free player links beneath
-        // explicit English and Multisub headings (for example Vidhide/mp4upload).
-        // Read only the links in those language sections; never include paid or
-        // unrelated-language downloads.
-        val languageHeadings = document.select("h2, h3, h4, h5, h6").filterNot { it.isPlayerNoise() }
-        for (heading in languageHeadings) {
-            val language = heading.text().trim()
-            if (!language.contains("English", true) && !language.contains("Multisub", true) &&
-                !language.contains("Multi Sub", true)
-            ) continue
-
-            var sibling = heading.nextElementSibling()
-            while (sibling != null) {
-                if (sibling.tagName() in setOf("h2", "h3", "h4", "h5", "h6")) break
-                if (sibling.isPlayerNoise()) {
-                    sibling = sibling.nextElementSibling()
-                    continue
-                }
-
-                val anchors = buildList {
-                    if (sibling.tagName() == "a") add(sibling)
-                    addAll(sibling.select("a[href]"))
-                }
-                for (anchor in anchors) {
-                    if (anchor.isPlayerNoise()) continue
-                    val href = anchor.attr("href").trim()
-                    if (href.isBlank() || href == "#" ||
-                        href.contains("patreon.com", true) ||
-                        anchor.text().contains("paid", true)
-                    ) continue
-                    fixUrlNull(href)?.let { embedUrls.add(it) }
-                }
-                sibling = sibling.nextElementSibling()
-            }
-        }
+        // Do not treat links under Download headings as streaming players. The site
+        // currently labels Vidhide/MP4Upload there as DL-only; actual mirrors are
+        // collected from the explicit mirror selector below, while the real player
+        // iframe above remains the primary streaming source.
 
         // LMANIME's mirror menu stores either a URL or Base64-encoded embed HTML.
         // Prefer English and multisub entries so the extension doesn't return unrelated dubs.
