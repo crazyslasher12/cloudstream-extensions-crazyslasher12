@@ -80,27 +80,86 @@ class ChineseAnimeTVProvider : MainAPI() {
   Regex("""(?:https?:)?//[^\s"'<>]+""").findAll(dec).forEach { abs(it.value,b)?.let(o::add) }
   Regex("""https?://[^\s"'<>]+""").findAll(v).forEach { abs(it.value,b)?.let(o::add) };return o
  }
- override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(SubtitleFile)->Unit,callback:(ExtractorLink)->Unit):Boolean{
-  val u=abs(data)?:return false;val d=app.get(u,referer=mainUrl).document;val mirrors=linkedSetOf<String>()
-  d.select("iframe[src],iframe[data-src],video[src],source[src],a[href],button,[data-src],[data-url],[data-embed],[data-hash],[data-link],[data-iframe],[data-video],[data-server],[data-embed-url],[data-player],[data-host],[onclick]").forEach { e ->
-   val label=(e.text()+" "+e.attr("title")+" "+e.attr("aria-label")).lowercase()
-   val playerAttrs=listOf("data-link","data-iframe","data-video","data-server","data-embed-url","data-player","data-host")
-   val relevant=e.tagName() in listOf("iframe","video","source") ||
-    listOf("server","dailymotion","ok.ru","rumble","gdrive","player","download").any { label.contains(it) } ||
-    playerAttrs.any { e.hasAttr(it) }
-   if(relevant)listOf("src","data-src","data-url","data-embed","data-hash","data-link","data-iframe","data-video","data-server","data-embed-url","data-player","data-host","href","onclick","value")
-    .map { e.attr(it) }.filter { it.isNotBlank() }.forEach { mirrors.addAll(findUrls(it,u)) }
+ override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(SubtitleFile)->Unit,callback:(ExtractorLink)->Unit):Boolean {
+  val start = abs(data) ?: return false
+  val pages = linkedSetOf(start)
+  val playerHosts = listOf("dailymotion.com","dai.ly","rumble.com","ok.ru","odnoklassniki","filemoon","hlswish","streamwish","streamplay","gdriveplayer","drive.google","vidhide","mp4upload","dood","streamtape","mixdrop","vidmoly","filelions","streamsb","streamhub","voe.sx","googlevideo")
+  fun isPlayer(raw:String):Boolean {
+   val host = runCatching { URI(raw).host.orEmpty().lowercase() }.getOrDefault("")
+   return raw.contains(".m3u8",true) || raw.contains(".mp4",true) || playerHosts.any { host.contains(it) || raw.contains(it,true) }
   }
-  d.select("script").forEach { script ->
-   val scriptText=script.data().ifBlank { script.html() }.replace("\\/","/").replace("&amp;","&")
-   if(Regex("""(?i)(ok\.ru|odnoklassniki|rumble\.com|dailymotion\.com|gdriveplayer)""").containsMatchIn(scriptText))
-    mirrors.addAll(findUrls(scriptText,u))
+  fun urlsFrom(raw:String,base:String):Set<String> {
+   val out = linkedSetOf<String>()
+   val decoded = runCatching { String(Base64.decode(raw,Base64.DEFAULT),Charsets.UTF_8) }.getOrNull().orEmpty()
+   for (value in listOf(raw,decoded).filter { it.isNotBlank() }) {
+    val cleaned = value.trim().replace("\\/","/").replace("&amp;","&")
+    val direct = abs(cleaned,base)
+    if (direct != null && isPlayer(direct)) out.add(direct.trimEnd(')',',',';'))
+    val parsed = org.jsoup.Jsoup.parse(cleaned,base)
+    parsed.select("iframe,video,source,embed,object,meta[itemprop=embedUrl]").forEach { el ->
+     for (key in listOf("src","data-src","data-lazy-src","data-url","data-embed","data","content","value")) {
+      val candidate = abs(el.attr(key),base)
+      if (candidate != null && isPlayer(candidate)) out.add(candidate.trimEnd(')',',',';'))
+     }
+    }
+    Regex("""(?i)(?:https?:)?//[^\s"'<>\\]+""").findAll(cleaned).forEach { match ->
+     val candidate = abs(match.value.trimEnd(')',',',';','\\'),base)
+     if (candidate != null && isPlayer(candidate)) out.add(candidate)
+    }
+   }
+   return out
   }
-  var found=false
-  for(m in mirrors){if(m.contains("youtube.com")||m.contains("disqus.com"))continue
-   try{if(Regex("""\.(?:m3u8|mp4)(?:$|[?#])""",RegexOption.IGNORE_CASE).containsMatchIn(m)){
-    callback(newExtractorLink(name,name,m,if(m.contains(".m3u8"))ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO){referer=u});found=true
-   }else if(loadExtractor(m,referer=u,subtitleCallback,callback))found=true}catch(_:Exception){}
-  };return found
- }
+  suspend fun scanPage(page:String):Set<String> {
+   val out = linkedSetOf<String>()
+   val doc = runCatching { app.get(page,referer=if(page==start) mainUrl else start).document }.getOrNull() ?: return out
+   doc.select("iframe,video,source,embed,object,track,select option,[data-em],[data-embed],[data-url],[data-link],[data-server],[data-player],[onclick],a[href]").forEach { el ->
+    val attrs = listOf("src","data-src","data-lazy-src","data-url","data-embed","data-em","data-link","data-iframe","data-video","data-server","data-embed-url","data-player","data-host","value","href","onclick","content")
+    for (key in attrs) {
+     val raw = el.attr(key).trim()
+     if (raw.isNotBlank()) out.addAll(urlsFrom(raw,page))
+    }
+    val href = el.attr("href").trim()
+    if (href.isNotBlank()) {
+     val resolved = abs(href,page)
+     if (resolved != null && isPlayer(resolved)) out.add(resolved)
+    }
+   }
+   doc.select("script").forEach { script ->
+    val body = script.data().ifBlank { script.html() }.replace("\\/","/").replace("&amp;","&")
+    out.addAll(urlsFrom(body,page))
+   }
+   return out
+  }
+  val firstDoc = runCatching { app.get(start,referer=mainUrl).document }.getOrNull() ?: return false
+  firstDoc.select("a[href]").forEach { a ->
+   val href = abs(a.attr("href"),start) ?: return@forEach
+   if (href == start || !href.startsWith(mainUrl,true)) return@forEach
+   val label = (a.text()+" "+a.attr("title")).trim()
+   val episodeLink = href.contains("/watch/",true) ||
+    Regex("(?i)(episode|ep)[^0-9]*\\d+").containsMatchIn(label+" "+href) ||
+    Regex("/20\\d{2}/\\d{1,2}/\\d{1,2}/").containsMatchIn(href) ||
+    label.matches(Regex("\\d{1,4}"))
+   if (episodeLink) pages.add(href)
+  }
+  val candidates = linkedSetOf<String>()
+  for (page in pages.take(4)) candidates.addAll(scanPage(page))
+  var found = false
+  for (embed in candidates) {
+   try {
+    val lower = embed.lowercase()
+    val directType = when {
+     Regex("""\.m3u8(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.M3U8
+     Regex("""\.(?:mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.VIDEO
+     else -> null
+    }
+    if (directType != null) {
+     callback(newExtractorLink(name,name,embed,directType) { referer = start })
+     found = true
+    } else if (!lower.contains("youtube.com") && loadExtractor(embed,referer=start,subtitleCallback,callback)) {
+     found = true
+    }
+   } catch (_:Exception) { }
+  }
+  return found
+}
 }

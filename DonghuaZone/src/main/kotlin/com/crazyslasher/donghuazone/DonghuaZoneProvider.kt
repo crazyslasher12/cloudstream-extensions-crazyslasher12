@@ -15,7 +15,7 @@ class DonghuaZoneProvider : MainAPI() {
     override var lang = "en"
     override val hasMainPage = true
     override val hasQuickSearch = true
-    override val supportedTypes = setOf(TvType.Anime, TvType.OVA, TvType.Movie)
+    override val supportedTypes = setOf(TvType.Anime, TvType.AnimeMovie, TvType.OVA, TvType.Movie)
 
     override val mainPage = listOf(
         MainPageData("Latest Episodes", "latest", false)

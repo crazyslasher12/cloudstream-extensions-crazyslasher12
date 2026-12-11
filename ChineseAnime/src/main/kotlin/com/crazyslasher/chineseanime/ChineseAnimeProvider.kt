@@ -389,17 +389,13 @@ class ChineseAnimeProvider : MainAPI() {
         // players and makes CloudStream appear to load links indefinitely.
         // Keep the dated-post fallback only for parent entries without a recognized
         // episode-list container (for example, multi-part movie landing pages).
-        val hasEpisodeList = document.selectFirst(
-            "div.eplister, #singlepisode .episodelist, .episodelist, div.bxcl, " +
-                "#episodelist, #episode-list, .episode-list, .episodes-list, .ep-list"
-        ) != null
-
-        if (!hasEpisodeList) {
+        // A catalogue result can be a series page: resolve its newest episode posts.
+        if (embedUrls.isEmpty()) {
             val episodePages = document.select("a[href]").mapNotNull { anchor ->
                 val href = fixUrlNull(anchor.attr("href")) ?: return@mapNotNull null
                 val dated = Regex("/20\\d{2}/\\d{1,2}/\\d{1,2}/").containsMatchIn(href)
                 if (dated && href.startsWith(mainUrl, true)) href else null
-            }.distinct()
+            }.distinct().take(2)
 
             for (episodePage in episodePages) {
                 val episodeDocument = runCatching {
