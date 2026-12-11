@@ -3,6 +3,10 @@ package com.crazyslasher.chineseanimetv
 import com.lagradost.cloudstream3.extractors.Dailymotion
 import com.lagradost.cloudstream3.extractors.Geodailymotion
 import com.lagradost.cloudstream3.extractors.Odnoklassniki
+import com.lagradost.cloudstream3.extractors.YoutubeExtractor
+import com.lagradost.cloudstream3.extractors.YoutubeShortLinkExtractor
+import com.lagradost.cloudstream3.extractors.YoutubeMobileExtractor
+import com.lagradost.cloudstream3.extractors.YoutubeNoCookieExtractor
 import com.lagradost.cloudstream3.plugins.CloudstreamPlugin
 import com.lagradost.cloudstream3.plugins.BasePlugin
 
@@ -15,6 +19,10 @@ class ChineseAnimeTVPlugin : BasePlugin() {
         registerExtractorAPI(Odnoklassniki())
         registerExtractorAPI(OkRuExtractor())
         registerExtractorAPI(SiteRumbleExtractor())
+        registerExtractorAPI(YoutubeExtractor())
+        registerExtractorAPI(YoutubeShortLinkExtractor())
+        registerExtractorAPI(YoutubeMobileExtractor())
+        registerExtractorAPI(YoutubeNoCookieExtractor())
         registerMainAPI(ChineseAnimeTVProvider())
     }
 }
