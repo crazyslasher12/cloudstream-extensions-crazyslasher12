@@ -92,21 +92,25 @@ class OngoingDonghuaProvider : MainAPI() {
   fun urlsFrom(raw:String,base:String):Set<String> {
    val out = linkedSetOf<String>()
    val decoded = runCatching { String(Base64.decode(raw,Base64.DEFAULT),Charsets.UTF_8) }.getOrNull().orEmpty()
+   fun add(value:String) {
+    val candidate = abs(value.trim().trimEnd(')',',',';','\\'),base) ?: return
+    val host = runCatching { URI(candidate).host.orEmpty().lowercase() }.getOrDefault("")
+    val ownHost = runCatching { URI(mainUrl).host.orEmpty().lowercase() }.getOrDefault("")
+    val ignored = listOf("doubleclick","googlesyndication","google-analytics","facebook.com","instagram.com","telegram.me","t.me","youtube.com","youtu.be","twitter.com","x.com")
+    val staticFile = Regex("""(?i)\.(jpg|jpeg|png|gif|webp|svg|css|js|woff2?|ttf)(?:$|[?#])""").containsMatchIn(candidate)
+    if (host.isNotBlank() && host != ownHost && ignored.none { host == it || host.endsWith(".$it") } && !staticFile) out.add(candidate)
+   }
    for (value in listOf(raw,decoded).filter { it.isNotBlank() }) {
-    val cleaned = value.trim().replace("\\/","/").replace("&amp;","&")
-    val direct = abs(cleaned,base)
-    if (direct != null && isPlayer(direct)) out.add(direct.trimEnd(')',',',';'))
+    val cleaned = value.trim().replace("\\/","/").replace("&amp;","&").replace("&#038;","&")
     val parsed = org.jsoup.Jsoup.parse(cleaned,base)
-    parsed.select("iframe,video,source,embed,object,meta[itemprop=embedUrl]").forEach { el ->
-     for (key in listOf("src","data-src","data-lazy-src","data-url","data-embed","data","content","value")) {
-      val candidate = abs(el.attr(key),base)
-      if (candidate != null && isPlayer(candidate)) out.add(candidate.trimEnd(')',',',';'))
+    parsed.select("iframe,video,source,embed,object,meta[itemprop=embedUrl],a[href]").forEach { el ->
+     for (key in listOf("src","data-src","data-lazy-src","data-url","data-embed","data","content","value","href")) {
+      val attr = el.attr(key)
+      if (attr.isNotBlank()) add(attr)
      }
     }
-    Regex("""(?i)(?:https?:)?//[^\s"'<>\\]+""").findAll(cleaned).forEach { match ->
-     val candidate = abs(match.value.trimEnd(')',',',';','\\'),base)
-     if (candidate != null && isPlayer(candidate)) out.add(candidate)
-    }
+    Regex("""(?i)(?:https?:)?//[^\s"'<>\\]+""").findAll(cleaned).forEach { add(it.value) }
+    Regex("""(?i)(?:src|href|url|file|embed|player|link)\s*[:=]\s*['"]([^'"]+)['"]""").findAll(cleaned).forEach { add(it.groupValues[1]) }
    }
    return out
   }
@@ -163,7 +167,7 @@ class OngoingDonghuaProvider : MainAPI() {
    if (episodeLink) pages.add(href)
   }
   val candidates = linkedSetOf<String>()
-  for (page in pages.take(4)) candidates.addAll(scanPage(page))
+  for (page in pages.take(20)) candidates.addAll(scanPage(page))
   var found = false
   for (embed in candidates) {
    try {
