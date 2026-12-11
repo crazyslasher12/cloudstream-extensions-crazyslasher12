@@ -13,6 +13,10 @@ class ChineseAnimeProvider : MainAPI() {
   "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,.sidebar,.widget_recent_comments,nav,footer"
  ) != null
 
+ private fun Element.isPlayerNoise():Boolean = closest(
+  "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.comment-meta,.comment-content,.comment-form,.wpdiscuz,#wpdcom,.disqus,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,.sidebar,.widget_recent_comments,footer"
+ ) != null
+
     override var mainUrl = "https://chineseanime.in"
     override var name = "ChineseAnime"
     override var lang = "en"
@@ -331,7 +335,7 @@ class ChineseAnimeProvider : MainAPI() {
         val embedUrls = linkedSetOf<String>()
 
         // Collect every player already present in the page, not only the first Dailymotion iframe.
-        document.select("iframe, video[src], video source[src]").filterNot { it.isCommunityElement() }.forEach { frame ->
+        document.select("iframe, video[src], video source[src]").filterNot { it.isPlayerNoise() }.forEach { frame ->
             val src = listOf("src", "data-src", "data-lazy-src", "data-embed", "data-url")
                 .firstNotNullOfOrNull { frame.attr(it).trim().takeIf(String::isNotBlank) }
             if (!src.isNullOrBlank()) fixUrlNull(src)?.let { embedUrls.add(it) }
@@ -343,7 +347,7 @@ class ChineseAnimeProvider : MainAPI() {
             "select option, .mirror a, .server a, .servers a, .player-list a, " +
                 "[data-em], [data-embed], [data-url], [data-link]"
         )
-        mirrors.filterNot { it.isCommunityElement() }.forEach { mirror ->
+        mirrors.filterNot { it.isPlayerNoise() }.forEach { mirror ->
             // These options are both language tracks and player/server choices.
             // Do not discard entries such as "Rumble" just because the label is not
             // an English-language tag; mirror the source site's complete selector.
@@ -408,7 +412,7 @@ class ChineseAnimeProvider : MainAPI() {
                 val episodeDocument = runCatching {
                     app.get(episodePage, referer = data).document
                 }.getOrNull() ?: continue
-                episodeDocument.select("iframe, video[src], video source[src]").filterNot { it.isCommunityElement() }.forEach { frame ->
+                episodeDocument.select("iframe, video[src], video source[src]").filterNot { it.isPlayerNoise() }.forEach { frame ->
                     val src = listOf("src", "data-src", "data-lazy-src", "data-embed", "data-url")
                         .firstNotNullOfOrNull { frame.attr(it).trim().takeIf(String::isNotBlank) }
                     if (!src.isNullOrBlank()) fixUrlNull(src)?.let { embedUrls.add(it) }
@@ -416,7 +420,7 @@ class ChineseAnimeProvider : MainAPI() {
                 episodeDocument.select(
                     "select option, .mirror a, .server a, .servers a, .player-list a, " +
                         "[data-em], [data-embed], [data-url], [data-link]"
-                ).filterNot { it.isCommunityElement() }.forEach { mirror ->
+                ).filterNot { it.isPlayerNoise() }.forEach { mirror ->
                     val raw = listOf("data-em", "data-embed", "data-url", "data-link", "value", "href")
                         .firstNotNullOfOrNull { mirror.attr(it).trim().takeIf(String::isNotBlank) }
                         ?: return@forEach
