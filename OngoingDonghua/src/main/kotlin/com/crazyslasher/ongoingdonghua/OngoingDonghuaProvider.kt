@@ -3,6 +3,7 @@ import android.util.Base64
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
 import org.jsoup.nodes.Element
+import org.json.JSONObject
 import java.net.URI
 import java.net.URLEncoder
 class OngoingDonghuaProvider : MainAPI() {
@@ -80,6 +81,36 @@ class OngoingDonghuaProvider : MainAPI() {
   val dec=runCatching { String(Base64.decode(v,Base64.DEFAULT)) }.getOrDefault("")
   Regex("""(?:https?:)?//[^\s"'<>]+""").findAll(dec).forEach { abs(it.value,b)?.let(o::add) }
   Regex("""https?://[^\s"'<>]+""").findAll(v).forEach { abs(it.value,b)?.let(o::add) };return o
+ }
+ private suspend fun loadRumbleLinks(candidate:String,callback:(ExtractorLink)->Unit):Boolean {
+  val embedId=Regex("""rumble\.com/embed/(v[a-z0-9]+)""",RegexOption.IGNORE_CASE)
+   .find(candidate)?.groupValues?.getOrNull(1)?:return false
+  val endpoint="https://rumble.com/embedJS/u3/?request=video&ver=2&v="+URLEncoder.encode(embedId,"UTF-8")
+  val response=runCatching { app.get(endpoint,referer="https://rumble.com/").text.trim() }
+   .getOrNull()?.takeIf { it.isNotBlank() && it!="false" && !it.startsWith("<") }?:return false
+  val root=runCatching { JSONObject(response) }.getOrNull()?:return false
+  val streams=linkedMapOf<String,String>()
+  val variants=root.optJSONObject("ua")?.optJSONObject("hls")
+  if(variants!=null) {
+   val keys=variants.keys()
+   while(keys.hasNext()) {
+    val key=keys.next()
+    val stream=variants.optJSONObject(key)?.optString("url").orEmpty()
+    if(stream.startsWith("https://")||stream.startsWith("http://")) streams.putIfAbsent(key.ifBlank { "Rumble" },stream)
+   }
+  }
+  val fallback=root.optJSONObject("u")?.optJSONObject("hls")?.optString("url").orEmpty()
+  if(fallback.startsWith("https://")||fallback.startsWith("http://")) streams.putIfAbsent("Rumble",fallback)
+  var emitted=false
+  for((label,stream) in streams) {
+   callback(newExtractorLink(name,"Rumble $label",stream) {
+    type=ExtractorLinkType.M3U8
+    referer="https://rumble.com/"
+    quality=Qualities.Unknown.value
+   })
+   emitted=true
+  }
+  return emitted
  }
  override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(SubtitleFile)->Unit,callback:(ExtractorLink)->Unit):Boolean {
   val start = abs(data) ?: return false
@@ -180,17 +211,25 @@ class OngoingDonghuaProvider : MainAPI() {
     if (extracted) {
      found = true
     } else {
-     // Only true media-file URLs bypass host extraction as a last-resort
-     // fallback; player pages and host URLs are never emitted as raw links.
-     val directType = when {
-      Regex("""\.m3u8(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.M3U8
-      Regex("""\.(?:mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.VIDEO
-      else -> null
-     }
-     if (directType != null) {
-      callback(newExtractorLink(name,name,embed,directType) { referer = start })
+     // Rumble is a known CloudStream extractor gap in our working providers.
+     // If native extraction cannot resolve its embed, use Rumble's own
+     // embedJS metadata endpoint to expose HLS variants with the correct referer.
+     val rumbleLoaded = lower.contains("rumble.com/embed/") && loadRumbleLinks(embed,callback)
+     if (rumbleLoaded) {
       found = true
+     } else {
+      // Only true media-file URLs bypass host extraction as a last-resort fallback.
+      val directType = when {
+       Regex("""\.m3u8(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.M3U8
+       Regex("""\.(?:mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.VIDEO
+       else -> null
+      }
+      if (directType != null) {
+       callback(newExtractorLink(name,name,embed,directType) { referer = start })
+       found = true
+      }
      }
+    }
     }
    } catch (_:Exception) { }
   }
