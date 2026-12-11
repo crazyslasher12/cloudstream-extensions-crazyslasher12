@@ -187,7 +187,7 @@ class ChineseAnimeProvider : MainAPI() {
                 "#singlepisode .headlist .det h2 a, #singlepisode .headlist .det h3 a, " +
                     ".naveps .nvsc a, .navepsx .nvsc a"
             ) ?: document.select("a[href]").firstOrNull {
-                it.text().contains("All Episodes", true)
+                !it.isCommunityElement() && it.text().contains("All Episodes", true)
             })?.attr("href")?.let { fixUrl(it) }
                 ?.takeIf { it.isNotBlank() && !it.contains("-episode-", true) }
                 ?: url.replace(Regex("(?i)-episode-\\d+.*$"), "/")
