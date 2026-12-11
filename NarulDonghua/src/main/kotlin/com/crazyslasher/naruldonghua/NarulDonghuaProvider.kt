@@ -10,6 +10,10 @@ class NarulDonghuaProvider : MainAPI() {
   "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,.sidebar,.widget_recent_comments,nav,footer"
  ) != null
 
+
+    private fun Element.isPlayerNoise(): Boolean = closest(
+        "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.comment-meta,.comment-content,.comment-form,.wpdiscuz,#wpdcom,.disqus,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,.sidebar,.widget_recent_comments,footer"
+    ) != null
  override var mainUrl="https://naruldonghua.com"
  override var name="NarulDonghua"
  override var lang="en"
@@ -164,7 +168,7 @@ class NarulDonghuaProvider : MainAPI() {
    val out = linkedSetOf<String>()
    val doc = runCatching { app.get(page,referer=if(page==start) mainUrl else start).document }.getOrNull() ?: return out
    doc.select("iframe,video,source,embed,object,track,select option,[data-em],[data-embed],[data-url],[data-link],[data-server],[data-player],[onclick],a[href]").forEach { el ->
-    if(el.isCommunityElement()) return@forEach
+    if(el.isPlayerNoise()) return@forEach
     val attrs = listOf("src","data-src","data-lazy-src","data-url","data-embed","data-em","data-link","data-iframe","data-video","data-server","data-embed-url","data-player","data-host","value","href","onclick","content")
     val playerContext = el.parents().any { parent ->
      parent.id().lowercase() in setOf("player","embed","embed_holder","pembed") ||
