@@ -268,7 +268,7 @@ class MisterDonghuaProvider : MainAPI() {
             .replace("\\/", "/")
             .replace("\\u002F", "/")
         Regex(
-            """(?:https?:)?//(?:www\\.)?rumble\\.com/embed/(v[a-z0-9]+)""",
+            """(?:https?:)?//(?:www\.)?rumble\.com/embed/(v[a-z0-9]+)""",
             RegexOption.IGNORE_CASE
         ).findAll(html).forEach { match ->
             val id = match.groupValues.getOrNull(1).orEmpty()
@@ -281,7 +281,7 @@ class MisterDonghuaProvider : MainAPI() {
     // implementation already used by our ChineseAnime provider.
     private suspend fun loadRumbleLinks(candidate: String, callback: (ExtractorLink) -> Unit): Boolean {
         val embedId = Regex(
-            """rumble\\.com/embed/(v[a-z0-9]+)""",
+            """rumble\.com/embed/(v[a-z0-9]+)""",
             RegexOption.IGNORE_CASE
         ).find(candidate)?.groupValues?.getOrNull(1) ?: return false
         val embedUrl = "https://rumble.com/embedJS/u3/?request=video&ver=2&v=" +
