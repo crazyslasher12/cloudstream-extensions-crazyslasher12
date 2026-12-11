@@ -325,7 +325,8 @@ class DonghuaZoneProvider : MainAPI() {
         val optionElements = doc.select(
             ".mobius option, select option, .player-tabs a, .player-tabs button, " +
                 ".player-options a, .player-options button, .server-tabs a, .server-tabs button, " +
-                ".post-body button, .post-body a[onclick], .entry-content button"
+                ".post-body button, .post-body a[onclick], .entry-content button, " +
+                "button, a[onclick], [role=tab]"
         )
         var foundLanguageChoices = false
         for (option in optionElements) {
@@ -337,7 +338,7 @@ class DonghuaZoneProvider : MainAPI() {
 
             val payloads = listOf(
                 "value", "data-src", "data-url", "data-embed", "data-player",
-                "data-content", "data-id", "onclick"
+                "data-content", "data-id", "data-target", "data-bs-target", "aria-controls", "href", "onclick"
             ).map { option.attr(it).trim() }.filter { it.isNotBlank() }
 
             for (payload in payloads) {
@@ -348,7 +349,8 @@ class DonghuaZoneProvider : MainAPI() {
         // Some versions store the chosen English/Multi player in a named tab panel.
         if (foundLanguageChoices) {
             for (panel in doc.select(
-                "[id*=english i], [class*=english i], [id*=multi i], [class*=multi i]"
+                "[id*=english i], [class*=english i], [id*=eng i], [class*=eng i], " +
+                "[id*=multi i], [class*=multi i]"
             )) {
                 panel.select("iframe[src], iframe[data-src], video[src], source[src]").forEach { frame ->
                     val raw = frame.attr("src").ifBlank { frame.attr("data-src") }
