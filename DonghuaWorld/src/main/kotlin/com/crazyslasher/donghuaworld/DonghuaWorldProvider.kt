@@ -83,10 +83,19 @@ class DonghuaWorldProvider : MainAPI() {
  }
  override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(SubtitleFile)->Unit,callback:(ExtractorLink)->Unit):Boolean{
   val u=abs(data)?:return false;val d=app.get(u,referer=mainUrl).document;val mirrors=linkedSetOf<String>()
-  d.select("iframe[src],iframe[data-src],video[src],source[src],a[href],button,[data-src],[data-url],[data-embed],[data-hash],[onclick]").forEach { e ->
+  d.select("iframe[src],iframe[data-src],video[src],source[src],a[href],button,[data-src],[data-url],[data-embed],[data-hash],[data-link],[data-iframe],[data-video],[data-server],[data-embed-url],[data-player],[data-host],[onclick]").forEach { e ->
    val label=(e.text()+" "+e.attr("title")+" "+e.attr("aria-label")).lowercase()
-   val relevant=e.tagName() in listOf("iframe","video","source")||listOf("server","dailymotion","ok.ru","rumble","gdrive","player","download").any { label.contains(it) }
-   if(relevant)listOf("src","data-src","data-url","data-embed","data-hash","href","onclick","value").map { e.attr(it) }.filter { it.isNotBlank() }.forEach { mirrors.addAll(findUrls(it,u)) }
+   val playerAttrs=listOf("data-link","data-iframe","data-video","data-server","data-embed-url","data-player","data-host")
+   val relevant=e.tagName() in listOf("iframe","video","source") ||
+    listOf("server","dailymotion","ok.ru","rumble","gdrive","player","download").any { label.contains(it) } ||
+    playerAttrs.any { e.hasAttr(it) }
+   if(relevant)listOf("src","data-src","data-url","data-embed","data-hash","data-link","data-iframe","data-video","data-server","data-embed-url","data-player","data-host","href","onclick","value")
+    .map { e.attr(it) }.filter { it.isNotBlank() }.forEach { mirrors.addAll(findUrls(it,u)) }
+  }
+  d.select("script").forEach { script ->
+   val scriptText=script.data().ifBlank { script.html() }.replace("\\/","/").replace("&amp;","&")
+   if(Regex("""(?i)(ok\\.ru|odnoklassniki|rumble\\.com|dailymotion\\.com|gdriveplayer)""").containsMatchIn(scriptText))
+    mirrors.addAll(findUrls(scriptText,u))
   }
   var found=false
   for(m in mirrors){if(m.contains("youtube.com")||m.contains("disqus.com"))continue

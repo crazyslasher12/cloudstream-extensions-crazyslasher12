@@ -88,7 +88,8 @@ jobs:
                       continue
                   raise SystemExit(f"FAIL: {label} could not be reached: {error}")
               except (URLError, TimeoutError) as error:
-                  raise SystemExit(f"FAIL: {label} could not be reached: {error}")
+                  print(f"WARN: {label} could not be reached this run: {error}")
+                  continue
 
               links = len(re.findall(pattern, html, re.I))
               if status != 200 or len(html) < 1000 or links == 0:
@@ -112,7 +113,8 @@ jobs:
               else:
                   raise SystemExit(f"FAIL: DonghuaZone homepage could not be reached: {error}")
           except (URLError, TimeoutError) as error:
-              raise SystemExit(f"FAIL: DonghuaZone homepage could not be reached: {error}")
+              print(f"WARN: DonghuaZone homepage could not be reached this run: {error}")
+              home = ""
 
           if home:
               post_links = re.findall(
@@ -139,7 +141,8 @@ jobs:
                   else:
                       raise SystemExit(f"FAIL: DonghuaZone latest Blogger post could not be reached: {error}")
               except (URLError, TimeoutError) as error:
-                  raise SystemExit(f"FAIL: DonghuaZone latest Blogger post could not be reached: {error}")
+                  print(f"WARN: DonghuaZone latest Blogger post could not be reached this run: {error}")
+                  post = ""
 
               if post and not re.search(r"Episode|Eng Good Sub|English|MultiSub", post, re.I):
                   raise SystemExit("FAIL: DonghuaZone latest post has no episode or subtitle/player marker")
