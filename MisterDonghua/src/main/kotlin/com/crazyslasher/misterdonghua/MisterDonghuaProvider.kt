@@ -8,6 +8,9 @@ import org.jsoup.nodes.Element
 import java.net.URLEncoder
 
 class MisterDonghuaProvider : MainAPI() {
+    private fun Element.isCommunityElement(): Boolean = closest(
+        "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.comment-meta,.comment-content,.comment-form,.wpdiscuz,#wpdcom,.disqus,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,.sidebar,.widget_recent_comments,nav,footer"
+    ) != null
     override var mainUrl = "https://misterdonghua.com"
     override var name = "Mister Donghua"
     override var lang = "en"
@@ -336,12 +339,12 @@ class MisterDonghuaProvider : MainAPI() {
             "select.mirror option, .mobius select option"
         )
         optionElements
-            .filter { it.hasAttr("selected") }
+            .filter { !it.isCommunityElement() && it.hasAttr("selected") }
             .forEach { option ->
                 option.attr("value").trim().takeIf { it.isNotBlank() && it != "#" }
                     ?.let(mirrorValues::add)
             }
-        optionElements.forEach { option ->
+        optionElements.filterNot { it.isCommunityElement() }.forEach { option ->
             option.attr("value").trim().takeIf {
                 it.isNotBlank() && it != "#" && !option.hasAttr("disabled")
             }?.let(mirrorValues::add)
@@ -352,14 +355,14 @@ class MisterDonghuaProvider : MainAPI() {
                 ".mirror a[data-em], .mobius a[data-em], a[data-em]"
         )
         mirrorAnchors
-            .filter {
-                it.hasClass("active") || it.attr("aria-selected").equals("true", true)
+            .filter { !it.isCommunityElement() && (
+                it.hasClass("active") || it.attr("aria-selected").equals("true", true))
             }
             .forEach { anchor ->
                 anchor.attr("data-em").trim().takeIf { it.isNotBlank() }
                     ?.let(mirrorValues::add)
             }
-        mirrorAnchors.forEach { anchor ->
+        mirrorAnchors.filterNot { it.isCommunityElement() }.forEach { anchor ->
             anchor.attr("data-em").trim().takeIf { it.isNotBlank() }
                 ?.let(mirrorValues::add)
         }
