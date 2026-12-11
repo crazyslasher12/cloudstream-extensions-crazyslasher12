@@ -42,14 +42,17 @@ jobs:
           import re
 
           checks = {
-              # Check each provider using its own public catalogue structure.
+              # Each check uses a live URL and structure from that provider's own site.
               "DonghuaNation homepage": ("https://donghuanation.com/", r"/anime/"),
               "DonghuaNation recently updated": ("https://donghuanation.com/?ru_tab=all", r"/anime/"),
               "MisterDonghua homepage": ("https://misterdonghua.com/", r"/anime/"),
-              "MisterDonghua episode posts": ("https://misterdonghua.com/", r"-episode-\d+"),
-              "LMAnime homepage": ("https://lmanime.com/", r"/anime/"),
-              "ChineseAnime homepage": ("https://chineseanime.in/", r"/anime/"),
+              "MisterDonghua episode page": ("https://misterdonghua.com/jade-dynasty-final-season-4-episode-19-mister-donghua/", r"Rumble"),
+              "LMAnime homepage": ("https://lmanime.com/", r"-episode-\d+"),
+              "LMAnime English/MultiSub player page": ("https://lmanime.com/spiritual-realm-walker-episode-13/", r"English"),
+              "ChineseAnime homepage": ("https://chineseanime.in/", r"/20\d{2}/\d{1,2}/\d{1,2}/"),
+              "ChineseAnime player page": ("https://chineseanime.in/2026/12/10/jade-dynasty-season-4-episode-19-multiple-subtitle/", r"geo\.dailymotion\.com"),
               "DonghuaZone Blogger homepage": ("https://www.donghuazone.com/", r"/20\d{2}/\d{1,2}/[^\"]+\.html"),
+              "DonghuaZone English/MultiSub player page": ("https://www.donghuazone.com/2026/12/the-demon-hunter-azure-legacy-season-3_01061645389.html", r"Eng Good Sub"),
               "DonghuaZone Atom feed": ("https://www.donghuazone.com/feeds/posts/default?alt=atom&max-results=20", r"<entry>"),
           }
 
