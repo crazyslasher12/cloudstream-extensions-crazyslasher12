@@ -35,10 +35,10 @@ jobs:
           test -x "$ANDROID_HOME/platform-tools/adb"
       - uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: "8.13"
+          gradle-version: "9.0.0"
           validate-wrappers: false
       - name: Build native plugin and repository index
-        run: gradle make makePluginsJson
+        run: gradle make makePluginsJson --warning-mode=all
       - name: Verify native provider packages and repository index
         run: |
           modules="Anime4i ChineseAnime ChineseAnimeTV DonghuaNation DonghuaWorld DonghuaZone LMAnime MisterDonghua MyDonghua NarulDonghua"
