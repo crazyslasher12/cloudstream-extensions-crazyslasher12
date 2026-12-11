@@ -30,16 +30,17 @@ class ChineseAnimeTVProvider : MainAPI() {
  }
  private fun cards(html:String,page:String):List<SearchResponse>{
   val d=org.jsoup.Jsoup.parse(html,page); val out=linkedMapOf<String,SearchResponse>()
-  for(e in d.select("article.bs,article,.item,.swiper-slide,.anime-card,.series-item,.post,.listupd > div")){
-   val a=e.selectFirst("a[href]")?:continue; val u=abs(a.attr("href"),page)?:continue
-   if(u==mainUrl||u.contains("/genre")||u.contains("/page/")||u.contains("/tag/")) continue
-   val t=title(e).ifBlank { a.text().trim() }; if(t.isBlank()||t.length>180) continue
+  // Restrict results to known catalogue-card containers; never fall back to every
+  // page anchor, which includes comment authors, avatars, and sidebar widgets.
+  val selectors=listOf(".listupd > article",".listupd article.bs",".listupd .bs",".listupd .bsx",".anime-card",".series-item")
+  val cards=selectors.firstNotNullOfOrNull { selector -> d.select(selector).takeIf { it.isNotEmpty() } } ?: emptyList()
+  for(e in cards){
+   val a=e.selectFirst("a.tip[href],a.bsx[href],a[href]")?:continue
+   val u=abs(a.attr("href"),page)?:continue
+   if(u==mainUrl||u.contains("/genre")||u.contains("/page/")||u.contains("/tag/")||u.contains("/author/")||u.contains("/category/")) continue
+   val t=title(e).ifBlank { a.attr("title").ifBlank { a.text().trim() } }
+   if(t.isBlank()||t.length>180) continue
    out.putIfAbsent(u,newAnimeSearchResponse(t,u){ posterUrl=poster(e,page); addDubStatus(dubExist=false,subExist=true) })
-  }
-  if(out.isEmpty()) for(a in d.select("a[href]")){
-   val u=abs(a.attr("href"),page)?:continue; val t=a.text().trim().ifBlank { a.attr("title") }
-   if(t.length in 2..150 && (u.contains("/anime/")||u.contains("/watch/")||u.contains("-episode-")||u.contains("-season")))
-    out.putIfAbsent(u,newAnimeSearchResponse(t,u){addDubStatus(dubExist=false,subExist=true)})
   }
   return out.values.toList()
  }
