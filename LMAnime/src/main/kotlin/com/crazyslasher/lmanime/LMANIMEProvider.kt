@@ -61,8 +61,9 @@ class LMANIMEProvider : MainAPI() {
     }
 
     private fun Element.toResults(): List<SearchResponse> {
-        val siteCards = select("div.listupd article a.tip")
-        val cards = if (siteCards.isNotEmpty()) siteCards else select("article.bs")
+        val siteCards = select("div.listupd > article a.tip, div.listupd article.bs a[href]")
+        val cards = if (siteCards.isNotEmpty()) siteCards else
+            select("div.listupd .bsx a[href], div.listupd .bs a[href]")
         return cards.mapNotNull { it.toResult() }.distinctBy { it.url }
     }
 
