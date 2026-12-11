@@ -210,7 +210,7 @@ class ChineseAnimeTVProvider : MainAPI() {
     val attrs = listOf("src","data-src","data-lazy-src","data-url","data-embed","data-em","data-link","data-iframe","data-video","data-server","data-embed-url","data-player","data-host","value","href","onclick","content")
     val playerContext = el.parents().any { parent ->
      parent.id().lowercase() in setOf("player","embed","embed_holder","pembed") ||
-      parent.classNames().any { it.lowercase() in setOf("player","player-embed","video-player","server","servers","mirror","player-list","mobius","embed") }
+      parent.classNames().any { it.lowercase() in setOf("player","player-embed","video-player","server","servers","mirror","player-list","player-options","server-tabs","watch-options","mobius","embed") }
     }
     for (key in attrs) {
      val raw = el.attr(key).trim()
