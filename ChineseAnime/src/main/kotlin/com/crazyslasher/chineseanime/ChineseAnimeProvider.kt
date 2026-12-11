@@ -361,7 +361,7 @@ class ChineseAnimeProvider : MainAPI() {
                                         .firstNotNullOfOrNull { element.attr(it).trim().takeIf(String::isNotBlank) }
                                 if (!src.isNullOrBlank()) fixUrlNull(src)?.let { embedUrls.add(it) }
                             }
-                        Regex("""https?://[^\\s"'<>]+""").findAll(html).forEach { match ->
+                        Regex("""https?://[^\s"'<>]+""").findAll(html).forEach { match ->
                             fixUrlNull(match.value.trimEnd(')', ';', ','))?.let { embedUrls.add(it) }
                         }
                     }
@@ -371,7 +371,7 @@ class ChineseAnimeProvider : MainAPI() {
 
         // Recover known player embeds that are present in inline scripts as well
         // as ordinary iframe attributes. Do not treat unrelated ad URLs as mirrors.
-        Regex("""https?://[^\\s"'<>]+""").findAll(document.html()).forEach { match ->
+        Regex("""https?://[^\s"'<>]+""").findAll(document.html()).forEach { match ->
             val candidate = match.value.trimEnd(')', ';', ',')
             if (candidate.contains("dailymotion.com", true) ||
                 candidate.contains("rumble.com/embed/", true)) {
@@ -431,7 +431,7 @@ class ChineseAnimeProvider : MainAPI() {
                                     else element.attr("src").ifBlank { element.attr("data-src") }
                                 if (src.isNotBlank()) fixUrlNull(src)?.let { embedUrls.add(it) }
                             }
-                        Regex("""https?://[^\\s"'<>]+""").findAll(html).forEach { match ->
+                        Regex("""https?://[^\s"'<>]+""").findAll(html).forEach { match ->
                             val candidate = match.value.trimEnd(')', ';', ',')
                             if (candidate.contains("dailymotion.com", true) ||
                                 candidate.contains("rumble.com/embed/", true)) {
@@ -440,7 +440,7 @@ class ChineseAnimeProvider : MainAPI() {
                         }
                     }
                 }
-                Regex("""https?://[^\\s"'<>]+""").findAll(episodeDocument.html()).forEach { match ->
+                Regex("""https?://[^\s"'<>]+""").findAll(episodeDocument.html()).forEach { match ->
                     val candidate = match.value.trimEnd(')', ';', ',')
                     if (candidate.contains("dailymotion.com", true) ||
                         candidate.contains("rumble.com/embed/", true)) {
