@@ -9,6 +9,10 @@ import org.json.JSONObject
 import java.net.URLEncoder
 
 class ChineseAnimeProvider : MainAPI() {
+ private fun Element.isCommunityElement():Boolean = closest(
+  "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,.sidebar,.widget_recent_comments,nav,footer"
+ ) != null
+
     override var mainUrl = "https://chineseanime.in"
     override var name = "ChineseAnime"
     override var lang = "en"
@@ -27,7 +31,7 @@ class ChineseAnimeProvider : MainAPI() {
     )
 
     private fun Element.poster(): String? {
-        val img = selectFirst("img") ?: return null
+        val img = select("img").firstOrNull { !it.isCommunityElement() } ?: return null
         val raw = listOf("data-src", "data-lazy-src", "data-original", "src")
             .firstNotNullOfOrNull { key ->
                 img.attr(key).trim().takeIf { it.isNotBlank() && !it.startsWith("data:") }
@@ -36,6 +40,7 @@ class ChineseAnimeProvider : MainAPI() {
     }
 
     private fun Element.toResult(): SearchResponse? {
+        if (isCommunityElement()) return null
         val anchor = if (tagName() == "a") this
             else selectFirst("a.tip, a[itemprop=url], a[href]") ?: return null
         val href = fixUrlNull(anchor.attr("href")) ?: return null
@@ -135,8 +140,9 @@ class ChineseAnimeProvider : MainAPI() {
                 "#episodelist ul li a, #episode-list a[href], .episode-list a[href], " +
                 ".episodes-list a[href], .ep-list a[href]"
         )
-        val candidates = if (listLinks.isNotEmpty()) listLinks else document.select("a[href]")
+        val candidates = listLinks.ifEmpty { document.select("a[href]").filterNot { it.isCommunityElement() } }
         return candidates.mapNotNull { anchor ->
+            if (anchor.isCommunityElement()) return@mapNotNull null
             val href = fixUrlNull(anchor.attr("href")) ?: return@mapNotNull null
             val label = anchor.attr("title").ifBlank { anchor.text() }.trim()
             val looksLikeEpisode = href.contains("-episode-", true) ||
@@ -393,6 +399,7 @@ class ChineseAnimeProvider : MainAPI() {
         // A catalogue result can be a series page: resolve its newest episode posts.
         if (embedUrls.isEmpty()) {
             val episodePages = document.select("a[href]").mapNotNull { anchor ->
+                if (anchor.isCommunityElement()) return@mapNotNull null
                 val href = fixUrlNull(anchor.attr("href")) ?: return@mapNotNull null
                 val dated = Regex("/20\\d{2}/\\d{1,2}/\\d{1,2}/").containsMatchIn(href)
                 if (dated && href.startsWith(mainUrl, true)) href else null
