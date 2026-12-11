@@ -94,7 +94,7 @@ class NarulDonghuaProvider : MainAPI() {
   }
   d.select("script").forEach { script ->
    val scriptText=script.data().ifBlank { script.html() }.replace("\\/","/").replace("&amp;","&")
-   if(Regex("""(?i)(ok\\.ru|odnoklassniki|rumble\\.com|dailymotion\\.com|gdriveplayer)""").containsMatchIn(scriptText))
+   if(Regex("""(?i)(ok\.ru|odnoklassniki|rumble\.com|dailymotion\.com|gdriveplayer)""").containsMatchIn(scriptText))
     mirrors.addAll(findUrls(scriptText,u))
   }
   var found=false
