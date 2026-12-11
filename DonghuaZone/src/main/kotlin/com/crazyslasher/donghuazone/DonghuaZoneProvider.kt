@@ -14,6 +14,10 @@ class DonghuaZoneProvider : MainAPI() {
   "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,.sidebar,.widget_recent_comments,nav,footer"
  ) != null
 
+    private fun Element.isPlayerNoise(): Boolean = closest(
+        "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.comment-meta,.comment-content,.comment-form,.wpdiscuz,#wpdcom,.disqus,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,.sidebar,.widget_recent_comments,footer"
+    ) != null
+
     override var mainUrl = "https://www.donghuazone.com"
     override var name = "DonghuaZone"
     override var lang = "en"
@@ -343,7 +347,7 @@ class DonghuaZoneProvider : MainAPI() {
         )
         var foundLanguageChoices = false
         for (option in optionElements) {
-            if (option.isCommunityElement()) continue
+            if (option.isPlayerNoise()) continue
             val label = option.text().ifBlank {
                 option.attr("title").ifBlank { option.attr("aria-label") }
             }.trim()
@@ -365,8 +369,8 @@ class DonghuaZoneProvider : MainAPI() {
             for (panel in doc.select(
                 "[id*=english i], [class*=english i], [id*=eng i], [class*=eng i], " +
                 "[id*=multi i], [class*=multi i]"
-            ).filterNot { it.isCommunityElement() }) {
-                panel.select("iframe[src], iframe[data-src], video[src], source[src]").filterNot { it.isCommunityElement() }.forEach { frame ->
+            ).filterNot { it.isPlayerNoise() }) {
+                panel.select("iframe[src], iframe[data-src], video[src], source[src]").filterNot { it.isPlayerNoise() }.forEach { frame ->
                     val raw = frame.attr("src").ifBlank { frame.attr("data-src") }
                         .ifBlank { frame.attr("data-lazy-src") }
                     absoluteUrl(raw, pageUrl)?.let { candidates.add(it) }
@@ -385,7 +389,7 @@ class DonghuaZoneProvider : MainAPI() {
                 ".entry-content iframe[src], .entry-content iframe[data-src], " +
                 ".entry-content iframe[data-lazy-src], .post-body video[src], " +
                 ".post-body video source[src], .entry-content video[src], .entry-content video source[src]"
-        ).filterNot { it.isCommunityElement() }.forEach { frame ->
+        ).filterNot { it.isPlayerNoise() }.forEach { frame ->
             val raw = frame.attr("src").ifBlank { frame.attr("data-src") }
                 .ifBlank { frame.attr("data-lazy-src") }
             absoluteUrl(raw, pageUrl)?.let { candidates.add(it) }
@@ -394,7 +398,7 @@ class DonghuaZoneProvider : MainAPI() {
         // If language-specific controls yielded no usable embed, fall back to the
         // page's own player iframe rather than returning a false zero-link result.
         if (candidates.isEmpty()) {
-            doc.select("iframe[src], iframe[data-src], iframe[data-lazy-src]").filterNot { it.isCommunityElement() }.forEach { frame ->
+            doc.select("iframe[src], iframe[data-src], iframe[data-lazy-src]").filterNot { it.isPlayerNoise() }.forEach { frame ->
                 val raw = frame.attr("src").ifBlank { frame.attr("data-src") }
                     .ifBlank { frame.attr("data-lazy-src") }
                 val candidate = absoluteUrl(raw, pageUrl) ?: return@forEach
