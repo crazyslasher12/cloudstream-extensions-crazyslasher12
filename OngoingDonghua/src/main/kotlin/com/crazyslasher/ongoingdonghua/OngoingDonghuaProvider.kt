@@ -148,8 +148,8 @@ class OngoingDonghuaProvider : MainAPI() {
   suspend fun scanPage(page:String):Set<String> {
    val out = linkedSetOf<String>()
    val doc = runCatching { app.get(page,referer=if(page==start) mainUrl else start).document }.getOrNull() ?: return out
-   doc.select("iframe,video,source,embed,object,track,select option,[data-em],[data-embed],[data-url],[data-link],[data-server],[data-player],[onclick],a[href]").forEach { el ->
-    val attrs = listOf("src","data-src","data-lazy-src","data-url","data-embed","data-em","data-link","data-iframe","data-video","data-server","data-embed-url","data-player","data-host","value","href","onclick","content")
+   doc.select("iframe,video,source,embed,object,track,select option,button,[data-em],[data-embed],[data-url],[data-link],[data-server],[data-player],[data-src],[data-href],[data-video],[data-video-id],[data-id],[onclick],a[href]").forEach { el ->
+    val attrs = listOf("src","data-src","data-lazy-src","data-url","data-embed","data-em","data-link","data-href","data-iframe","data-video","data-video-id","data-id","data-server","data-embed-url","data-player","data-host","value","href","onclick","content")
     for (key in attrs) {
      val raw = el.attr(key).trim()
      if (raw.isNotBlank()) out.addAll(urlsFrom(raw,page))
@@ -198,7 +198,14 @@ class OngoingDonghuaProvider : MainAPI() {
    if (episodeLink) pages.add(href)
   }
   val candidates = linkedSetOf<String>()
-  for (page in pages.take(20)) candidates.addAll(scanPage(page))
+  val candidateReferers = linkedMapOf<String,String>()
+  for (page in pages.take(30)) {
+   val pageCandidates = scanPage(page)
+   for (candidate in pageCandidates) {
+    candidates.add(candidate)
+    candidateReferers.putIfAbsent(candidate,page)
+   }
+  }
   var found = false
   for (embed in candidates) {
    try {
@@ -206,8 +213,9 @@ class OngoingDonghuaProvider : MainAPI() {
     // Route every discovered player URL through CloudStream's registered
     // extractor pipeline first. This lets CloudStream identify the host,
     // resolve its mirrors, subtitles and stream variants using native logic.
+    val playerReferer = candidateReferers[embed] ?: start
     val extracted = !lower.contains("youtube.com") &&
-     loadExtractor(embed,referer=start,subtitleCallback,callback)
+     loadExtractor(embed,referer=playerReferer,subtitleCallback,callback)
     if (extracted) {
      found = true
     } else {
@@ -225,7 +233,7 @@ class OngoingDonghuaProvider : MainAPI() {
        else -> null
       }
       if (directType != null) {
-       callback(newExtractorLink(name,name,embed,directType) { referer = start })
+       callback(newExtractorLink(name,name,embed,directType) { referer = candidateReferers[embed] ?: start })
        found = true
       }
      }
