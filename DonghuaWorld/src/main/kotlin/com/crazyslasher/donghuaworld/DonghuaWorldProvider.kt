@@ -10,6 +10,10 @@ class DonghuaWorldProvider : MainAPI() {
   "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,.sidebar,.widget_recent_comments,nav,footer"
  ) != null
 
+    private fun Element.isPlayerNoise(): Boolean = closest(
+        "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.comment-meta,.comment-content,.comment-form,.wpdiscuz,#wpdcom,.disqus,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,.sidebar,.widget_recent_comments,footer"
+    ) != null
+
  override var mainUrl="https://donghuaworld.com"
  override var name="DonghuaWorld"
  override var lang="en"
@@ -100,7 +104,7 @@ class DonghuaWorldProvider : MainAPI() {
     ".mirror a,.server a,.servers a,.player-list a,[data-em],[data-src],[data-url],"+
     "[data-embed],[data-hash],[data-link],[data-iframe],[data-video],[data-server],"+
     "[data-embed-url],[data-player],[data-host],[onclick]"
-  ).filterNot { it.isCommunityElement() }.forEach { e ->
+  ).filterNot { it.isPlayerNoise() }.forEach { e ->
    val label=(e.text()+" "+e.attr("title")+" "+e.attr("aria-label")).lowercase()
    val playerAttrs=listOf("data-em","data-link","data-iframe","data-video","data-server","data-embed-url","data-player","data-host")
    val inServerMenu=e.parents().any { parent ->
