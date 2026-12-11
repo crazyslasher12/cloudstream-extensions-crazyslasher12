@@ -265,7 +265,7 @@ class MisterDonghuaProvider : MainAPI() {
         // Blogger/WordPress player variants sometimes put the Rumble iframe URL
         // in escaped JavaScript. Normalize escaped slashes before extracting IDs.
         val html = mirrorDocument.html()
-            .replace("\\\\/", "/")
+            .replace("\\/", "/")
             .replace("\\u002F", "/")
         Regex(
             """(?:https?:)?//(?:www\\.)?rumble\\.com/embed/(v[a-z0-9]+)""",
