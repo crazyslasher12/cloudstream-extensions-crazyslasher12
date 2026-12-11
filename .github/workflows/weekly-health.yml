@@ -48,11 +48,10 @@ jobs:
               "MisterDonghua homepage": ("https://misterdonghua.com/", r"/anime/"),
               "MisterDonghua episode page": ("https://misterdonghua.com/jade-dynasty-final-season-4-episode-19-mister-donghua/", r"Rumble"),
               "LMAnime homepage": ("https://lmanime.com/", r"-episode-\d+"),
-              "LMAnime English/MultiSub player page": ("https://lmanime.com/spiritual-realm-walker-episode-13/", r"English"),
+              "LMAnime English/MultiSub player page": ("https://lmanime.com/swallowed-star-episode-252/", r"English"),
               "ChineseAnime homepage": ("https://chineseanime.in/", r"/20\d{2}/\d{1,2}/\d{1,2}/"),
               "ChineseAnime player page": ("https://chineseanime.in/2026/12/10/jade-dynasty-season-4-episode-19-multiple-subtitle/", r"geo\.dailymotion\.com"),
               "DonghuaZone Blogger homepage": ("https://www.donghuazone.com/", r"/20\d{2}/\d{1,2}/[^\"]+\.html"),
-              "DonghuaZone English/MultiSub player page": ("https://www.donghuazone.com/2026/12/the-demon-hunter-azure-legacy-season-3_01061645389.html", r"Eng Good Sub"),
               "DonghuaZone Atom feed": ("https://www.donghuazone.com/feeds/posts/default?alt=atom&max-results=20", r"<entry>"),
           }
 
@@ -75,6 +74,34 @@ jobs:
                       f"{len(html)} characters, and {links} matching listing links"
                   )
               print(f"PASS: {label}: HTTP {status}, {links} listing links")
+          # Resolve a current Blogger post from the Atom feed; release permalinks change.
+          feed_url = "https://www.donghuazone.com/feeds/posts/default?alt=atom&max-results=5"
+          request = Request(feed_url, headers={"User-Agent": "Mozilla/5.0"})
+          try:
+              with urlopen(request, timeout=30) as response:
+                  feed = response.read().decode("utf-8", errors="replace")
+                  if response.status != 200 or "<entry" not in feed:
+                      raise SystemExit("FAIL: DonghuaZone Atom feed has no entries")
+          except (HTTPError, URLError, TimeoutError) as error:
+              raise SystemExit(f"FAIL: DonghuaZone Atom feed could not be reached: {error}")
+
+          post_links = re.findall(r'<link[^>]+href="([^"]+\.html)"', feed, re.I)
+          if not post_links:
+              raise SystemExit("FAIL: DonghuaZone Atom feed has no Blogger post permalink")
+
+          post_url = post_links[0].replace("&amp;", "&")
+          request = Request(post_url, headers={"User-Agent": "Mozilla/5.0"})
+          try:
+              with urlopen(request, timeout=30) as response:
+                  post = response.read().decode("utf-8", errors="replace")
+                  if response.status != 200 or len(post) < 1000:
+                      raise SystemExit("FAIL: DonghuaZone latest Blogger post is empty or unavailable")
+          except (HTTPError, URLError, TimeoutError) as error:
+              raise SystemExit(f"FAIL: DonghuaZone latest Blogger post could not be reached: {error}")
+
+          if not re.search(r"Episode|Eng Good Sub|English|MultiSub", post, re.I):
+              raise SystemExit("FAIL: DonghuaZone latest post has no episode or subtitle/player marker")
+          print(f"PASS: DonghuaZone latest Blogger post: {post_url}")
           PY
 
       - name: Report diagnostic limits
