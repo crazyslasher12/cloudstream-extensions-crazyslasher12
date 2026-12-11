@@ -380,8 +380,7 @@ class ChineseAnimeProvider : MainAPI() {
         // as ordinary iframe attributes. Do not treat unrelated ad URLs as mirrors.
         Regex("""https?://[^\s"'<>]+""").findAll(document.html()).forEach { match ->
             val candidate = match.value.trimEnd(')', ';', ',')
-            if (candidate.contains("dailymotion.com", true) ||
-                candidate.contains("rumble.com/embed/", true)) {
+            if (Regex("""(?i)(dailymotion\.com|dai\.ly|rumble\.com|ok\.ru|odnoklassniki|filemoon|streamwish|streamtape|vidhide|vidmoly|filelions|mp4upload|dood|mixdrop|voe\.sx|streamsb|streamhub|gdriveplayer|googlevideo|mega\.nz|uqload|vidplay|mycloud|vidguard|streamruby)""").containsMatchIn(candidate)) {
                 fixUrlNull(candidate)?.let { embedUrls.add(it) }
             }
         }
