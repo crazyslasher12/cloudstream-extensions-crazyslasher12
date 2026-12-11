@@ -47,7 +47,7 @@ jobs:
           test -s LMAnime/build/libs/LMAnime.cs3 || find LMAnime/build -name '*.cs3' -print
           test -s ChineseAnime/build/libs/ChineseAnime.cs3 || find ChineseAnime/build -name '*.cs3' -print
           test -s DonghuaZone/build/libs/DonghuaZone.cs3 || find DonghuaZone/build -name '*.cs3' -print
-          for module in DonghuaWorld OngoingDonghua NarulDonghua ChineseAnimeTV MyDonghua; do find "$module/build" -name '*.cs3' -print -quit | grep -q . || { echo "Missing $module package"; exit 1; }; done
+          for module in DonghuaWorld NarulDonghua ChineseAnimeTV MyDonghua; do find "$module/build" -name '*.cs3' -print -quit | grep -q . || { echo "Missing $module package"; exit 1; }; done
           jq -e 'length >= 8' build/plugins.json
       - name: Collect build output
         run: |
@@ -61,7 +61,6 @@ jobs:
           test -s /tmp/cs-build/ChineseAnime.cs3
           test -s /tmp/cs-build/DonghuaZone.cs3
           test -s /tmp/cs-build/DonghuaWorld.cs3
-          test -s /tmp/cs-build/OngoingDonghua.cs3
           test -s /tmp/cs-build/NarulDonghua.cs3
           test -s /tmp/cs-build/ChineseAnimeTV.cs3
           test -s /tmp/cs-build/MyDonghua.cs3
