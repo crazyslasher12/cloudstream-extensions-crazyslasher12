@@ -288,8 +288,9 @@ class DonghuaZoneProvider : MainAPI() {
 
         // Some Blogger player buttons keep the Rumble embed URL in JavaScript
         // rather than a literal iframe attribute. Recover only Rumble embed URLs.
-        Regex("""https?:(?:\\\\/\\\\/|//)[^\\\\s\\\"'<>]*rumble\\\\.com\\\\/embed\\\\/(v[a-z0-9]+)""", RegexOption.IGNORE_CASE)
-            .findAll(html).forEach { match ->
+        val normalizedHtml = html.replace("\\\\/", "/").replace("\\u002F", "/")
+        Regex("""https?://[^\\s"'<>]*rumble\\.com/embed/(v[a-z0-9]+)""", RegexOption.IGNORE_CASE)
+            .findAll(normalizedHtml).forEach { match ->
                 val id = match.groupValues.getOrNull(1).orEmpty()
                 if (id.isNotBlank()) urls.add("https://rumble.com/embed/$id")
             }
