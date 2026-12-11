@@ -332,7 +332,7 @@ class DonghuaNationProvider : MainAPI() {
                     val subtitleUrl = urls.optString(0)
                     if (subtitleUrl.isNotBlank()) {
                         subtitleCallback(
-                            SubtitleFile(entry.optString("label").ifBlank { key }, subtitleUrl)
+                            newSubtitleFile(entry.optString("label").ifBlank { key }, subtitleUrl)
                         )
                     }
                 }
@@ -440,7 +440,7 @@ class DonghuaNationProvider : MainAPI() {
                 val subtitleUrl = track.optString("src").trim()
                 val label = track.optString("label").ifBlank { track.optString("srclang") }
                 if (subtitleUrl.isNotBlank() && label.isNotBlank()) {
-                    subtitleCallback(SubtitleFile(label, subtitleUrl))
+                    subtitleCallback(newSubtitleFile(label, subtitleUrl))
                 }
             }
         }
