@@ -48,7 +48,7 @@ class Anime4iProvider : MainAPI() {
         }
     }
 
-    private fun Document.catalogueCards(): List<SearchResponse> {
+    private fun Element.catalogueCards(): List<SearchResponse> {
         val selectors = listOf(".listupd article", ".listupd .bs", ".listupd .bsx", ".anime-list article")
         val cards = selectors.firstNotNullOfOrNull { select(it).takeIf { found -> found.isNotEmpty() } } ?: emptyList()
         return cards.mapNotNull { it.toAnimeResult() }.distinctBy { it.url }
@@ -147,12 +147,10 @@ class Anime4iProvider : MainAPI() {
         if (episodes.isNotEmpty()) return newTvSeriesLoadResponse(seriesTitle, seriesUrl, TvType.Anime, episodes) {
             posterUrl = image
             this.plot = plot
-            addDubStatus(dubExist = false, subExist = true)
         }
         return newMovieLoadResponse(seriesTitle, url, TvType.AnimeMovie, url) {
             posterUrl = image
             this.plot = plot
-            addDubStatus(dubExist = false, subExist = true)
         }
     }
 
