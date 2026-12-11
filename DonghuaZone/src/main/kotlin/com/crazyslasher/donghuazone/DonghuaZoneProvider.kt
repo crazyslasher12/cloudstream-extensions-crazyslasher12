@@ -296,6 +296,14 @@ class DonghuaZoneProvider : MainAPI() {
             absoluteUrl(candidate, base)?.let { urls.add(it) }
         }
 
+        // Blogger controls sometimes keep the player URL inside onclick JavaScript.
+        // Normalize escaped slashes and read URLs only from the already-selected
+        // English/Multi Sub control payload.
+        val normalized = html.replace("\\/", "/").replace("\\u002F", "/")
+        Regex("""(?:https?:)?//[^\s"'<>]+""").findAll(normalized).forEach { match ->
+            absoluteUrl(match.value.trimEnd(')', ';', ','), base)?.let { urls.add(it) }
+        }
+
         val direct = raw.trim()
         if (direct.startsWith("http://") || direct.startsWith("https://") || direct.startsWith("//")) {
             absoluteUrl(direct, base)?.let { urls.add(it) }
@@ -305,7 +313,7 @@ class DonghuaZoneProvider : MainAPI() {
 
     private fun isEnglishOrMulti(label: String): Boolean {
         val value = label.lowercase()
-        return value.contains("english") || value.contains("eng sub") ||
+        return value.contains("english") || (value.contains("eng") && value.contains("sub")) ||
             value.contains("multi sub") || value.contains("multi-sub")
     }
 
