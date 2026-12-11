@@ -52,8 +52,6 @@ jobs:
 
           checks = {
               "DonghuaWorld homepage": ("https://donghuaworld.com/", r"Latest Release|Multi-Subtitles"),
-              "OngoingDonghua homepage": ("https://ongoingdonghua.odoo.com/", r"Top Donghua|Popular"),
-              "OngoingDonghua episode page": ("https://ongoingdonghua.odoo.com/against-the-gods-season-2-episode-1", r"Dailymotion|Rumble|Ok.ru"),
               "NarulDonghua homepage": ("https://naruldonghua.com/", r"English Sub|Multi Sub"),
               "NarulDonghua series page": ("https://naruldonghua.com/perfect-world/", r"Episode 282|Episode 281"),
               "ChineseAnimeTV homepage": ("https://chineseanimetv.com/", r"Latest Episodes|Donghua"),
