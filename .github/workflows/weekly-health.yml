@@ -83,22 +83,28 @@ jobs:
                       f"{len(html)} characters, and {links} matching listing links"
                   )
               print(f"PASS: {label}: HTTP {status}, {links} listing links")
-          # Resolve a current Blogger post from the Atom feed; release permalinks change.
-          feed_url = "https://www.donghuazone.com/feeds/posts/default?alt=atom&max-results=5"
-          request = Request(feed_url, headers={"User-Agent": "Mozilla/5.0"})
+          # Resolve a current Blogger post from the homepage; post permalinks change.
+          home_url = "https://www.donghuazone.com/"
+          request = Request(home_url, headers={"User-Agent": "Mozilla/5.0"})
           try:
               with urlopen(request, timeout=30) as response:
-                  feed = response.read().decode("utf-8", errors="replace")
-                  if response.status != 200 or "<entry" not in feed:
-                      raise SystemExit("FAIL: DonghuaZone Atom feed has no entries")
+                  home = response.read().decode("utf-8", errors="replace")
+                  if response.status != 200 or len(home) < 1000:
+                      raise SystemExit("FAIL: DonghuaZone homepage is empty or unavailable")
           except (HTTPError, URLError, TimeoutError) as error:
-              raise SystemExit(f"FAIL: DonghuaZone Atom feed could not be reached: {error}")
+              raise SystemExit(f"FAIL: DonghuaZone homepage could not be reached: {error}")
 
-          post_links = re.findall(r'https?://www\.donghuazone\.com/20\d{2}/\d{1,2}/[^<>"\s]+?\.html', feed, re.I)
+          post_links = re.findall(
+              r'(?:https?://www\.donghuazone\.com)?/20\d{2}/\d{1,2}/[^\s"]+\.html',
+              home,
+              re.I
+          )
           if not post_links:
-              raise SystemExit("FAIL: DonghuaZone Atom feed has no Blogger post permalink")
+              raise SystemExit("FAIL: DonghuaZone homepage has no Blogger post permalink")
 
-          post_url = post_links[0].replace("&amp;", "&")
+          post_url = post_links[0]
+          if post_url.startswith("/"):
+              post_url = "https://www.donghuazone.com" + post_url
           request = Request(post_url, headers={"User-Agent": "Mozilla/5.0"})
           try:
               with urlopen(request, timeout=30) as response:
