@@ -128,6 +128,7 @@ class NarulDonghuaProvider : MainAPI() {
    val out = linkedSetOf<String>()
    val doc = runCatching { app.get(page,referer=if(page==start) mainUrl else start).document }.getOrNull() ?: return out
    doc.select("iframe,video,source,embed,object,track,select option,[data-em],[data-embed],[data-url],[data-link],[data-server],[data-player],[onclick],a[href]").forEach { el ->
+    if(el.isCommunityElement()) return@forEach
     val attrs = listOf("src","data-src","data-lazy-src","data-url","data-embed","data-em","data-link","data-iframe","data-video","data-server","data-embed-url","data-player","data-host","value","href","onclick","content")
     val playerContext = el.parents().any { parent ->
      parent.id().lowercase() in setOf("player","embed","embed_holder","pembed") ||
@@ -158,6 +159,7 @@ class NarulDonghuaProvider : MainAPI() {
   }
   val firstDoc = runCatching { app.get(start,referer=mainUrl).document }.getOrNull() ?: return false
   firstDoc.select("a[href]").forEach { a ->
+   if(a.isCommunityElement()) return@forEach
    val href = abs(a.attr("href"),start) ?: return@forEach
    if (href == start || !href.startsWith(mainUrl,true)) return@forEach
    val label = (a.text()+" "+a.attr("title")).trim()
