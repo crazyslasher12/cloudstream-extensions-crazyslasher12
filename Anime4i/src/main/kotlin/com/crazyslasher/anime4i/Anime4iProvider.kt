@@ -181,7 +181,7 @@ class Anime4iProvider : MainAPI() {
                         val src = frame.attr("src").ifBlank { frame.attr("data-src") }
                         if (src.isNotBlank()) fixUrlNull(src)?.let { embeds.add(it) }
                     }
-                    Regex("""https?://[^\\s"'<>]+""").findAll(payload).forEach { match ->
+                    Regex("""https?://[^\s"'<>]+""").findAll(payload).forEach { match ->
                         val candidate = match.value.trimEnd(')', ';', ',')
                         if (candidate.contains("dailymotion", true) || candidate.contains("ok.ru", true))
                             fixUrlNull(candidate)?.let { embeds.add(it) }
@@ -189,7 +189,7 @@ class Anime4iProvider : MainAPI() {
                 }
             }
         }
-        Regex("""https?://[^\\s"'<>]+""").findAll(document.html()).forEach { match ->
+        Regex("""https?://[^\s"'<>]+""").findAll(document.html()).forEach { match ->
             val candidate = match.value.trimEnd(')', ';', ',')
             if (candidate.contains("dailymotion.com", true) || candidate.contains("geo.dailymotion.com", true) ||
                 candidate.contains("ok.ru", true) || candidate.contains("odnoklassniki.ru", true))
