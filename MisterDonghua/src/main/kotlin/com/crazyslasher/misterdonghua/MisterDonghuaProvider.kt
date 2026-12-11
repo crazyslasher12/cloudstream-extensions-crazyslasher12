@@ -191,7 +191,7 @@ class MisterDonghuaProvider : MainAPI() {
         // Mister Donghua exposes these fields together in its series information
         // block. Read the visible labels rather than borrowing another provider's
         // metadata assumptions.
-        val pageText = document.body()?.text().orEmpty()
+        val pageText = document.body().text()
         val year = Regex("""(?i)\bReleased:\s*(?:[A-Za-z]+\s+\d{1,2},\s*)?(\d{4})\b""")
             .find(pageText)?.groupValues?.getOrNull(1)?.toIntOrNull()
         val duration = Regex("""(?i)\bDuration:\s*(\d+)\s*min""")

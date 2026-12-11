@@ -59,7 +59,7 @@ class SiteRumbleExtractor : com.lagradost.cloudstream3.utils.ExtractorApi() {
             RegexOption.IGNORE_CASE
         )
         for (match in subtitleRegex.findAll(script)) {
-            subtitleCallback(com.lagradost.cloudstream3.SubtitleFile(
+            subtitleCallback(com.lagradost.cloudstream3.newSubtitleFile(
                 match.groupValues[2], match.groupValues[1].replace("\\/", "/")
             ))
         }

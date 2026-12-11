@@ -1,6 +1,7 @@
 package com.crazyslasher.donghuanation
 
 import com.lagradost.cloudstream3.SubtitleFile
+import com.lagradost.cloudstream3.newSubtitleFile
 import com.lagradost.cloudstream3.app
 import com.lagradost.cloudstream3.utils.ExtractorApi
 import com.lagradost.cloudstream3.utils.ExtractorLink
@@ -52,7 +53,7 @@ class DonghuaNationRumbleExtractor : ExtractorApi() {
         )
         for (match in subtitleRegex.findAll(playerScript)) {
             subtitleCallback(
-                SubtitleFile(
+                newSubtitleFile(
                     match.groupValues[2],
                     match.groupValues[1].replace("\\/", "/")
                 )

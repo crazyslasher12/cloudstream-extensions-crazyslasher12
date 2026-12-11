@@ -412,7 +412,7 @@ class DonghuaZoneProvider : MainAPI() {
                 val subtitleUrl = absoluteUrl(raw, pageUrl) ?: return@forEach
                 if (element.tagName() == "track") {
                     subtitleCallback(
-                        SubtitleFile(
+                        newSubtitleFile(
                             element.attr("label").ifBlank { element.attr("srclang").ifBlank { "Subtitle" } },
                             subtitleUrl
                         )
