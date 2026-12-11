@@ -224,7 +224,8 @@ class LMANIMEProvider : MainAPI() {
 
         // Primary player: LMANIME currently embeds Dailymotion's geo player.
         document.select(
-            "#player iframe[src], .player-embed iframe[src], iframe[src*='dailymotion'], " +
+            "#player iframe[src], #player iframe[data-src], .player-embed iframe[src], .player-embed iframe[data-src], " +
+                ".video-player iframe[src], .video-player iframe[data-src], iframe[src*='dailymotion'], " +
                 "iframe[data-src*='dailymotion']"
         ).forEach { frame ->
             val src = frame.attr("src").ifBlank { frame.attr("data-src") }.trim()
