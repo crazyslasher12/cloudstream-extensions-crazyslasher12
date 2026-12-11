@@ -368,16 +368,35 @@ class DonghuaZoneProvider : MainAPI() {
             }
         }
 
-        // If the theme has no language switcher markup, use the visible player
-        // embed as the site's default, rather than scanning unrelated page scripts.
-        if (!foundLanguageChoices) {
-            doc.select(
-                "#player iframe[src], #player iframe[data-src], .player iframe[src], " +
-                    ".player iframe[data-src], .post-body iframe[src], .post-body iframe[data-src], " +
-                    ".entry-content iframe[src], .entry-content iframe[data-src]"
-            ).forEach { frame ->
+        // Blogger's language selector can be present before its JavaScript player
+        // has populated the selected tab. Always inspect the actual player containers;
+        // this also handles the current "Select / Expand" layout where option values
+        // are identifiers rather than embed URLs.
+        doc.select(
+            "#player iframe[src], #player iframe[data-src], #player iframe[data-lazy-src], " +
+                ".player iframe[src], .player iframe[data-src], .player iframe[data-lazy-src], " +
+                ".post-body iframe[src], .post-body iframe[data-src], .post-body iframe[data-lazy-src], " +
+                ".entry-content iframe[src], .entry-content iframe[data-src], " +
+                ".entry-content iframe[data-lazy-src], .post-body video[src], " +
+                ".post-body video source[src], .entry-content video[src], .entry-content video source[src]"
+        ).forEach { frame ->
+            val raw = frame.attr("src").ifBlank { frame.attr("data-src") }
+                .ifBlank { frame.attr("data-lazy-src") }
+            absoluteUrl(raw, pageUrl)?.let { candidates.add(it) }
+        }
+
+        // If language-specific controls yielded no usable embed, fall back to the
+        // page's own player iframe rather than returning a false zero-link result.
+        if (candidates.isEmpty()) {
+            doc.select("iframe[src], iframe[data-src], iframe[data-lazy-src]").forEach { frame ->
                 val raw = frame.attr("src").ifBlank { frame.attr("data-src") }
-                absoluteUrl(raw, pageUrl)?.let { candidates.add(it) }
+                    .ifBlank { frame.attr("data-lazy-src") }
+                val candidate = absoluteUrl(raw, pageUrl) ?: return@forEach
+                val host = runCatching { URI(candidate).host.orEmpty().lowercase() }.getOrDefault("")
+                if (host.isNotBlank() && host != URI(mainUrl).host.lowercase() &&
+                    !host.contains("doubleclick") && !host.contains("googlesyndication")) {
+                    candidates.add(candidate)
+                }
             }
         }
 
