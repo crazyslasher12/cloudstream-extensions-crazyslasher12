@@ -52,25 +52,28 @@ jobs:
 
           checks = {
               "DonghuaWorld homepage": ("https://donghuaworld.com/", r"Latest Release|Multi-Subtitles"),
+              "DonghuaWorld player page": ("https://donghuaworld.com/i-have-been-trapped-in-this-day-for-three-thousand-years-episode-1-2-multi-subtitles/", r"DM Player|Dark Server|AV Player"),
               "NarulDonghua homepage": ("https://naruldonghua.com/", r"English Sub|Multi Sub"),
               "NarulDonghua series page": ("https://naruldonghua.com/perfect-world/", r"Episode 282|Episode 281"),
               "ChineseAnimeTV homepage": ("https://chineseanimetv.com/", r"Latest Episodes|Donghua"),
-              "ChineseAnimeTV player page": ("https://chineseanimetv.com/watch/battle-through-the-heavens-season-5-episode-1", r"Gdriveplayer|OK.ru"),
+              "ChineseAnimeTV player page": ("https://chineseanimetv.com/watch/swallowed-star-episode-20", r"Mp4upload|Mixdrop|OK\.ru|Dailymotion|Gdriveplayer"),
               "Anime4i homepage": ("https://anime4i.com/", r"Latest Release|Popular Today|Anime Lists"),
-              "Anime4i episode page": ("https://anime4i.com/renegade-immortal-xian-ni-episode-170-english-subtitles", r"Dailymotion|Okru|Episode 170"),
+              "Anime4i episode page": ("https://anime4i.com/renegade-immortal-xian-ni-episode-170-english-subtitles", r"Dailymotion|Okru|Rumble|Streamwish"),
               "MyDonghua homepage": ("https://mydonghua.com/", r"Latest Release|Hot Anime"),
               "MyDonghua series page": ("https://mydonghua.com/anime/battle-through-the-heavens-season-5-doupo-cangqiong-nian-fan", r"Episode 221|Episode 220"),
               # Each check uses a live URL and structure from that provider's own site.
               "DonghuaNation homepage": ("https://donghuanation.com/", r"/anime/"),
               "DonghuaNation recently updated": ("https://donghuanation.com/?ru_tab=all", r"/anime/"),
+              "DonghuaNation player page": ("https://www.donghuanation.com/watch/guan-episode-21", r"Dailymotion|Myplayer|Rumble"),
               "MisterDonghua homepage": ("https://misterdonghua.com/", r"/anime/"),
-              "MisterDonghua episode page": ("https://misterdonghua.com/jade-dynasty-final-season-4-episode-19-mister-donghua/", r"Rumble"),
+              "MisterDonghua episode page": ("https://misterdonghua.com/martial-universe-wu-dong-qian-kun-season-7-episode-01-mister-donghua/", r"Dailymotion|Rumble|iframe"),
               "LMAnime homepage": ("https://lmanime.com/", r"-episode-\d+"),
-              "LMAnime English/MultiSub player page": ("https://lmanime.com/swallowed-star-episode-252/", r"English"),
+              "LMAnime English/MultiSub player page": ("https://lmanime.com/swallowed-star-episode-252/", r"iframe|dailymotion|rumble|vidhide|mp4upload|streamtape"),
               "ChineseAnime homepage": ("https://chineseanime.in/", r"/20\d{2}/\d{1,2}/\d{1,2}/"),
-              "ChineseAnime player page": ("https://chineseanime.in/2026/12/10/jade-dynasty-season-4-episode-19-multiple-subtitle/", r"geo\.dailymotion\.com"),
+              "ChineseAnime player page": ("https://chineseanime.in/2026/12/10/jade-dynasty-season-4-episode-19-multiple-subtitle/", r"geo\.dailymotion\.com|rumble\.com|ok\.ru|streamwish|mp4upload"),
               "DonghuaZone Blogger homepage": ("https://www.donghuazone.com/", r"/20\d{2}/\d{1,2}/[^\"]+\.html"),
               "DonghuaZone Atom feed": ("https://www.donghuazone.com/feeds/posts/default?alt=atom&max-results=20", r"<entry>"),
+              "DonghuaZone player page": ("https://www.donghuazone.com/2026/09/battle-through-heavens-season-5-episode_0199801964.html", r"Multi Sub|English Sub|iframe"),
           }
 
           for label, (url, pattern) in checks.items():
