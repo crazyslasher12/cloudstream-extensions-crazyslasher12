@@ -9,6 +9,10 @@ import org.jsoup.nodes.Element
 import java.net.URLEncoder
 
 class Anime4iProvider : MainAPI() {
+ private fun Element.isCommunityElement():Boolean = closest(
+  "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,.sidebar,.widget_recent_comments,nav,footer"
+ ) != null
+
     override var mainUrl = "https://anime4i.com"
     override var name = "Anime4i"
     override var lang = "en"
@@ -22,7 +26,7 @@ class Anime4iProvider : MainAPI() {
     )
 
     private fun Element.imageUrl(): String? {
-        val img = selectFirst("img") ?: return null
+        val img = select("img").firstOrNull { !it.isCommunityElement() } ?: return null
         val raw = listOf("data-src", "data-lazy-src", "data-original", "src")
             .firstNotNullOfOrNull { key ->
                 img.attr(key).trim().takeIf { it.isNotBlank() && !it.startsWith("data:") }
@@ -31,6 +35,7 @@ class Anime4iProvider : MainAPI() {
     }
 
     private fun Element.toAnimeResult(): SearchResponse? {
+        if (isCommunityElement()) return null
         val anchor = if (tagName() == "a") this else selectFirst("a[href]") ?: return null
         val href = fixUrlNull(anchor.attr("href")) ?: return null
         if (!href.startsWith(mainUrl, true) || href.contains("/genre/") || href.contains("/tag/")) return null
@@ -99,8 +104,9 @@ class Anime4iProvider : MainAPI() {
         val selectors = ".episodelist a[href], .eplister a[href], .episode-list a[href], " +
             ".episodes-list a[href], .ep-list a[href], .list-episode a[href], .anime-episode a[href], table a[href]"
         val scoped = document.select(selectors)
-        val candidates = if (scoped.isNotEmpty()) scoped else document.select("a[href]")
+        val candidates = scoped.ifEmpty { document.select("a[href]").filterNot { it.isCommunityElement() } }
         return candidates.mapNotNull { a ->
+            if (a.isCommunityElement()) return@mapNotNull null
             val href = fixUrlNull(a.attr("href")) ?: return@mapNotNull null
             if (!href.startsWith(mainUrl, true)) return@mapNotNull null
             val label = a.attr("title").ifBlank { a.text() }.replace(Regex("\\s+"), " ").trim()
@@ -115,7 +121,7 @@ class Anime4iProvider : MainAPI() {
 
     private fun findSeriesUrl(document: Document, currentUrl: String): String {
         val explicit = document.select("a[href]").firstOrNull {
-            it.text().trim().equals("All Episodes", true) ||
+            !it.isCommunityElement() && it.text().trim().equals("All Episodes", true) ||
                 (it.closest(".breadcrumb") != null && it.attr("href").contains("/anime/"))
         }?.attr("href")?.let { fixUrlNull(it) }
         if (!explicit.isNullOrBlank() && explicit.contains("/anime/")) return explicit
