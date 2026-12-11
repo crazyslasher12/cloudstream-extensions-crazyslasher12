@@ -15,7 +15,9 @@ class MisterDonghuaProvider : MainAPI() {
 
     private fun Element.isPlayerNoise(): Boolean = closest(
         "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.comment-meta,.comment-content,.comment-form,.wpdiscuz,#wpdcom,.disqus,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,.sidebar,.widget_recent_comments,footer"
-    ) != null    override var mainUrl = "https://misterdonghua.com"
+    ) != null
+
+    override var mainUrl = "https://misterdonghua.com"
     override var name = "Mister Donghua"
     override var lang = "en"
     override val hasMainPage = true
