@@ -11,6 +11,9 @@ import java.util.Base64
 import java.util.Locale
 
 class DonghuaNationProvider : MainAPI() {
+    private fun Element.isCommunityElement(): Boolean = closest(
+        "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.comment-meta,.comment-content,.comment-form,.wpdiscuz,#wpdcom,.disqus,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,.sidebar,.widget_recent_comments,nav,footer"
+    ) != null
     override var mainUrl = "https://donghuanation.com"
     override var name = "DonghuaNation"
     override var lang = "en"
@@ -245,10 +248,10 @@ class DonghuaNationProvider : MainAPI() {
 
         // The current public detail page exposes episode anchors as .ep-pill.
         // Only publish real watch URLs; never invent missing episode links.
-        var episodeAnchors = doc.select(".ep-pill[href*='/watch/']").toList()
+        var episodeAnchors = doc.select(".ep-pill[href*='/watch/']").filterNot { it.isCommunityElement() }
         if (episodeAnchors.isEmpty()) {
             episodeAnchors = doc.select("a[href*='/watch/']")
-                .filter { it.attr("href").contains(Regex("""-episode-\d+""", RegexOption.IGNORE_CASE)) }
+                .filter { !it.isCommunityElement() && it.attr("href").contains(Regex("""-episode-\d+""", RegexOption.IGNORE_CASE)) }
         }
 
         val episodes = episodeAnchors.mapNotNull { anchor ->
@@ -455,7 +458,7 @@ class DonghuaNationProvider : MainAPI() {
         // Only use actual visible player buttons. Ignore hidden/config wrapper elements
         // that have no server label; they can create a misleading generic "Auto" entry.
         val buttons = doc.select("button[data-player-config-url], a[data-player-config-url]")
-            .filter { it.text().trim().isNotBlank() }
+            .filter { !it.isCommunityElement() && it.text().trim().isNotBlank() }
             .distinctBy { it.attr("data-player-config-url") }
 
         var found = false

@@ -8,6 +8,9 @@ import org.jsoup.nodes.Element
 import java.net.URLEncoder
 
 class MisterDonghuaProvider : MainAPI() {
+    private fun Element.isCommunityElement(): Boolean = closest(
+        "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.comment-meta,.comment-content,.comment-form,.wpdiscuz,#wpdcom,.disqus,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,.sidebar,.widget_recent_comments,nav,footer"
+    ) != null
     override var mainUrl = "https://misterdonghua.com"
     override var name = "Mister Donghua"
     override var lang = "en"
@@ -25,7 +28,7 @@ class MisterDonghuaProvider : MainAPI() {
     )
 
     private fun Element.posterUrl(): String? {
-        val image = selectFirst("img") ?: return null
+        val image = select("img").firstOrNull { !it.isCommunityElement() } ?: return null
         val raw = listOf("data-src", "data-lazy-src", "data-original", "data-cfsrc", "src")
             .firstNotNullOfOrNull { key ->
                 image.attr(key).trim().takeIf { it.isNotBlank() && !it.startsWith("data:") }
@@ -34,7 +37,8 @@ class MisterDonghuaProvider : MainAPI() {
     }
 
     private fun Element.toSearchResult(query: String? = null): SearchResponse? {
-        val anchor = selectFirst("a[href*='/anime/']") ?: selectFirst("a[href]") ?: return null
+        if (isCommunityElement()) return null
+        val anchor = (selectFirst("a[href*='/anime/']") ?: selectFirst("a[href]"))?.takeUnless { it.isCommunityElement() } ?: return null
         val rawUrl = fixUrlNull(anchor.attr("href")) ?: return null
         val cleanUrl = rawUrl.substringBefore("?").substringBefore("#").trimEnd('/')
         val path = runCatching { java.net.URI(cleanUrl).path.orEmpty() }.getOrDefault("")
@@ -70,6 +74,7 @@ class MisterDonghuaProvider : MainAPI() {
     private fun parseCards(html: String): List<SearchResponse> =
         Jsoup.parse(html, mainUrl)
             .select("article.bs > div.bsx, article.bs .bsx")
+            .filterNot { it.isCommunityElement() }
             .mapNotNull { it.toSearchResult() }
             .distinctBy { it.url }
 
@@ -86,6 +91,7 @@ class MisterDonghuaProvider : MainAPI() {
         val html = app.get("$mainUrl/?s=$encoded", referer = mainUrl).text
         return Jsoup.parse(html, mainUrl)
             .select("article.bs > div.bsx, article.bs .bsx")
+            .filterNot { it.isCommunityElement() }
             // Trust Mister Donghua's own search results; local title filtering
             // can incorrectly discard alternate-title and acronym matches.
             .mapNotNull { it.toSearchResult() }
@@ -101,7 +107,9 @@ class MisterDonghuaProvider : MainAPI() {
                 "div.ep_list ul li, .bixbox.bxcl ul li"
         )
         val episodes = episodeRows.mapNotNull { row ->
+            if (row.isCommunityElement()) return@mapNotNull null
             val anchor = row.selectFirst("a[href]")
+            if (anchor?.isCommunityElement() == true) return@mapNotNull null
             val rawHref = if (anchor != null) anchor.attr("href")
                 else if (row.hasClass("selected") || row.hasAttr("selected") ||
                     row.selectFirst("div.playinfo") != null
@@ -137,6 +145,7 @@ class MisterDonghuaProvider : MainAPI() {
         val fallbackEpisodes = document.select(
             "a[href*='-episode-'], a[href*='/episode/']"
         ).mapNotNull { anchor ->
+            if (anchor.isCommunityElement()) return@mapNotNull null
             val episodeUrl = fixUrlNull(anchor.attr("href")) ?: return@mapNotNull null
             val parsedHost = runCatching { java.net.URI(episodeUrl).host.orEmpty() }.getOrDefault("")
             val mainHost = runCatching { java.net.URI(mainUrl).host.orEmpty() }.getOrDefault("")
@@ -336,12 +345,12 @@ class MisterDonghuaProvider : MainAPI() {
             "select.mirror option, .mobius select option"
         )
         optionElements
-            .filter { it.hasAttr("selected") }
+            .filter { !it.isCommunityElement() && it.hasAttr("selected") }
             .forEach { option ->
                 option.attr("value").trim().takeIf { it.isNotBlank() && it != "#" }
                     ?.let(mirrorValues::add)
             }
-        optionElements.forEach { option ->
+        optionElements.filterNot { it.isCommunityElement() }.forEach { option ->
             option.attr("value").trim().takeIf {
                 it.isNotBlank() && it != "#" && !option.hasAttr("disabled")
             }?.let(mirrorValues::add)
@@ -352,14 +361,14 @@ class MisterDonghuaProvider : MainAPI() {
                 ".mirror a[data-em], .mobius a[data-em], a[data-em]"
         )
         mirrorAnchors
-            .filter {
-                it.hasClass("active") || it.attr("aria-selected").equals("true", true)
+            .filter { !it.isCommunityElement() && (
+                it.hasClass("active") || it.attr("aria-selected").equals("true", true))
             }
             .forEach { anchor ->
                 anchor.attr("data-em").trim().takeIf { it.isNotBlank() }
                     ?.let(mirrorValues::add)
             }
-        mirrorAnchors.forEach { anchor ->
+        mirrorAnchors.filterNot { it.isCommunityElement() }.forEach { anchor ->
             anchor.attr("data-em").trim().takeIf { it.isNotBlank() }
                 ?.let(mirrorValues::add)
         }

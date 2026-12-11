@@ -38,7 +38,7 @@ class SiteRumbleExtractor : com.lagradost.cloudstream3.utils.ExtractorApi() {
         subtitleCallback: (com.lagradost.cloudstream3.SubtitleFile) -> Unit,
         callback: (com.lagradost.cloudstream3.utils.ExtractorLink) -> Unit
     ) {
-        val response = com.lagradost.cloudstream3.app.get(url, referer = referer ?: "\${mainUrl}/")
+        val response = com.lagradost.cloudstream3.app.get(url, referer = referer ?: "${mainUrl}/")
         val script = response.document.selectFirst("script:containsData(jwplayer)")?.data() ?: response.text
         val sourceRegex = Regex(
             """"file"\s*:\s*"(https?:[^"]+\.(?:mp4|m3u8)[^"]*)"""",
@@ -51,7 +51,7 @@ class SiteRumbleExtractor : com.lagradost.cloudstream3.utils.ExtractorApi() {
             } else {
                 callback(com.lagradost.cloudstream3.utils.newExtractorLink(
                     name, name, mediaUrl, com.lagradost.cloudstream3.utils.ExtractorLinkType.VIDEO
-                ) { this.referer = referer ?: "\${mainUrl}/" })
+                ) { this.referer = referer ?: "${mainUrl}/" })
             }
         }
         val subtitleRegex = Regex(

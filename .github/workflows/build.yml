@@ -36,15 +36,22 @@ jobs:
           validate-wrappers: false
       - name: Build native plugin and repository index
         run: gradle make makePluginsJson
-      - name: Verify native provider packages
+      - name: Verify native provider packages and repository index
         run: |
-          test -s DonghuaNation/build/libs/DonghuaNation.cs3 || find DonghuaNation/build -name '*.cs3' -print
-          test -s MisterDonghua/build/libs/MisterDonghua.cs3 || find MisterDonghua/build -name '*.cs3' -print
-          test -s LMAnime/build/libs/LMAnime.cs3 || find LMAnime/build -name '*.cs3' -print
-          test -s ChineseAnime/build/libs/ChineseAnime.cs3 || find ChineseAnime/build -name '*.cs3' -print
-          test -s DonghuaZone/build/libs/DonghuaZone.cs3 || find DonghuaZone/build -name '*.cs3' -print
-          for module in DonghuaWorld NarulDonghua ChineseAnimeTV MyDonghua Anime4i; do find "$module/build" -name '*.cs3' -print -quit | grep -q . || { echo "Missing $module package"; exit 1; }; done
-          jq -e 'length >= 9' build/plugins.json
+          modules="Anime4i ChineseAnime ChineseAnimeTV DonghuaNation DonghuaWorld DonghuaZone LMAnime MisterDonghua MyDonghua NarulDonghua"
+          for module in $modules; do
+            package="$(find "$module/build" -type f -name '*.cs3' -print -quit)"
+            test -n "$package" || { echo "Missing $module .cs3 package"; exit 1; }
+            test -s "$package" || { echo "Empty $module .cs3 package"; exit 1; }
+          done
+          package_count="$(find . -path '*/build/*' -type f -name '*.cs3' | wc -l | tr -d ' ')"
+          test "$package_count" -eq 10 || { echo "Expected exactly 10 provider packages, found $package_count"; exit 1; }
+          jq -e '
+            length == 10 and
+            ([.[].internalName] | sort == ["Anime4i","ChineseAnime","ChineseAnimeTV","DonghuaNation","DonghuaWorld","DonghuaZone","LMAnime","MisterDonghua","MyDonghua","NarulDonghua"]) and
+            all(.[]; .status == 1 and .apiVersion == 1 and .fileSize > 0 and (.fileHash | startswith("sha256-")) and (.url | contains("/builds/")))
+          ' build/plugins.json
+          jq -e '.manifestVersion == 1 and (.pluginLists | length == 1) and (.pluginLists[0] | endswith("/builds/plugins.json"))' repo.json
       - name: Collect build output
         run: |
           mkdir -p /tmp/cs-build

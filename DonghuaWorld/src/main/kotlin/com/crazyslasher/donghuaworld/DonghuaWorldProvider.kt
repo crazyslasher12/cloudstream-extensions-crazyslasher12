@@ -100,7 +100,7 @@ class DonghuaWorldProvider : MainAPI() {
     ".mirror a,.server a,.servers a,.player-list a,[data-em],[data-src],[data-url],"+
     "[data-embed],[data-hash],[data-link],[data-iframe],[data-video],[data-server],"+
     "[data-embed-url],[data-player],[data-host],[onclick]"
-  ).forEach { e ->
+  ).filterNot { it.isCommunityElement() }.forEach { e ->
    val label=(e.text()+" "+e.attr("title")+" "+e.attr("aria-label")).lowercase()
    val playerAttrs=listOf("data-em","data-link","data-iframe","data-video","data-server","data-embed-url","data-player","data-host")
    val inServerMenu=e.parents().any { parent ->

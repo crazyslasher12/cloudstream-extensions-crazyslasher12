@@ -343,6 +343,7 @@ class DonghuaZoneProvider : MainAPI() {
         )
         var foundLanguageChoices = false
         for (option in optionElements) {
+            if (option.isCommunityElement()) continue
             val label = option.text().ifBlank {
                 option.attr("title").ifBlank { option.attr("aria-label") }
             }.trim()
@@ -364,8 +365,8 @@ class DonghuaZoneProvider : MainAPI() {
             for (panel in doc.select(
                 "[id*=english i], [class*=english i], [id*=eng i], [class*=eng i], " +
                 "[id*=multi i], [class*=multi i]"
-            )) {
-                panel.select("iframe[src], iframe[data-src], video[src], source[src]").forEach { frame ->
+            ).filterNot { it.isCommunityElement() }) {
+                panel.select("iframe[src], iframe[data-src], video[src], source[src]").filterNot { it.isCommunityElement() }.forEach { frame ->
                     val raw = frame.attr("src").ifBlank { frame.attr("data-src") }
                         .ifBlank { frame.attr("data-lazy-src") }
                     absoluteUrl(raw, pageUrl)?.let { candidates.add(it) }
@@ -384,7 +385,7 @@ class DonghuaZoneProvider : MainAPI() {
                 ".entry-content iframe[src], .entry-content iframe[data-src], " +
                 ".entry-content iframe[data-lazy-src], .post-body video[src], " +
                 ".post-body video source[src], .entry-content video[src], .entry-content video source[src]"
-        ).forEach { frame ->
+        ).filterNot { it.isCommunityElement() }.forEach { frame ->
             val raw = frame.attr("src").ifBlank { frame.attr("data-src") }
                 .ifBlank { frame.attr("data-lazy-src") }
             absoluteUrl(raw, pageUrl)?.let { candidates.add(it) }
@@ -393,7 +394,7 @@ class DonghuaZoneProvider : MainAPI() {
         // If language-specific controls yielded no usable embed, fall back to the
         // page's own player iframe rather than returning a false zero-link result.
         if (candidates.isEmpty()) {
-            doc.select("iframe[src], iframe[data-src], iframe[data-lazy-src]").forEach { frame ->
+            doc.select("iframe[src], iframe[data-src], iframe[data-lazy-src]").filterNot { it.isCommunityElement() }.forEach { frame ->
                 val raw = frame.attr("src").ifBlank { frame.attr("data-src") }
                     .ifBlank { frame.attr("data-lazy-src") }
                 val candidate = absoluteUrl(raw, pageUrl) ?: return@forEach
