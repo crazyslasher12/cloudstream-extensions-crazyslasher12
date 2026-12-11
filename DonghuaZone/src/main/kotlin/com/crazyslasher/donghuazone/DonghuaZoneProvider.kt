@@ -10,6 +10,10 @@ import java.net.URI
 import java.net.URLEncoder
 
 class DonghuaZoneProvider : MainAPI() {
+ private fun Element.isCommunityElement():Boolean = closest(
+  "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,.sidebar,.widget_recent_comments,nav,footer"
+ ) != null
+
     override var mainUrl = "https://www.donghuazone.com"
     override var name = "DonghuaZone"
     override var lang = "en"
@@ -62,7 +66,7 @@ class DonghuaZoneProvider : MainAPI() {
     }
 
     private fun Element.posterUrl(base: String): String? {
-        val image = selectFirst("img") ?: return null
+        val image = select("img").firstOrNull { !it.isCommunityElement() } ?: return null
         val raw = listOf("data-src", "data-lazy-src", "data-original", "src")
             .firstNotNullOfOrNull { key ->
                 image.attr(key).trim().takeIf { it.isNotBlank() && !it.startsWith("data:") }
@@ -75,6 +79,7 @@ class DonghuaZoneProvider : MainAPI() {
         val results = linkedMapOf<String, SearchResponse>()
 
         for (anchor in doc.select("a[href]")) {
+            if (anchor.isCommunityElement()) continue
             val href = postUrl(anchor.attr("href"), pageUrl) ?: continue
             val card = anchor.parents().take(5).firstOrNull {
                 it.select("img").isNotEmpty() && it.text().length < 900
@@ -182,11 +187,11 @@ class DonghuaZoneProvider : MainAPI() {
         // Use the site's own related-episode and series navigation first.
         val roots = doc.select(
             ".post-body, .entry-content, article, .episode-list, .episodes, " +
-                ".related-posts, .blog-pager, #Blog1, #comments"
+                ".related-posts, .blog-pager, #Blog1"
         )
         val anchors = (roots.flatMap { it.select("a[href]") } + doc.select("a[href]"))
             .distinctBy { absoluteUrl(it.attr("href"), pageUrl).orEmpty() }
-        for (anchor in anchors) add(anchor.attr("href"), anchor.cardTitle())
+        for (anchor in anchors) if (!anchor.isCommunityElement()) add(anchor.attr("href"), anchor.cardTitle())
 
         // Blogger labels are the site's canonical series grouping. Query only the
         // matching label/feed; do not crawl the global archive page by page.
