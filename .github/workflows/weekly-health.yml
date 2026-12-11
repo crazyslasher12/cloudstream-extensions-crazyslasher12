@@ -7,6 +7,7 @@ on:
       - ".github/workflows/weekly-health.yml"
       - "**/src/main/**"
       - "build.gradle.kts"
+      - "**/build.gradle.kts"
       - "settings.gradle.kts"
       - "gradle/**"
   schedule:
