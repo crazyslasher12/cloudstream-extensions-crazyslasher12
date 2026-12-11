@@ -17,12 +17,29 @@ class OngoingDonghuaProvider : MainAPI() {
  override val mainPage=mainPageOf(
         "" to "Home",
         "ongoing" to "Ongoing",
-        "movies" to "Movies"
+        "movies-ovas" to "Movies & OVAs",
+        "donghua-list" to "Full Catalogue (A–Z)"
  )
  private fun abs(raw:String,base:String=mainUrl):String? {
   val v=raw.trim().replace("&amp;","&")
   if(v.isBlank()||v.startsWith("#")||v.startsWith("javascript:",true)||v.startsWith("data:",true)) return null
   return runCatching { URI(base).resolve(v).toString() }.getOrNull()?.takeIf { it.startsWith("http") }
+ }
+ private fun isContentPageUrl(raw:String):Boolean {
+  val uri=runCatching { URI(raw) }.getOrNull()?:return false
+  val ownHost=runCatching { URI(mainUrl).host.orEmpty() }.getOrDefault("")
+  if(!uri.scheme.equals("https",true)&&!uri.scheme.equals("http",true)) return false
+  if(!uri.host.equals(ownHost,true)) return false
+  val path=uri.path.orEmpty().lowercase().trimEnd('/')
+  if(path.isBlank()||path=="/") return false
+  if(path.startsWith("/blog/")||path.startsWith("/web/")||path.startsWith("/my/")||
+   path.startsWith("/profile/")||path.startsWith("/author/")||path.startsWith("/forum/")||
+   path.startsWith("/shop/")||path.startsWith("/tag/")||path.startsWith("/category/")) return false
+  if(path in setOf("/ongoing","/movies-ovas","/donghua-list","/contactus","/about-us","/privacy-policy","/terms-and-conditions","/login","/signup","/search")) return false
+  // OngoingDonghua's series and episode pages are single-slug Odoo routes.
+  // Reject nested account, blog, comment, and utility paths rather than
+  // turning profile avatars or community posts into catalogue entries.
+  return path.count { it=='/' }==1
  }
  private fun title(e:Element):String = e.selectFirst(".tt,.entry-title,.post-title,h2,h3")?.text()?.trim()?.takeIf { it.isNotBlank() }
   ?: e.selectFirst("img")?.let { it.attr("alt").ifBlank { it.attr("title") } }?.takeIf { it.isNotBlank() }
@@ -35,13 +52,13 @@ class OngoingDonghuaProvider : MainAPI() {
   val d=org.jsoup.Jsoup.parse(html,page); val out=linkedMapOf<String,SearchResponse>()
   for(e in d.select("article.bs,article,.item,.swiper-slide,.anime-card,.series-item,.post,.listupd > div")){
    val a=e.selectFirst("a[href]")?:continue; val u=abs(a.attr("href"),page)?:continue
-   if(u==mainUrl||u.contains("/genre")||u.contains("/page/")||u.contains("/tag/")) continue
+   if(!isContentPageUrl(u)) continue
    val t=title(e).ifBlank { a.text().trim() }; if(t.isBlank()||t.length>180) continue
    out.putIfAbsent(u,newAnimeSearchResponse(t,u){ posterUrl=poster(e,page); addDubStatus(dubExist=false,subExist=true) })
   }
   if(out.isEmpty()) for(a in d.select("a[href]")){
    val u=abs(a.attr("href"),page)?:continue; val t=a.text().trim().ifBlank { a.attr("title") }
-   if(t.length in 2..150 && (u.contains("/anime/")||u.contains("/watch/")||u.contains("-episode-")||u.contains("-season")))
+   if(t.length in 2..150 && isContentPageUrl(u))
     out.putIfAbsent(u,newAnimeSearchResponse(t,u){addDubStatus(dubExist=false,subExist=true)})
   }
   return out.values.toList()
