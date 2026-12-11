@@ -8,4 +8,4 @@ include("DonghuaWorld")
 include("NarulDonghua")
 include("ChineseAnimeTV")
 include("MyDonghua")
-
+include("Anime4i")
