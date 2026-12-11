@@ -2,7 +2,6 @@ package com.crazyslasher.misterdonghua
 
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
-import org.json.JSONObject
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import java.net.URLEncoder
@@ -220,124 +219,6 @@ class MisterDonghuaProvider : MainAPI() {
         }
     }
 
-    // Dailymotion compatibility adapter. It mirrors CloudStream's own metadata
-    // endpoint and HLS selection, but explicitly carries the embed referer onto
-    // the playback link (the built-in extractor currently leaves that field blank).
-    private suspend fun loadDailymotionLinks(
-        candidate: String,
-        subtitleCallback: (SubtitleFile) -> Unit,
-        callback: (ExtractorLink) -> Unit
-    ): Boolean {
-        val videoId = Regex(
-            """(?:[?&]video=|/(?:video|embed/video|crawler/video)/)([kx][A-Za-z0-9]+)""",
-            RegexOption.IGNORE_CASE
-        ).find(candidate)?.groupValues?.getOrNull(1) ?: return false
-
-        val embedUrl = when {
-            candidate.contains("geo.dailymotion.com", true) ->
-                "https://www.dailymotion.com/embed/video/$videoId"
-            candidate.contains("/crawler/video/", true) ->
-                "https://www.dailymotion.com/video/$videoId"
-            else -> candidate
-        }
-        val metadataUrl = "https://www.dailymotion.com/player/metadata/video/$videoId"
-        val response = runCatching {
-            app.get(metadataUrl, referer = embedUrl).text
-        }.getOrNull()?.takeIf { it.isNotBlank() } ?: return false
-        val metadata = runCatching { JSONObject(response) }.getOrNull() ?: return false
-
-        var found = false
-        val qualities = metadata.optJSONObject("qualities")?.optJSONArray("auto")
-            ?: return false
-        for (index in 0 until qualities.length()) {
-            val quality = qualities.optJSONObject(index) ?: continue
-            val streamUrl = quality.optString("url").takeIf {
-                it.startsWith("https://") || it.startsWith("http://")
-            } ?: continue
-            if (!streamUrl.contains(".m3u8", true)) continue
-
-            callback(
-                newExtractorLink(name, "Dailymotion", streamUrl, ExtractorLinkType.M3U8) {
-                    this.referer = embedUrl
-                    this.quality = Qualities.Unknown.value
-                }
-            )
-            found = true
-        }
-
-        // Keep subtitles from the same metadata response, just like CloudStream's
-        // native Dailymotion extractor.
-        val subtitleData = metadata.optJSONObject("subtitles")?.optJSONObject("data")
-        if (subtitleData != null) {
-            val keys = subtitleData.keys()
-            while (keys.hasNext()) {
-                val language = keys.next()
-                val subtitle = subtitleData.optJSONObject(language) ?: continue
-                val label = subtitle.optString("label").ifBlank { language }
-                val urls = subtitle.optJSONArray("urls") ?: continue
-                for (index in 0 until urls.length()) {
-                    val subtitleUrl = urls.optString(index)
-                    if (subtitleUrl.startsWith("https://") || subtitleUrl.startsWith("http://")) {
-                        subtitleCallback(newSubtitleFile(label, subtitleUrl))
-                    }
-                }
-            }
-        }
-        return found
-    }
-
-    // Isolated compatibility adapter for Mister Donghua's original Rumble server.
-    // The site supplies the Rumble embed; this asks Rumble for its own HLS variants.
-    // All other hosts continue through CloudStream's built-in extractors.
-    private suspend fun loadRumbleLinks(
-        candidate: String,
-        callback: (ExtractorLink) -> Unit
-    ): Boolean {
-        val embedId = Regex(
-            """rumble\.com/embed/(v[a-z0-9]+)""",
-            RegexOption.IGNORE_CASE
-        ).find(candidate)?.groupValues?.getOrNull(1) ?: return false
-
-        val embedUrl = "https://rumble.com/embedJS/u3/?request=video&ver=2&v=" +
-            URLEncoder.encode(embedId, "UTF-8")
-        val response = runCatching {
-            app.get(embedUrl, referer = "https://rumble.com/").text.trim()
-        }.getOrNull()?.takeIf { it.isNotBlank() && it != "false" && !it.startsWith("<") }
-            ?: return false
-        val root = runCatching { JSONObject(response) }.getOrNull() ?: return false
-
-        val streams = linkedMapOf<String, String>()
-        val hlsVariants = root.optJSONObject("ua")?.optJSONObject("hls")
-        if (hlsVariants != null) {
-            val keys = hlsVariants.keys()
-            while (keys.hasNext()) {
-                val key = keys.next()
-                val streamUrl = hlsVariants.optJSONObject(key)?.optString("url").orEmpty()
-                if (streamUrl.startsWith("https://") || streamUrl.startsWith("http://")) {
-                    streams.putIfAbsent(key.ifBlank { "Rumble" }, streamUrl)
-                }
-            }
-        }
-
-        val fallbackUrl = root.optJSONObject("u")?.optJSONObject("hls")?.optString("url").orEmpty()
-        if (fallbackUrl.startsWith("https://") || fallbackUrl.startsWith("http://")) {
-            streams.putIfAbsent("Rumble", fallbackUrl)
-        }
-
-        var emitted = false
-        for ((label, streamUrl) in streams) {
-            callback(
-                newExtractorLink(name, "Rumble $label", streamUrl) {
-                    this.type = ExtractorLinkType.M3U8
-                    this.referer = "https://rumble.com/"
-                    this.quality = Qualities.Unknown.value
-                }
-            )
-            emitted = true
-        }
-        return emitted
-    }
-
     // Mister Donghua's mirror selector follows the established AnimeStream pattern:
     // each option value can be a URL to a separate /v/<server>/ page, not Base64.
     // Fetch that mirror page, then read the actual player iframe or schema.org embed URL.
@@ -357,8 +238,11 @@ class MisterDonghuaProvider : MainAPI() {
         val urls = linkedSetOf<String>()
         // Prefer the real player container so unrelated ad iframes are never mistaken for streams.
         mirrorDocument.select(
-            "#embed_holder iframe[src], #pembed iframe[src], .player-embed iframe[src], " +
-                "#embed_holder video[src], #embed_holder source[src]"
+            "#embed_holder iframe[src], #embed_holder iframe[data-src], " +
+                "#pembed iframe[src], #pembed iframe[data-src], " +
+                ".player-embed iframe[src], .player-embed iframe[data-src], " +
+                "#embed_holder video[src], #embed_holder video[data-src], " +
+                "#embed_holder source[src]"
         ).forEach { element ->
             val raw = element.attr("src").ifBlank { element.attr("data-src") }
             fixUrlNull(raw)?.let(urls::add)
@@ -376,105 +260,56 @@ class MisterDonghuaProvider : MainAPI() {
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         val document = app.get(data, referer = mainUrl).document
-        val candidates = linkedSetOf<String>()
 
-        fun addCandidate(raw: String?) {
-            if (raw.isNullOrBlank()) return
-            val url = fixUrlNull(raw.trim().replace("&amp;", "&")) ?: return
-            if (url.startsWith("http", true)) candidates.add(url)
-        }
-
-        // Read the site's actual server selector. The option value is commonly a
-        // /v/1/, /v/2/, etc. mirror-page URL; data-em anchors are also supported
-        // by the shared AnimeStream implementation.
-        val mirrors = document.select(
-            "select.mirror > option[data-index], .mobius select option[data-index], " +
-                "ul.mirror a[data-em]"
+        // Follow the server Mister Donghua has actually selected. Do not scrape
+        // every option, page iframe, or advertisement and accidentally offer a
+        // different upload for the requested episode.
+        val selectedOption = document.selectFirst(
+            "select.mirror option[selected], .mobius select option[selected]"
+        ) ?: document.selectFirst(
+            "select.mirror option[data-index], .mobius select option[data-index]"
         )
-        for (mirror in mirrors) {
-            val value = if (mirror.tagName() == "option") mirror.attr("value") else mirror.attr("data-em")
-            if (value.isBlank()) continue
-            resolveMirrorPage(value, data).forEach(::addCandidate)
+
+        val selectedAnchor = if (selectedOption == null) {
+            document.selectFirst("ul.mirror a[data-em].active, ul.mirror a[data-em][aria-selected=true]")
+                ?: document.selectFirst("ul.mirror a[data-em]")
+        } else null
+
+        val mirrorValue = selectedOption?.attr("value")
+            ?.takeIf { it.isNotBlank() }
+            ?: selectedAnchor?.attr("data-em")?.takeIf { it.isNotBlank() }
+
+        val playerUrls = if (mirrorValue != null) {
+            resolveMirrorPage(mirrorValue, data)
+        } else {
+            emptyList()
         }
 
-        // Also retain any player already embedded directly in the episode page.
-        document.select("meta[itemprop=embedUrl], meta[itemprop=contentUrl]").forEach {
-            addCandidate(it.attr("content"))
-        }
-        document.select(
-            "#embed_holder iframe[src], #pembed iframe[src], .player-embed iframe[src], " +
+        // Some theme variants render the selected player's embed directly on
+        // the episode page instead of using a separate /v/<server>/ page.
+        val directPlayer = document.selectFirst(
+            "#embed_holder iframe[src], #embed_holder iframe[data-src], " +
+                "#pembed iframe[src], #pembed iframe[data-src], " +
+                ".player-embed iframe[src], .player-embed iframe[data-src], " +
                 "#embed_holder video[src], #embed_holder source[src]"
-        ).forEach { element ->
-            addCandidate(element.attr("src").ifBlank { element.attr("data-src") })
+        )
+        val directUrl = directPlayer?.let {
+            fixUrlNull(it.attr("src").ifBlank { it.attr("data-src") })
         }
 
-        // Match the established DonghuaStream/Phisher pattern: read the player
-        // iframe from the site's selected server, preserve that exact URL, and
-        // hand it directly to CloudStream's extractor with the iframe as referer.
-        // CloudStream's GeoDailymotion extractor already understands Geo URLs;
-        // its Dailymotion extractor also understands /video/ and crawler/video paths.
-        document.select("select option[value], [data-default-embed], [data-embed]").forEach { element ->
-            val encoded = element.attr("value")
-                .ifBlank { element.attr("data-default-embed") }
-                .ifBlank { element.attr("data-embed") }
-            if (encoded.isBlank()) return@forEach
+        val candidate = playerUrls.firstOrNull() ?: directUrl
+            ?: document.selectFirst("meta[itemprop=embedUrl], meta[itemprop=contentUrl]")
+                ?.attr("content")?.let(::fixUrlNull)
+            ?: return false
 
-            addCandidate(encoded)
-            val decoded = runCatching { base64Decode(encoded) }.getOrNull().orEmpty()
-            if (decoded.isNotBlank()) {
-                val decodedDoc = Jsoup.parse(decoded, data)
-                decodedDoc.select("iframe[src], iframe[data-src], video[src], source[src]").forEach { frame ->
-                    addCandidate(frame.attr("src").ifBlank { frame.attr("data-src") })
-                }
-                Regex("""https?://[^\s"'<>]+""").findAll(decoded).forEach { match ->
-                    addCandidate(match.value)
-                }
-            }
-        }
-
-        document.select(
-            "iframe[src], iframe[data-src], iframe[data-lazy-src], " +
-                "video[src], video[data-src], source[src], " +
-                "[data-embed-url], [data-default-embed]"
-        ).forEach { element ->
-            listOf("src", "data-src", "data-lazy-src", "data-embed-url", "data-default-embed")
-                .map { element.attr(it) }
-                .filter { it.isNotBlank() }
-                .forEach(::addCandidate)
-        }
-
-        var found = false
-        for (candidate in candidates) {
-            when {
-                candidate.contains("rumble.com/embed/", true) -> {
-                    found = loadRumbleLinks(candidate, callback) || found
-                }
-                candidate.contains("dailymotion.com", true) -> {
-                    // Try the source's single Dailymotion video through the
-                    // CloudStream-compatible metadata endpoint, with playback
-                    // referer retained. Fall back to the native extractor only
-                    // if the metadata adapter cannot resolve that candidate.
-                    val resolved = loadDailymotionLinks(candidate, subtitleCallback, callback)
-                    found = resolved || found
-                    if (!resolved) {
-                        found = loadExtractor(
-                            candidate,
-                            referer = data,
-                            subtitleCallback,
-                            callback
-                        ) || found
-                    }
-                }
-                else -> {
-                    found = loadExtractor(
-                        candidate,
-                        referer = data,
-                        subtitleCallback,
-                        callback
-                    ) || found
-                }
-            }
-        }
-        return found
+        // Keep the provider thin: pass the exact selected iframe URL once to
+        // CloudStream's native extractor, with that iframe as its own referer.
+        // No host-specific stream reconstruction or guessed audio handling.
+        return loadExtractor(
+            candidate,
+            referer = candidate,
+            subtitleCallback,
+            callback
+        )
     }
 }
