@@ -8,6 +8,10 @@ import org.jsoup.nodes.Element
 import java.net.URLEncoder
 
 class LMANIMEProvider : MainAPI() {
+ private fun Element.isCommunityElement():Boolean = closest(
+  "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,.sidebar,.widget_recent_comments,nav,footer"
+ ) != null
+
     override var mainUrl = "https://lmanime.com"
     override var name = "LMANIME"
     override var lang = "en"
@@ -26,7 +30,7 @@ class LMANIMEProvider : MainAPI() {
     )
 
     private fun Element.poster(): String? {
-        val img = selectFirst("img") ?: return null
+        val img = select("img").firstOrNull { !it.isCommunityElement() } ?: return null
         val raw = listOf("data-src", "data-lazy-src", "data-original", "src")
             .firstNotNullOfOrNull { key ->
                 img.attr(key).trim().takeIf { it.isNotBlank() && !it.startsWith("data:") }
@@ -35,6 +39,7 @@ class LMANIMEProvider : MainAPI() {
     }
 
     private fun Element.toResult(): SearchResponse? {
+        if (isCommunityElement()) return null
         val anchor = if (tagName() == "a") this
             else selectFirst("a.tip, a[itemprop=url], a[href]") ?: return null
         val href = fixUrlNull(anchor.attr("href")) ?: return null
@@ -135,6 +140,7 @@ class LMANIMEProvider : MainAPI() {
         )
         val links = listLinks.ifEmpty { document.select("a[href*='-episode-']") }
         return links.mapNotNull { anchor ->
+            if (anchor.isCommunityElement()) return@mapNotNull null
             val href = fixUrlNull(anchor.attr("href")) ?: return@mapNotNull null
             if (!href.contains("-episode-", true)) return@mapNotNull null
             val label = anchor.attr("title").ifBlank { anchor.text() }.trim()
@@ -170,7 +176,7 @@ class LMANIMEProvider : MainAPI() {
                 "#singlepisode .headlist .det h2 a, #singlepisode .headlist .det h3 a, " +
                     ".naveps .nvsc a, .navepsx .nvsc a"
             ) ?: document.select("a[href]").firstOrNull {
-                it.text().contains("All Episodes", true)
+                !it.isCommunityElement() && it.text().contains("All Episodes", true)
             })?.attr("href")?.let { fixUrl(it) }
                 ?.takeIf { it.isNotBlank() && !it.contains("-episode-", true) }
                 ?: url.replace(Regex("(?i)-episode-\\d+.*$"), "/")
