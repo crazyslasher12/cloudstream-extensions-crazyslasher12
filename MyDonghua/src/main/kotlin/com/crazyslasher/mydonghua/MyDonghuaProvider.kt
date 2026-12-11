@@ -17,9 +17,13 @@ class MyDonghuaProvider : MainAPI() {
  override val hasQuickSearch=true
  override val supportedTypes=setOf(TvType.Anime,TvType.OVA,TvType.Movie)
  override val mainPage=mainPageOf(
-        "" to "Latest Release",
-        "anime/" to "All Donghua",
-        "completed/" to "Completed"
+        "hot-anime" to "Hot Anime",
+        "latest-release" to "Latest Release",
+        "new-series" to "New Series",
+        "trending-series" to "Trending Series",
+        "ongoing-anime" to "Ongoing Anime",
+        "completed-anime" to "Completed Series",
+        "az-list" to "All Donghua"
  )
  private fun abs(raw:String,base:String=mainUrl):String? {
   val v=raw.trim().replace("&amp;","&")
@@ -51,9 +55,53 @@ class MyDonghuaProvider : MainAPI() {
   }
   return out.values.toList()
  }
+ private fun sectionCards(html:String,page:String,heading:String):List<SearchResponse>{
+  val d=org.jsoup.Jsoup.parse(html,page)
+  val h=d.select("h1,h2,h3,h4").firstOrNull { it.text().trim().equals(heading,true) }?:return emptyList()
+  var node:Element?=h
+  var links:List<Element> = emptyList()
+  while(node!=null){
+   val candidates=node.select("a[href*='/donghua/']").filterNot { it.isCommunityElement() }
+   if(candidates.isNotEmpty()&&candidates.size<=80){links=candidates;break}
+   node=node.parent()
+  }
+  val out=linkedMapOf<String,SearchResponse>()
+  for(a in links){
+   val u=abs(a.attr("href"),page)?:continue
+   if(!u.contains("/donghua/"))continue
+   val card=a.closest("article")?:a.parent()?.parent()?:a.parent()?:a
+   val t=title(card).ifBlank { a.attr("title").ifBlank { a.text().trim() } }
+   if(t.isBlank()||t.length>180)continue
+   out.putIfAbsent(u,newAnimeSearchResponse(t,u){
+    posterUrl=poster(card,page)
+    addDubStatus(dubExist=false,subExist=true)
+   })
+  }
+  return out.values.toList()
+ }
  override suspend fun getMainPage(page:Int,request:MainPageRequest):HomePageResponse{
-  val p=request.data.trim('/'); val u=when {page<=1&&p.isBlank()->"$mainUrl/";page<=1->"$mainUrl/$p";p.isBlank()->"$mainUrl/page/$page/";else->"$mainUrl/$p/page/$page/"}
-  val d=app.get(u,referer=mainUrl).document; val items=cards(d.toString(),u)
+  val data=request.data.trim('/')
+  val homeSections=setOf("hot-anime","latest-release","new-series","trending-series")
+  if(data in homeSections){
+   if(page>1)return newHomePageResponse(request.name,emptyList(),false)
+   val html=app.get("$mainUrl/",referer=mainUrl).text
+   val heading=when(data){
+    "hot-anime"->"Hot Anime"
+    "latest-release"->"Latest Release"
+    "new-series"->"New Series"
+    else->"Trending Series"
+   }
+   return newHomePageResponse(request.name,sectionCards(html,"$mainUrl/",heading),false)
+  }
+  val route=when(data){
+   "ongoing-anime"->"ongoing-anime"
+   "completed-anime"->"completed-anime"
+   "az-list"->"az-list"
+   else->""
+  }
+  val u=if(route.isBlank()) "$mainUrl/" else "$mainUrl/$route"
+  val d=app.get(if(page<=1)u else "$u/page/$page/",referer=mainUrl).document
+  val items=cards(d.toString(),u)
   return newHomePageResponse(request.name,items,d.selectFirst("a.next,a[rel=next],.pagination a")!=null||items.size>=12)
  }
  override suspend fun search(query:String):List<SearchResponse>{
