@@ -205,12 +205,20 @@ class ChineseAnimeTVProvider : MainAPI() {
   suspend fun scanPage(page:String):Set<String> {
    val out = linkedSetOf<String>()
    val doc = runCatching { app.get(page,referer=if(page==start) mainUrl else start).document }.getOrNull() ?: return out
-   doc.select("iframe,video,source,embed,object,track,select option,[data-em],[data-embed],[data-url],[data-link],[data-server],[data-player],[onclick],a[href]").forEach { el ->
+   doc.select("iframe,video,source,embed,object,track,select option,[data-em],[data-embed],[data-url],[data-link],[data-server],[data-player],[data-iframe],[data-video],[data-embed-url],[data-host],[data-content],[data-src],[onclick],a[href],button").forEach { el ->
     if(el.isPlayerNoise()) return@forEach
     val attrs = listOf("src","data-src","data-lazy-src","data-url","data-embed","data-em","data-link","data-iframe","data-video","data-server","data-embed-url","data-player","data-host","value","href","onclick","content")
     val playerContext = el.parents().any { parent ->
-     parent.id().lowercase() in setOf("player","embed","embed_holder","pembed") ||
-      parent.classNames().any { it.lowercase() in setOf("player","player-embed","video-player","server","servers","mirror","player-list","player-options","server-tabs","watch-options","mobius","embed") }
+     val id = parent.id().lowercase()
+     id in setOf("player","embed","embed_holder","pembed") ||
+      listOf("player","server","mirror","embed","watch-option","watch-option","video-container")
+       .any { token -> id.contains(token) } ||
+      parent.classNames().any { className ->
+       val token = className.lowercase()
+       token in setOf("player","player-embed","video-player","server","servers","mirror","player-list","player-options","server-tabs","watch-options","mobius","embed") ||
+        listOf("player","server","mirror","embed","watch-option","video-container")
+         .any { part -> token.contains(part) }
+      }
     }
     for (key in attrs) {
      val raw = el.attr(key).trim()
