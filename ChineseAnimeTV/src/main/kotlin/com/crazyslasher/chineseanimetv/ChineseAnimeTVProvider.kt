@@ -6,6 +6,10 @@ import org.jsoup.nodes.Element
 import java.net.URI
 import java.net.URLEncoder
 class ChineseAnimeTVProvider : MainAPI() {
+ private fun Element.isCommunityElement():Boolean = closest(
+  "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,.sidebar,.widget_recent_comments,nav,footer"
+ ) != null
+
  override var mainUrl="https://chineseanimetv.com"
  override var name="ChineseAnimeTV"
  override var lang="en"
@@ -25,7 +29,7 @@ class ChineseAnimeTVProvider : MainAPI() {
   ?: e.selectFirst("img")?.let { it.attr("alt").ifBlank { it.attr("title") } }?.takeIf { it.isNotBlank() }
   ?: e.selectFirst("a[title]")?.attr("title")?.takeIf { it.isNotBlank() } ?: e.selectFirst("a")?.text()?.trim().orEmpty()
  private fun poster(e:Element,b:String):String? {
-  val i=e.selectFirst("img")?:return null
+  val i=e.select("img").firstOrNull { !it.isCommunityElement() }?:return null
   return abs(listOf("data-src","data-lazy-src","data-original","src").map { i.attr(it) }.firstOrNull { it.isNotBlank() }.orEmpty(),b)
  }
  private fun cards(html:String,page:String):List<SearchResponse>{
@@ -35,6 +39,7 @@ class ChineseAnimeTVProvider : MainAPI() {
   val selectors=listOf(".listupd > article",".listupd article.bs",".listupd .bs",".listupd .bsx",".anime-card",".series-item")
   val cards=selectors.firstNotNullOfOrNull { selector -> d.select(selector).takeIf { it.isNotEmpty() } } ?: emptyList()
   for(e in cards){
+    if(e.isCommunityElement()) continue
    val a=e.selectFirst("a.tip[href],a.bsx[href],a[href]")?:continue
    val u=abs(a.attr("href"),page)?:continue
    if(u==mainUrl||u.contains("/genre")||u.contains("/page/")||u.contains("/tag/")||u.contains("/author/")||u.contains("/category/")) continue
@@ -65,8 +70,10 @@ class ChineseAnimeTVProvider : MainAPI() {
   val plot=d.selectFirst("meta[property=og:description]")?.attr("content")?:d.selectFirst(".entry-content,.description,.desc,.synopsis")?.text()
   val nodes=d.select(".eplister li,.episodelist li,.episodes-list li,.episode-list a,.episodes a,.list-episode a,.ep-list a,.listupd article.bs,a[href*='/watch/'],a[href*='-episode-'],a[href*='/episode-']")
   val eps=nodes.mapNotNull { n ->
+    if(n.isCommunityElement()) return@mapNotNull null
    val a=if(n.tagName()=="a")n else n.selectFirst("a[href]")?:return@mapNotNull null
-   val href=abs(a.attr("href"),u)?:return@mapNotNull null
+   if(a.isCommunityElement()) return@mapNotNull null
+    val href=abs(a.attr("href"),u)?:return@mapNotNull null
    if(href==u||href.contains("/genre")||href.contains("/page/"))return@mapNotNull null
    val nm=n.selectFirst(".epl-title,.ep-title,.title,h3,h4")?.text()?.trim()?.takeIf { it.isNotBlank() }?:a.attr("title").ifBlank { a.text() }.trim()
    val num=Regex("""(?i)(?:episode|ep\.?|e)\s*0*(\d+(?:\.\d+)?)""").find(nm+" "+href)?.groupValues?.getOrNull(1)?.toDoubleOrNull()
@@ -133,6 +140,7 @@ class ChineseAnimeTVProvider : MainAPI() {
   }
   val firstDoc = runCatching { app.get(start,referer=mainUrl).document }.getOrNull() ?: return false
   firstDoc.select("a[href]").forEach { a ->
+    if(a.isCommunityElement()) return@forEach
    val href = abs(a.attr("href"),start) ?: return@forEach
    if (href == start || !href.startsWith(mainUrl,true)) return@forEach
    val label = (a.text()+" "+a.attr("title")).trim()
