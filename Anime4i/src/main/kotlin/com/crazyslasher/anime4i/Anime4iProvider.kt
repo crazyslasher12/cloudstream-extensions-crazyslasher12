@@ -13,6 +13,10 @@ class Anime4iProvider : MainAPI() {
   "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,.sidebar,.widget_recent_comments,nav,footer"
  ) != null
 
+    private fun Element.isPlayerNoise(): Boolean = closest(
+        "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.comment-meta,.comment-content,.comment-form,.wpdiscuz,#wpdcom,.disqus,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,.sidebar,.widget_recent_comments,footer"
+    ) != null
+
     override var mainUrl = "https://anime4i.com"
     override var name = "Anime4i"
     override var lang = "en"
@@ -172,7 +176,7 @@ class Anime4iProvider : MainAPI() {
             "iframe[src], iframe[data-src], video[src], video source[src], select option, " +
                 ".server a, .servers a, .mirror a, .player-list a, [data-em], [data-embed], " +
                 "[data-url], [data-link], [data-src]"
-        ).filterNot { it.isCommunityElement() }.forEach { element ->
+        ).filterNot { it.isPlayerNoise() }.forEach { element ->
             val raw = listOf("src", "data-src", "data-em", "data-embed", "data-url", "data-link", "value", "href")
                 .firstNotNullOfOrNull { element.attr(it).trim().takeIf(String::isNotBlank) } ?: return@forEach
             if (raw.startsWith("http", true) || raw.startsWith("//") || raw.startsWith("/")) {
