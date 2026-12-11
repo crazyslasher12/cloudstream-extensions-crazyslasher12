@@ -42,10 +42,12 @@ class MyDonghuaProvider : MainAPI() {
   // Only inspect the site's actual catalogue cards. A page-wide anchor fallback
   // can turn comment authors, avatars, and sidebar links into fake anime results.
   val selectors=listOf(".listupd > article",".listupd article.bs",".listupd .bs",".listupd .bsx",".listupd .item",".anime-list article",".anime-card")
-  val cards=selectors.firstNotNullOfOrNull { selector -> d.select(selector).takeIf { it.isNotEmpty() } } ?: emptyList()
+  val primary=selectors.firstNotNullOfOrNull { selector -> d.select(selector).takeIf { it.isNotEmpty() } }
+  val cards=primary?:d.select("a[href*='/donghua/']").filterNot { it.isCommunityElement() }
+   .map { it.closest("article")?:it.parent()?.parent()?:it.parent()?:it }.distinctBy { it.outerHtml() }
   for(e in cards){
    if(e.isCommunityElement()) continue
-   val a=e.selectFirst("a.tip[href],a.bsx[href],a[href]")?:continue
+   val a=if(e.tagName()=="a")e else e.selectFirst("a.tip[href],a.bsx[href],a[href]")?:continue
    if(a.isCommunityElement()) continue
    val u=abs(a.attr("href"),page)?:continue
    if(u==mainUrl||u.contains("/genre")||u.contains("/page/")||u.contains("/tag/")||u.contains("/author/")||u.contains("/category/")) continue
@@ -118,17 +120,39 @@ class MyDonghuaProvider : MainAPI() {
    ?:d.selectFirst("meta[property=og:title]")?.attr("content")?.trim()?.takeIf { it.isNotBlank() }?:return null
   val p=abs(d.selectFirst("meta[property=og:image]")?.attr("content").orEmpty(),u)
   val plot=d.selectFirst("meta[property=og:description]")?.attr("content")?:d.selectFirst(".entry-content,.description,.desc,.synopsis")?.text()
-  val nodes=d.select(".eplister li,.episodelist li,.episodes-list li,.episode-list a,.episodes a,.list-episode a,.ep-list a,.listupd article.bs,a[href*='/watch/'],a[href*='-episode-'],a[href*='/episode-']")
-  val eps=nodes.mapNotNull { n ->
-   if(n.isCommunityElement()) return@mapNotNull null
-   val a=if(n.tagName()=="a")n else n.selectFirst("a[href]")?:return@mapNotNull null
+  fun episodeNumber(url:String,label:String):Int? =
+   Regex("""(?i)(?:episode|ep\.?)[^0-9]*(\d+(?:\.\d+)?)""").find(label)
+    ?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
+    ?: Regex("""(?i)(?:-episode-|/episode/|/ep/)(\d+(?:\.\d+)?)""").find(url)
+     ?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
+    ?: Regex("""(?i)(?:^|[/_-])ep[-_ ]?(\d+(?:\.\d+)?)(?:[/_.-]|$)""").find(url)
+     ?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
+  val rowNodes=d.select(".eplister li,.episodelist li,.episodes-list li,.episode-list li,.episodes li,.list-episode li,.ep-list li")
+  val rowEpisodes=rowNodes.mapNotNull { row ->
+   if(row.isCommunityElement()) return@mapNotNull null
+   val a=row.selectFirst("a[href]")?:return@mapNotNull null
    if(a.isCommunityElement()) return@mapNotNull null
    val href=abs(a.attr("href"),u)?:return@mapNotNull null
+   val host=runCatching { URI(href).host.orEmpty().lowercase() }.getOrDefault("")
+   val own=runCatching { URI(mainUrl).host.orEmpty().lowercase() }.getOrDefault("")
+   if(host.isNotBlank()&&own.isNotBlank()&&host.removePrefix("www.")!=own.removePrefix("www.")) return@mapNotNull null
+   val label=listOf(a.attr("title"),a.text(),row.text()).firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+   val number=episodeNumber(href,label)?:return@mapNotNull null
+   newEpisode(href){name=label.ifBlank { "Episode $number" };episode=number;posterUrl=p}
+  }
+  val fallbackEpisodes=d.select("a[href*='/watch/'],a[href*='-episode-'],a[href*='/episode/'],a[href*='/ep/']").mapNotNull { a ->
+   if(a.isCommunityElement()) return@mapNotNull null
+   val href=abs(a.attr("href"),u)?:return@mapNotNull null
+   val host=runCatching { URI(href).host.orEmpty().lowercase() }.getOrDefault("")
+   val own=runCatching { URI(mainUrl).host.orEmpty().lowercase() }.getOrDefault("")
+   if(host.isNotBlank()&&own.isNotBlank()&&host.removePrefix("www.")!=own.removePrefix("www.")) return@mapNotNull null
    if(href==u||href.contains("/genre")||href.contains("/page/"))return@mapNotNull null
-   val nm=n.selectFirst(".epl-title,.ep-title,.title,h3,h4")?.text()?.trim()?.takeIf { it.isNotBlank() }?:a.attr("title").ifBlank { a.text() }.trim()
-   val num=Regex("""(?i)(?:episode|ep\.?|e)\s*0*(\d+(?:\.\d+)?)""").find(nm+" "+href)?.groupValues?.getOrNull(1)?.toDoubleOrNull()
-   newEpisode(href){name=nm.ifBlank { "Episode" };episode=num?.toInt();posterUrl=p}
-  }.distinctBy { it.data }
+   val label=a.attr("title").ifBlank { a.text() }.trim()
+   val number=episodeNumber(href,label)?:return@mapNotNull null
+   newEpisode(href){name=label.ifBlank { "Episode $number" };episode=number;posterUrl=p}
+  }
+  val eps=(rowEpisodes+fallbackEpisodes).distinctBy { it.data }
+   .sortedWith(compareByDescending<Episode> { it.episode?:-1 }.thenBy { it.name?: "" })
   if(eps.isNotEmpty())return newTvSeriesLoadResponse(t,u,TvType.Anime,eps.sortedByDescending { it.episode?:0 }){posterUrl=p;this.plot=plot}
   return newMovieLoadResponse(t,u,TvType.Movie,u){posterUrl=p;this.plot=plot}
  }
