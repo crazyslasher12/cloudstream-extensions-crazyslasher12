@@ -3,6 +3,7 @@ package com.crazyslasher.donghuazone
 import android.util.Base64
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
+import org.json.JSONObject
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import org.jsoup.parser.Parser
@@ -285,6 +286,14 @@ class DonghuaZoneProvider : MainAPI() {
         val doc = Jsoup.parse(html, base)
         val urls = linkedSetOf<String>()
 
+        // Some Blogger player buttons keep the Rumble embed URL in JavaScript
+        // rather than a literal iframe attribute. Recover only Rumble embed URLs.
+        Regex("""https?:(?:\\\\/\\\\/|//)[^\\\\s\\\"'<>]*rumble\\\\.com\\\\/embed\\\\/(v[a-z0-9]+)""", RegexOption.IGNORE_CASE)
+            .findAll(html).forEach { match ->
+                val id = match.groupValues.getOrNull(1).orEmpty()
+                if (id.isNotBlank()) urls.add("https://rumble.com/embed/$id")
+            }
+
         for (element in doc.select(
             "iframe[src], iframe[data-src], iframe[data-lazy-src], video[src], " +
                 "video source[src], source[src], a[href]"
@@ -307,6 +316,49 @@ class DonghuaZoneProvider : MainAPI() {
         val value = label.lowercase()
         return value.contains("english") || value.contains("eng sub") ||
             value.contains("multi sub") || value.contains("multi-sub")
+    }
+
+    // Rumble is not consistently handled by CloudStream's generic iframe extractor.
+    // Resolve the public embed through Rumble's own embedJS endpoint and expose its
+    // advertised HLS variants directly, as done in the working ChineseAnime provider.
+    private suspend fun loadRumbleLinks(candidate: String, callback: (ExtractorLink) -> Unit): Boolean {
+        val embedId = Regex(
+            """rumble\\.com/embed/(v[a-z0-9]+)""",
+            RegexOption.IGNORE_CASE
+        ).find(candidate)?.groupValues?.getOrNull(1) ?: return false
+        val embedUrl = "https://rumble.com/embedJS/u3/?request=video&ver=2&v=" +
+            URLEncoder.encode(embedId, "UTF-8")
+        val response = runCatching {
+            app.get(embedUrl, referer = "https://rumble.com/").text.trim()
+        }.getOrNull()?.takeIf { it.isNotBlank() && it != "false" && !it.startsWith("<") }
+            ?: return false
+        val root = runCatching { JSONObject(response) }.getOrNull() ?: return false
+        val streams = linkedMapOf<String, String>()
+        val variants = root.optJSONObject("ua")?.optJSONObject("hls")
+        if (variants != null) {
+            val keys = variants.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val stream = variants.optJSONObject(key)?.optString("url").orEmpty()
+                if (stream.startsWith("https://") || stream.startsWith("http://")) {
+                    streams.putIfAbsent(key.ifBlank { "Rumble" }, stream)
+                }
+            }
+        }
+        val fallback = root.optJSONObject("u")?.optJSONObject("hls")?.optString("url").orEmpty()
+        if (fallback.startsWith("https://") || fallback.startsWith("http://")) {
+            streams.putIfAbsent("Rumble", fallback)
+        }
+        var emitted = false
+        for ((label, stream) in streams) {
+            callback(newExtractorLink(name, "Rumble $label", stream) {
+                type = ExtractorLinkType.M3U8
+                referer = "https://rumble.com/"
+                quality = Qualities.Unknown.value
+            })
+            emitted = true
+        }
+        return emitted
     }
 
     override suspend fun loadLinks(
@@ -410,6 +462,8 @@ class DonghuaZoneProvider : MainAPI() {
                         referer = pageUrl
                     })
                     found = true
+                } else if (embed.contains("rumble.com/embed/", true)) {
+                    if (loadRumbleLinks(embed, callback)) found = true
                 } else if (loadExtractor(embed, referer = pageUrl, subtitleCallback, callback)) {
                     found = true
                 }
