@@ -126,6 +126,7 @@ class ChineseAnimeTVProvider : MainAPI() {
    val out = linkedSetOf<String>()
    val doc = runCatching { app.get(page,referer=if(page==start) mainUrl else start).document }.getOrNull() ?: return out
    doc.select("iframe,video,source,embed,object,track,select option,[data-em],[data-embed],[data-url],[data-link],[data-server],[data-player],[onclick],a[href]").forEach { el ->
+    if(el.isCommunityElement()) return@forEach
     val attrs = listOf("src","data-src","data-lazy-src","data-url","data-embed","data-em","data-link","data-iframe","data-video","data-server","data-embed-url","data-player","data-host","value","href","onclick","content")
     val playerContext = el.parents().any { parent ->
      parent.id().lowercase() in setOf("player","embed","embed_holder","pembed") ||
