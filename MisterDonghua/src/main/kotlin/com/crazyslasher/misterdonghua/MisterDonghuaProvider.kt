@@ -237,8 +237,11 @@ class MisterDonghuaProvider : MainAPI() {
         val urls = linkedSetOf<String>()
         // Prefer the real player container so unrelated ad iframes are never mistaken for streams.
         mirrorDocument.select(
-            "#embed_holder iframe[src], #pembed iframe[src], .player-embed iframe[src], " +
-                "#embed_holder video[src], #embed_holder source[src]"
+            "#embed_holder iframe[src], #embed_holder iframe[data-src], " +
+                "#pembed iframe[src], #pembed iframe[data-src], " +
+                ".player-embed iframe[src], .player-embed iframe[data-src], " +
+                "#embed_holder video[src], #embed_holder video[data-src], " +
+                "#embed_holder source[src]"
         ).forEach { element ->
             val raw = element.attr("src").ifBlank { element.attr("data-src") }
             fixUrlNull(raw)?.let(urls::add)
