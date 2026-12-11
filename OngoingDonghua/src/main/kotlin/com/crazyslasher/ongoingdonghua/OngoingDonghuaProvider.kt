@@ -119,10 +119,30 @@ class OngoingDonghuaProvider : MainAPI() {
      val raw = el.attr(key).trim()
      if (raw.isNotBlank()) out.addAll(urlsFrom(raw,page))
     }
+    // Odoo pages often expose a player as an ordinary outbound link rather than
+    // an iframe. Try external links from the page content with CloudStream's
+    // registered extractors; unsupported hosts simply return no link.
+    if (el.tagName() == "iframe" || el.tagName() == "embed" || el.tagName() == "object") {
+     val raw = listOf("src","data-src","data-url","data-embed","data").firstNotNullOfOrNull {
+      el.attr(it).trim().takeIf(String::isNotBlank)
+     }
+     val candidate = raw?.let { abs(it,page) }
+     if (candidate != null) {
+      val host = runCatching { URI(candidate).host.orEmpty().lowercase() }.getOrDefault("")
+      if (host.isNotBlank() && host != URI(mainUrl).host.lowercase() &&
+       !host.contains("doubleclick") && !host.contains("googlesyndication")) out.add(candidate)
+     }
+    }
     val href = el.attr("href").trim()
     if (href.isNotBlank()) {
      val resolved = abs(href,page)
      if (resolved != null && isPlayer(resolved)) out.add(resolved)
+     else if (resolved != null && el.tagName() == "a") {
+      val host = runCatching { URI(resolved).host.orEmpty().lowercase() }.getOrDefault("")
+      val ignored = listOf("ongoingdonghua.odoo.com","t.me","telegram.me","facebook.com",
+       "instagram.com","youtube.com","youtu.be","twitter.com","x.com")
+      if (host.isNotBlank() && ignored.none { host == it || host.endsWith(".$it") }) out.add(resolved)
+     }
     }
    }
    doc.select("script").forEach { script ->
