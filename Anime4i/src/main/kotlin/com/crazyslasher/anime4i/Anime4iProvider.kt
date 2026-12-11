@@ -56,9 +56,9 @@ class Anime4iProvider : MainAPI() {
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
         val target = when (request.data) {
-            "latest", "popular" -> if (page == 1) "$mainUrl/" else "$mainUrl/page/$page/"
-            else -> if (page == 1) "$mainUrl/anime?order=update&status=&type="
-                else "$mainUrl/anime/page/$page/?order=update&status=&type="
+            "latest" -> if (page == 1) "$mainUrl/" else "$mainUrl/anime?order=update&page=$page&status=&type="
+            "popular" -> "$mainUrl/anime?order=popular" + if (page > 1) "&page=$page" else ""
+            else -> "$mainUrl/anime?order=update" + if (page > 1) "&page=$page" else ""
         }
         val document = app.get(target, referer = mainUrl).document
         if (request.data == "latest" || request.data == "popular") {
