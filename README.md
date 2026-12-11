@@ -8,6 +8,6 @@ A single CloudStream repository for donghua providers maintained by **crazyslash
 
 ## Native plugins
 
-DonghuaNation · Mister Donghua · LMAnime · ChineseAnime · DonghuaZone · DonghuaWorld · OngoingDonghua · NarulDonghua · ChineseAnimeTV · MyDonghua · Anime4i.
+DonghuaNation · Mister Donghua · LMAnime · ChineseAnime · DonghuaZone · DonghuaWorld · NarulDonghua · ChineseAnimeTV · MyDonghua · Anime4i.
 
 GitHub Actions builds native modules and publishes the CloudStream repository index. Weekly checks compile providers and verify source-site pages. Compilation does not prove playback or audio; those require an in-app CloudStream test.
