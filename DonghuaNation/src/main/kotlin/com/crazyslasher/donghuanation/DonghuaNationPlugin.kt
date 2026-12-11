@@ -10,7 +10,7 @@ import com.lagradost.cloudstream3.plugins.Plugin
 @CloudstreamPlugin
 class DonghuaNationPlugin : Plugin() {
     override fun load(context: Context) {
-        // Site pages may expose multiple mirrors; register extractors without inventing servers.
+        // Register all common site-provided mirrors; only links found on the page are offered.
         registerExtractorAPI(Dailymotion())
         registerExtractorAPI(Geodailymotion())
         registerExtractorAPI(Odnoklassniki())
@@ -25,3 +25,4 @@ class OkRuExtractor : Odnoklassniki() {
     override val name = "OK.ru"
     override val mainUrl = "https://ok.ru"
 }
+
