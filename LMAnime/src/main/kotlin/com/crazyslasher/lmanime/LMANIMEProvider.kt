@@ -9,7 +9,7 @@ import java.net.URLEncoder
 
 class LMANIMEProvider : MainAPI() {
  private fun Element.isCommunityElement():Boolean = closest(
-  "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,.sidebar,.widget_recent_comments,nav,footer"
+  "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.comment-meta,.comment-content,.comment-form,.wpdiscuz,#wpdcom,.disqus,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,.sidebar,.widget_recent_comments,nav,footer"
  ) != null
 
     override var mainUrl = "https://lmanime.com"
@@ -88,7 +88,7 @@ class LMANIMEProvider : MainAPI() {
 
         if (request.data == "latest") {
             val rows = mutableListOf<HomePageList>()
-            document.select("div.bixbox").forEach { section ->
+            document.select("div.bixbox").filterNot { it.isCommunityElement() }.forEach { section ->
                 val heading = section.selectFirst("h2, h3")?.text()?.trim().orEmpty()
                 if (heading.isBlank()) return@forEach
 
@@ -161,7 +161,8 @@ class LMANIMEProvider : MainAPI() {
             ?: "LMANIME"
 
     private fun poster(document: org.jsoup.nodes.Document): String? {
-        val raw = document.selectFirst("div.thumb > img, div.limage > img, .bigcontent .thumb img, .single-info .thumb img")
+        val raw = document.select("div.thumb > img, div.limage > img, .bigcontent .thumb img, .single-info .thumb img")
+            .firstOrNull { !it.isCommunityElement() }
             ?.let { it.attr("data-src").ifBlank { it.attr("src") } }
             ?: document.selectFirst("meta[property=og:image]")?.attr("content")
         return raw?.takeIf { it.isNotBlank() }?.let { fixUrlNull(it) }
@@ -175,7 +176,7 @@ class LMANIMEProvider : MainAPI() {
             (document.selectFirst(
                 "#singlepisode .headlist .det h2 a, #singlepisode .headlist .det h3 a, " +
                     ".naveps .nvsc a, .navepsx .nvsc a"
-            ) ?: document.select("a[href]").firstOrNull {
+            )?.takeUnless { it.isCommunityElement() } ?: document.select("a[href]").firstOrNull {
                 !it.isCommunityElement() && it.text().contains("All Episodes", true)
             })?.attr("href")?.let { fixUrl(it) }
                 ?.takeIf { it.isNotBlank() && !it.contains("-episode-", true) }
@@ -227,7 +228,7 @@ class LMANIMEProvider : MainAPI() {
             "#player iframe[src], #player iframe[data-src], .player-embed iframe[src], .player-embed iframe[data-src], " +
                 ".video-player iframe[src], .video-player iframe[data-src], iframe[src*='dailymotion'], " +
                 "iframe[data-src*='dailymotion']"
-        ).forEach { frame ->
+        ).filterNot { it.isCommunityElement() }.forEach { frame ->
             val src = frame.attr("src").ifBlank { frame.attr("data-src") }.trim()
             fixUrlNull(src)?.let { embedUrls.add(it) }
         }
@@ -236,7 +237,7 @@ class LMANIMEProvider : MainAPI() {
         // explicit English and Multisub headings (for example Vidhide/mp4upload).
         // Read only the links in those language sections; never include paid or
         // unrelated-language downloads.
-        val languageHeadings = document.select("h2, h3, h4, h5, h6")
+        val languageHeadings = document.select("h2, h3, h4, h5, h6").filterNot { it.isCommunityElement() }
         for (heading in languageHeadings) {
             val language = heading.text().trim()
             if (!language.contains("English", true) && !language.contains("Multisub", true) &&
@@ -246,12 +247,17 @@ class LMANIMEProvider : MainAPI() {
             var sibling = heading.nextElementSibling()
             while (sibling != null) {
                 if (sibling.tagName() in setOf("h2", "h3", "h4", "h5", "h6")) break
+                if (sibling.isCommunityElement()) {
+                    sibling = sibling.nextElementSibling()
+                    continue
+                }
 
                 val anchors = buildList {
                     if (sibling.tagName() == "a") add(sibling)
                     addAll(sibling.select("a[href]"))
                 }
                 for (anchor in anchors) {
+                    if (anchor.isCommunityElement()) continue
                     val href = anchor.attr("href").trim()
                     if (href.isBlank() || href == "#" ||
                         href.contains("patreon.com", true) ||
@@ -265,7 +271,7 @@ class LMANIMEProvider : MainAPI() {
 
         // LMANIME's mirror menu stores either a URL or Base64-encoded embed HTML.
         // Prefer English and multisub entries so the extension doesn't return unrelated dubs.
-        document.select("select.mirror > option[data-index], ul.mirror a[data-em]").forEach { mirror ->
+        document.select("select.mirror > option[data-index], ul.mirror a[data-em]").filterNot { it.isCommunityElement() }.forEach { mirror ->
             val language = mirror.text().trim()
             if (!language.contains("English", true) && !language.contains("Multisub", true)) {
                 return@forEach
@@ -281,9 +287,9 @@ class LMANIMEProvider : MainAPI() {
                     val html = String(Base64.decode(encoded, Base64.DEFAULT), Charsets.UTF_8)
                     Jsoup.parse(html, mainUrl)
                 }
-                val element = mirrorDocument.selectFirst(
+                val element = mirrorDocument.select(
                     "iframe[src], iframe[data-src], meta[itemprop=embedUrl][content]"
-                ) ?: return@runCatching null
+                ).firstOrNull { !it.isCommunityElement() } ?: return@runCatching null
                 val raw = if (element.tagName() == "meta") element.attr("content")
                     else element.attr("src").ifBlank { element.attr("data-src") }
                 fixUrlNull(raw)
@@ -300,7 +306,7 @@ class LMANIMEProvider : MainAPI() {
             }
         }
 
-        document.select("video[src], video source[src]").forEach { element ->
+        document.select("video[src], video source[src]").filterNot { it.isCommunityElement() }.forEach { element ->
             val src = element.attr("src").trim()
             if (src.isBlank()) return@forEach
             val fixed = fixUrl(src)
