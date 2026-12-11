@@ -76,6 +76,19 @@ class OngoingDonghuaProvider : MainAPI() {
   if(eps.isNotEmpty())return newTvSeriesLoadResponse(t,u,TvType.Anime,eps.sortedByDescending { it.episode?:0 }){posterUrl=p;this.plot=plot}
   return newMovieLoadResponse(t,u,TvType.Movie,u){posterUrl=p;this.plot=plot}
  }
+ private fun decodeEmbedUrl(raw:String,base:String):String? {
+  val resolved=abs(raw,base)?:return null
+  if(!resolved.contains("/stream/embed/")) return resolved
+  val token=resolved.substringAfter("/stream/embed/").substringBefore("?").trimEnd('/')
+  if(token.isBlank()) return null
+  return runCatching {
+   val normalized=token.replace('-','+').replace('_','/')
+   val padded=normalized+"=".repeat((4-normalized.length%4)%4)
+   val decoded=String(Base64.decode(padded,Base64.DEFAULT),Charsets.UTF_8)
+   val target=JSONObject(decoded).optString("u")
+   abs(target,resolved)
+  }.getOrNull()
+ }
  private suspend fun loadRumbleLinks(candidate:String,callback:(ExtractorLink)->Unit):Boolean {
   val embedId=Regex("""rumble\.com/embed/(v[a-z0-9]+)""",RegexOption.IGNORE_CASE)
    .find(candidate)?.groupValues?.getOrNull(1)?:return false
@@ -180,6 +193,41 @@ class OngoingDonghuaProvider : MainAPI() {
    }
    return out
   }
+  // OngoingDonghua's visible server buttons may point to a JSON config
+  // endpoint rather than exposing the embed URL in the page markup. Follow the
+  // same proven data-player-config-url flow used by our working DonghuaNation
+  // provider; let CloudStream's native extractors resolve the returned host.
+  val configuredPlayers = linkedSetOf<String>()
+  val playerButtons = runCatching {
+   app.get(start,referer=mainUrl).document.select(
+    "button[data-player-config-url],a[data-player-config-url]"
+   ).filter { it.text().trim().isNotBlank() }
+  }.getOrDefault(emptyList())
+  var found = false
+  for(button in playerButtons) {
+   val configUrl=abs(button.attr("data-player-config-url"),start)?:continue
+   val serverName=button.text().trim().ifBlank { "Server" }
+   val configText=runCatching {
+    app.get(configUrl,headers=mapOf("Accept" to "application/json"),referer=start).text
+   }.getOrNull()?:continue
+   val config=runCatching { JSONObject(configText) }.getOrNull()?:continue
+   if(!config.optBoolean("ok",true)) continue
+   val provider=config.optString("provider").lowercase()
+   val rawEmbed=config.optString("embed_url").trim()
+   val embed=if(rawEmbed.isNotBlank()) decodeEmbedUrl(rawEmbed,configUrl)
+    else if(provider=="dailymotion" && config.optString("video_id").isNotBlank())
+     "https://www.dailymotion.com/video/"+config.optString("video_id").trim()
+    else null
+   if(embed.isNullOrBlank() || !configuredPlayers.add(embed)) continue
+   val loaded=runCatching {
+    loadExtractor(embed,referer=start,subtitleCallback,callback)
+   }.getOrDefault(false)
+   if(loaded) {
+    found=true
+   } else if(embed.contains("rumble.com/embed/",true) && loadRumbleLinks(embed,callback)) {
+    found=true
+   }
+  }
   val candidates = linkedSetOf<String>()
   val candidateReferers = linkedMapOf<String,String>()
   for (page in pages) {
@@ -189,7 +237,6 @@ class OngoingDonghuaProvider : MainAPI() {
     candidateReferers.putIfAbsent(candidate,page)
    }
   }
-  var found = false
   for (embed in candidates.filter(::isPlayer)) {
    try {
     val lower = embed.lowercase()
