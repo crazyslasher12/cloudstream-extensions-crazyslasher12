@@ -284,6 +284,7 @@ class OngoingDonghuaProvider : MainAPI() {
     else null
    }?.distinct().orEmpty()
    for ((index, serverName) in playerLabels.withIndex()) {
+    // Poll for Odoo's dynamically rendered server controls before clicking; fixed delays missed late-loaded buttons.
     val clickScript = """
       (function() {
         if (window.__csOngoingDonghuaPolling) return;
