@@ -172,16 +172,25 @@ class OngoingDonghuaProvider : MainAPI() {
   for (embed in candidates) {
    try {
     val lower = embed.lowercase()
-    val directType = when {
-     Regex("""\.m3u8(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.M3U8
-     Regex("""\.(?:mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.VIDEO
-     else -> null
-    }
-    if (directType != null) {
-     callback(newExtractorLink(name,name,embed,directType) { referer = start })
+    // Route every discovered player URL through CloudStream's registered
+    // extractor pipeline first. This lets CloudStream identify the host,
+    // resolve its mirrors, subtitles and stream variants using native logic.
+    val extracted = !lower.contains("youtube.com") &&
+     loadExtractor(embed,referer=start,subtitleCallback,callback)
+    if (extracted) {
      found = true
-    } else if (!lower.contains("youtube.com") && loadExtractor(embed,referer=start,subtitleCallback,callback)) {
-     found = true
+    } else {
+     // Only true media-file URLs bypass host extraction as a last-resort
+     // fallback; player pages and host URLs are never emitted as raw links.
+     val directType = when {
+      Regex("""\.m3u8(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.M3U8
+      Regex("""\.(?:mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.VIDEO
+      else -> null
+     }
+     if (directType != null) {
+      callback(newExtractorLink(name,name,embed,directType) { referer = start })
+      found = true
+     }
     }
    } catch (_:Exception) { }
   }
