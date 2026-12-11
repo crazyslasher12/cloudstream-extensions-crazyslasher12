@@ -12,6 +12,10 @@ class LMANIMEProvider : MainAPI() {
   "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.comment-meta,.comment-content,.comment-form,.wpdiscuz,#wpdcom,.disqus,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,.sidebar,.widget_recent_comments,nav,footer"
  ) != null
 
+    private fun Element.isPlayerNoise(): Boolean = closest(
+        "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.comment-meta,.comment-content,.comment-form,.wpdiscuz,#wpdcom,.disqus,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,.sidebar,.widget_recent_comments,footer"
+    ) != null
+
     override var mainUrl = "https://lmanime.com"
     override var name = "LMANIME"
     override var lang = "en"
@@ -228,7 +232,7 @@ class LMANIMEProvider : MainAPI() {
             "#player iframe[src], #player iframe[data-src], .player-embed iframe[src], .player-embed iframe[data-src], " +
                 ".video-player iframe[src], .video-player iframe[data-src], iframe[src*='dailymotion'], " +
                 "iframe[data-src*='dailymotion']"
-        ).filterNot { it.isCommunityElement() }.forEach { frame ->
+        ).filterNot { it.isPlayerNoise() }.forEach { frame ->
             val src = frame.attr("src").ifBlank { frame.attr("data-src") }.trim()
             fixUrlNull(src)?.let { embedUrls.add(it) }
         }
@@ -237,7 +241,7 @@ class LMANIMEProvider : MainAPI() {
         // explicit English and Multisub headings (for example Vidhide/mp4upload).
         // Read only the links in those language sections; never include paid or
         // unrelated-language downloads.
-        val languageHeadings = document.select("h2, h3, h4, h5, h6").filterNot { it.isCommunityElement() }
+        val languageHeadings = document.select("h2, h3, h4, h5, h6").filterNot { it.isPlayerNoise() }
         for (heading in languageHeadings) {
             val language = heading.text().trim()
             if (!language.contains("English", true) && !language.contains("Multisub", true) &&
@@ -247,7 +251,7 @@ class LMANIMEProvider : MainAPI() {
             var sibling = heading.nextElementSibling()
             while (sibling != null) {
                 if (sibling.tagName() in setOf("h2", "h3", "h4", "h5", "h6")) break
-                if (sibling.isCommunityElement()) {
+                if (sibling.isPlayerNoise()) {
                     sibling = sibling.nextElementSibling()
                     continue
                 }
@@ -257,7 +261,7 @@ class LMANIMEProvider : MainAPI() {
                     addAll(sibling.select("a[href]"))
                 }
                 for (anchor in anchors) {
-                    if (anchor.isCommunityElement()) continue
+                    if (anchor.isPlayerNoise()) continue
                     val href = anchor.attr("href").trim()
                     if (href.isBlank() || href == "#" ||
                         href.contains("patreon.com", true) ||
@@ -271,7 +275,7 @@ class LMANIMEProvider : MainAPI() {
 
         // LMANIME's mirror menu stores either a URL or Base64-encoded embed HTML.
         // Prefer English and multisub entries so the extension doesn't return unrelated dubs.
-        document.select("select.mirror > option[data-index], ul.mirror a[data-em]").filterNot { it.isCommunityElement() }.forEach { mirror ->
+        document.select("select.mirror > option[data-index], ul.mirror a[data-em]").filterNot { it.isPlayerNoise() }.forEach { mirror ->
             val language = mirror.text().trim()
             if (!language.contains("English", true) && !language.contains("Multisub", true)) {
                 return@forEach
@@ -289,7 +293,7 @@ class LMANIMEProvider : MainAPI() {
                 }
                 val element = mirrorDocument.select(
                     "iframe[src], iframe[data-src], meta[itemprop=embedUrl][content]"
-                ).firstOrNull { !it.isCommunityElement() } ?: return@runCatching null
+                ).firstOrNull { !it.isPlayerNoise() } ?: return@runCatching null
                 val raw = if (element.tagName() == "meta") element.attr("content")
                     else element.attr("src").ifBlank { element.attr("data-src") }
                 fixUrlNull(raw)
@@ -306,7 +310,7 @@ class LMANIMEProvider : MainAPI() {
             }
         }
 
-        document.select("video[src], video source[src]").filterNot { it.isCommunityElement() }.forEach { element ->
+        document.select("video[src], video source[src]").filterNot { it.isPlayerNoise() }.forEach { element ->
             val src = element.attr("src").trim()
             if (src.isBlank()) return@forEach
             val fixed = fixUrl(src)
