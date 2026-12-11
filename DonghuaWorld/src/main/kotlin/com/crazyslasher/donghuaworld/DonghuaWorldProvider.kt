@@ -83,13 +83,21 @@ class DonghuaWorldProvider : MainAPI() {
  }
  override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(SubtitleFile)->Unit,callback:(ExtractorLink)->Unit):Boolean{
   val u=abs(data)?:return false;val d=app.get(u,referer=mainUrl).document;val mirrors=linkedSetOf<String>()
-  d.select("iframe[src],iframe[data-src],video[src],source[src],a[href],button,[data-src],[data-url],[data-embed],[data-hash],[data-link],[data-iframe],[data-video],[data-server],[data-embed-url],[data-player],[data-host],[onclick]").forEach { e ->
+  // Donghua World exposes several independent server choices (DM Player,
+  // Dark Server and AV Player). Some theme versions store the embed payload
+  // in data-em or select-option values instead of a visible iframe.
+  d.select(
+   "iframe[src],iframe[data-src],video[src],source[src],a[href],button,select option,"+
+    ".mirror a,.server a,.servers a,.player-list a,[data-em],[data-src],[data-url],"+
+    "[data-embed],[data-hash],[data-link],[data-iframe],[data-video],[data-server],"+
+    "[data-embed-url],[data-player],[data-host],[onclick]"
+  ).forEach { e ->
    val label=(e.text()+" "+e.attr("title")+" "+e.attr("aria-label")).lowercase()
-   val playerAttrs=listOf("data-link","data-iframe","data-video","data-server","data-embed-url","data-player","data-host")
-   val relevant=e.tagName() in listOf("iframe","video","source") ||
-    listOf("server","dailymotion","ok.ru","rumble","gdrive","player","download").any { label.contains(it) } ||
+   val playerAttrs=listOf("data-em","data-link","data-iframe","data-video","data-server","data-embed-url","data-player","data-host")
+   val relevant=e.tagName() in listOf("iframe","video","source","option") ||
+    listOf("server","dailymotion","ok.ru","rumble","gdrive","player","download","dark","av").any { label.contains(it) } ||
     playerAttrs.any { e.hasAttr(it) }
-   if(relevant)listOf("src","data-src","data-url","data-embed","data-hash","data-link","data-iframe","data-video","data-server","data-embed-url","data-player","data-host","href","onclick","value")
+   if(relevant)listOf("src","data-src","data-url","data-embed","data-hash","data-em","data-link","data-iframe","data-video","data-server","data-embed-url","data-player","data-host","href","onclick","value")
     .map { e.attr(it) }.filter { it.isNotBlank() }.forEach { mirrors.addAll(findUrls(it,u)) }
   }
   d.select("script").forEach { script ->
