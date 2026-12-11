@@ -51,6 +51,15 @@ jobs:
           import re
 
           checks = {
+              "DonghuaWorld homepage": ("https://donghuaworld.com/", r"Latest Release|Multi-Subtitles"),
+              "OngoingDonghua homepage": ("https://ongoingdonghua.odoo.com/", r"Top Donghua|Popular"),
+              "OngoingDonghua episode page": ("https://ongoingdonghua.odoo.com/against-the-gods-season-2-episode-1", r"Dailymotion|Rumble|Ok.ru"),
+              "NarulDonghua homepage": ("https://naruldonghua.com/", r"English Sub|Multi Sub"),
+              "NarulDonghua series page": ("https://naruldonghua.com/perfect-world/", r"Episode 282|Episode 281"),
+              "ChineseAnimeTV homepage": ("https://chineseanimetv.com/", r"Latest Episodes|Donghua"),
+              "ChineseAnimeTV player page": ("https://chineseanimetv.com/watch/battle-through-the-heavens-season-5-episode-1", r"Gdriveplayer|OK.ru"),
+              "MyDonghua homepage": ("https://mydonghua.com/", r"Latest Release|Hot Anime"),
+              "MyDonghua series page": ("https://mydonghua.com/anime/battle-through-the-heavens-season-5-doupo-cangqiong-nian-fan", r"Episode 221|Episode 220"),
               # Each check uses a live URL and structure from that provider's own site.
               "DonghuaNation homepage": ("https://donghuanation.com/", r"/anime/"),
               "DonghuaNation recently updated": ("https://donghuanation.com/?ru_tab=all", r"/anime/"),

@@ -1,0 +1,98 @@
+package com.crazyslasher.naruldonghua
+import android.util.Base64
+import com.lagradost.cloudstream3.*
+import com.lagradost.cloudstream3.utils.*
+import org.jsoup.nodes.Element
+import java.net.URI
+import java.net.URLEncoder
+class NarulDonghuaProvider : MainAPI() {
+ override var mainUrl="https://naruldonghua.com"
+ override var name="NarulDonghua"
+ override var lang="en"
+ override val hasMainPage=true
+ override val hasQuickSearch=true
+ override val supportedTypes=setOf(TvType.Anime,TvType.OVA,TvType.Movie)
+ override val mainPage=mainPageOf(
+        "" to "Latest Release",
+        "anime/?status=&type=&order=update" to "Latest",
+        "anime/?status=completed&type=&order=update" to "Completed"
+ )
+ private fun abs(raw:String,base:String=mainUrl):String? {
+  val v=raw.trim().replace("&amp;","&")
+  if(v.isBlank()||v.startsWith("#")||v.startsWith("javascript:",true)||v.startsWith("data:",true)) return null
+  return runCatching { URI(base).resolve(v).toString() }.getOrNull()?.takeIf { it.startsWith("http") }
+ }
+ private fun title(e:Element):String = e.selectFirst(".tt,.entry-title,.post-title,h2,h3")?.text()?.trim()?.takeIf { it.isNotBlank() }
+  ?: e.selectFirst("img")?.let { it.attr("alt").ifBlank { it.attr("title") } }?.takeIf { it.isNotBlank() }
+  ?: e.selectFirst("a[title]")?.attr("title")?.takeIf { it.isNotBlank() } ?: e.selectFirst("a")?.text()?.trim().orEmpty()
+ private fun poster(e:Element,b:String):String? {
+  val i=e.selectFirst("img")?:return null
+  return abs(listOf("data-src","data-lazy-src","data-original","src").map { i.attr(it) }.firstOrNull { it.isNotBlank() }.orEmpty(),b)
+ }
+ private fun cards(html:String,page:String):List<SearchResponse>{
+  val d=org.jsoup.Jsoup.parse(html,page); val out=linkedMapOf<String,SearchResponse>()
+  for(e in d.select("article.bs,article,.item,.swiper-slide,.anime-card,.series-item,.post,.listupd > div")){
+   val a=e.selectFirst("a[href]")?:continue; val u=abs(a.attr("href"),page)?:continue
+   if(u==mainUrl||u.contains("/genre")||u.contains("/page/")||u.contains("/tag/")) continue
+   val t=title(e).ifBlank { a.text().trim() }; if(t.isBlank()||t.length>180) continue
+   out.putIfAbsent(u,newAnimeSearchResponse(t,u){ posterUrl=poster(e,page); addDubStatus(dubExist=false,subExist=true) })
+  }
+  if(out.isEmpty()) for(a in d.select("a[href]")){
+   val u=abs(a.attr("href"),page)?:continue; val t=a.text().trim().ifBlank { a.attr("title") }
+   if(t.length in 2..150 && (u.contains("/anime/")||u.contains("/watch/")||u.contains("-episode-")||u.contains("-season")))
+    out.putIfAbsent(u,newAnimeSearchResponse(t,u){addDubStatus(dubExist=false,subExist=true)})
+  }
+  return out.values.toList()
+ }
+ override suspend fun getMainPage(page:Int,request:MainPageRequest):HomePageResponse{
+  val p=request.data.trim('/'); val u=when {page<=1&&p.isBlank()->"$mainUrl/";page<=1->"$mainUrl/$p";p.isBlank()->"$mainUrl/page/$page/";else->"$mainUrl/$p/page/$page/"}
+  val d=app.get(u,referer=mainUrl).document; val items=cards(d.toString(),u)
+  return newHomePageResponse(request.name,items,d.selectFirst("a.next,a[rel=next],.pagination a")!=null||items.size>=12)
+ }
+ override suspend fun search(query:String):List<SearchResponse>{
+  if(query.isBlank())return emptyList(); val q=URLEncoder.encode(query.trim(),"UTF-8")
+  for(u in listOf("$mainUrl/?s=$q","$mainUrl/search?q=$q","$mainUrl/?search=$q")){
+   val r=runCatching { cards(app.get(u,referer=mainUrl).text,u) }.getOrDefault(emptyList())
+   if(r.isNotEmpty())return r.distinctBy { it.url }
+  }; return emptyList()
+ }
+ override suspend fun quickSearch(query:String)=search(query)
+ override suspend fun load(url:String):LoadResponse?{
+  val u=abs(url)?:return null; val d=app.get(u,referer=mainUrl).document
+  val t=d.selectFirst("h1.entry-title,h1.post-title,h1")?.text()?.trim()?.takeIf { it.isNotBlank() }
+   ?:d.selectFirst("meta[property=og:title]")?.attr("content")?.trim()?.takeIf { it.isNotBlank() }?:return null
+  val p=abs(d.selectFirst("meta[property=og:image]")?.attr("content").orEmpty(),u)
+  val plot=d.selectFirst("meta[property=og:description]")?.attr("content")?:d.selectFirst(".entry-content,.description,.desc,.synopsis")?.text()
+  val nodes=d.select(".eplister li,.episodelist li,.episodes-list li,.episode-list a,.episodes a,.list-episode a,.ep-list a,.listupd article.bs,a[href*='/watch/'],a[href*='-episode-'],a[href*='/episode-']")
+  val eps=nodes.mapNotNull { n ->
+   val a=if(n.tagName()=="a")n else n.selectFirst("a[href]")?:return@mapNotNull null
+   val href=abs(a.attr("href"),u)?:return@mapNotNull null
+   if(href==u||href.contains("/genre")||href.contains("/page/"))return@mapNotNull null
+   val nm=n.selectFirst(".epl-title,.ep-title,.title,h3,h4")?.text()?.trim()?.takeIf { it.isNotBlank() }?:a.attr("title").ifBlank { a.text() }.trim()
+   val num=Regex("""(?i)(?:episode|ep\.?|e)\s*0*(\d+(?:\.\d+)?)""").find(nm+" "+href)?.groupValues?.getOrNull(1)?.toDoubleOrNull()
+   newEpisode(href){name=nm.ifBlank { "Episode" };episode=num?.toInt();posterUrl=p}
+  }.distinctBy { it.data }
+  if(eps.isNotEmpty())return newTvSeriesLoadResponse(t,u,TvType.Anime,eps.sortedByDescending { it.episode?:0 }){posterUrl=p;this.plot=plot}
+  return newMovieLoadResponse(t,u,TvType.Movie,u){posterUrl=p;this.plot=plot}
+ }
+ private fun findUrls(v:String,b:String):Set<String>{
+  val o=linkedSetOf<String>();abs(v,b)?.let(o::add)
+  val dec=runCatching { String(Base64.decode(v,Base64.DEFAULT)) }.getOrDefault("")
+  Regex("""(?:https?:)?//[^\s"'<>]+""").findAll(dec).forEach { abs(it.value,b)?.let(o::add) }
+  Regex("""https?://[^\s"'<>]+""").findAll(v).forEach { abs(it.value,b)?.let(o::add) };return o
+ }
+ override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(SubtitleFile)->Unit,callback:(ExtractorLink)->Unit):Boolean{
+  val u=abs(data)?:return false;val d=app.get(u,referer=mainUrl).document;val mirrors=linkedSetOf<String>()
+  d.select("iframe[src],iframe[data-src],video[src],source[src],a[href],button,[data-src],[data-url],[data-embed],[data-hash],[onclick]").forEach { e ->
+   val label=(e.text()+" "+e.attr("title")+" "+e.attr("aria-label")).lowercase()
+   val relevant=e.tagName() in listOf("iframe","video","source")||listOf("server","dailymotion","ok.ru","rumble","gdrive","player","download").any { label.contains(it) }
+   if(relevant)listOf("src","data-src","data-url","data-embed","data-hash","href","onclick","value").map { e.attr(it) }.filter { it.isNotBlank() }.forEach { mirrors.addAll(findUrls(it,u)) }
+  }
+  var found=false
+  for(m in mirrors){if(m.contains("youtube.com")||m.contains("disqus.com"))continue
+   try{if(Regex("""\.(?:m3u8|mp4)(?:$|[?#])""",RegexOption.IGNORE_CASE).containsMatchIn(m)){
+    callback(newExtractorLink(name,name,m,if(m.contains(".m3u8"))ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO){referer=u});found=true
+   }else if(loadExtractor(m,referer=u,subtitleCallback,callback))found=true}catch(_:Exception){}
+  };return found
+ }
+}
