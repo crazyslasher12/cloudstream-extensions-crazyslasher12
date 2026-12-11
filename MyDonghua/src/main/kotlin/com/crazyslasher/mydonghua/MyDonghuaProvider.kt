@@ -10,6 +10,10 @@ class MyDonghuaProvider : MainAPI() {
   "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,.sidebar,.widget_recent_comments,nav,footer"
  ) != null
 
+
+    private fun Element.isPlayerNoise(): Boolean = closest(
+        "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.comment-meta,.comment-content,.comment-form,.wpdiscuz,#wpdcom,.disqus,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,.sidebar,.widget_recent_comments,footer"
+    ) != null
  override var mainUrl="https://mydonghua.com"
  override var name="MyDonghua"
  override var lang="en"
@@ -165,7 +169,7 @@ class MyDonghuaProvider : MainAPI() {
  override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(SubtitleFile)->Unit,callback:(ExtractorLink)->Unit):Boolean{
   val u=abs(data)?:return false;val d=app.get(u,referer=mainUrl).document;val mirrors=linkedSetOf<String>()
   d.select("iframe[src],iframe[data-src],video[src],source[src],a[href],button,[data-src],[data-url],[data-embed],[data-hash],[data-link],[data-iframe],[data-video],[data-server],[data-embed-url],[data-player],[data-host],[onclick]").forEach { e ->
-   if(e.isCommunityElement()) return@forEach
+   if(e.isPlayerNoise()) return@forEach
    val label=(e.text()+" "+e.attr("title")+" "+e.attr("aria-label")).lowercase()
    val playerAttrs=listOf("data-link","data-iframe","data-video","data-server","data-embed-url","data-player","data-host")
    val inServerMenu=e.parents().any { parent -> parent.hasClass("mirror") || parent.hasClass("server") || parent.hasClass("servers") || parent.hasClass("player-list") }
