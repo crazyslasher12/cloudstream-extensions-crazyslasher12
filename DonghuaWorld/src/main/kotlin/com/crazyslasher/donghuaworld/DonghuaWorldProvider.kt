@@ -111,7 +111,7 @@ class DonghuaWorldProvider : MainAPI() {
     parent.hasClass("mirror") || parent.hasClass("server") || parent.hasClass("servers") || parent.hasClass("player-list")
    }
    val relevant=e.tagName() in listOf("iframe","video","source","option") || inServerMenu ||
-    listOf("server","dailymotion","ok.ru","rumble","gdrive","player","download","dark","av").any { label.contains(it) } ||
+    listOf("server","dailymotion","ok.ru","rumble","gdrive","player","dark","av").any { label.contains(it) } ||
     playerAttrs.any { e.hasAttr(it) }
    if(relevant)listOf("src","data-src","data-url","data-embed","data-hash","data-em","data-link","data-iframe","data-video","data-server","data-embed-url","data-player","data-host","href","onclick","value")
     .map { e.attr(it) }.filter { it.isNotBlank() }.forEach { mirrors.addAll(findUrls(it,u)) }
