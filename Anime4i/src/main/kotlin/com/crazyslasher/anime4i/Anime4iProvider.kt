@@ -172,7 +172,7 @@ class Anime4iProvider : MainAPI() {
             "iframe[src], iframe[data-src], video[src], video source[src], select option, " +
                 ".server a, .servers a, .mirror a, .player-list a, [data-em], [data-embed], " +
                 "[data-url], [data-link], [data-src]"
-        ).forEach { element ->
+        ).filterNot { it.isCommunityElement() }.forEach { element ->
             val raw = listOf("src", "data-src", "data-em", "data-embed", "data-url", "data-link", "value", "href")
                 .firstNotNullOfOrNull { element.attr(it).trim().takeIf(String::isNotBlank) } ?: return@forEach
             if (raw.startsWith("http", true) || raw.startsWith("//") || raw.startsWith("/")) {
