@@ -88,7 +88,7 @@ class LMANIMEProvider : MainAPI() {
 
         if (request.data == "latest") {
             val rows = mutableListOf<HomePageList>()
-            document.select("div.bixbox").forEach { section ->
+            document.select("div.bixbox").filterNot { it.isCommunityElement() }.forEach { section ->
                 val heading = section.selectFirst("h2, h3")?.text()?.trim().orEmpty()
                 if (heading.isBlank()) return@forEach
 
@@ -176,7 +176,7 @@ class LMANIMEProvider : MainAPI() {
             (document.selectFirst(
                 "#singlepisode .headlist .det h2 a, #singlepisode .headlist .det h3 a, " +
                     ".naveps .nvsc a, .navepsx .nvsc a"
-            ) ?: document.select("a[href]").firstOrNull {
+            )?.takeUnless { it.isCommunityElement() } ?: document.select("a[href]").firstOrNull {
                 !it.isCommunityElement() && it.text().contains("All Episodes", true)
             })?.attr("href")?.let { fixUrl(it) }
                 ?.takeIf { it.isNotBlank() && !it.contains("-episode-", true) }
@@ -228,7 +228,7 @@ class LMANIMEProvider : MainAPI() {
             "#player iframe[src], #player iframe[data-src], .player-embed iframe[src], .player-embed iframe[data-src], " +
                 ".video-player iframe[src], .video-player iframe[data-src], iframe[src*='dailymotion'], " +
                 "iframe[data-src*='dailymotion']"
-        ).forEach { frame ->
+        ).filterNot { it.isCommunityElement() }.forEach { frame ->
             val src = frame.attr("src").ifBlank { frame.attr("data-src") }.trim()
             fixUrlNull(src)?.let { embedUrls.add(it) }
         }
