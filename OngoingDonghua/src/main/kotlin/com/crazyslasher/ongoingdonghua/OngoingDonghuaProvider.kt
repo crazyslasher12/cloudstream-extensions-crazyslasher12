@@ -286,15 +286,34 @@ class OngoingDonghuaProvider : MainAPI() {
    for ((index, serverName) in playerLabels.withIndex()) {
     val clickScript = """
       (function() {
+        if (window.__csOngoingDonghuaPolling) return;
         if (window.__csOngoingDonghuaClick === $index) return;
-        window.__csOngoingDonghuaClick = $index;
-        setTimeout(function() {
+        window.__csOngoingDonghuaPolling = true;
+        var started = Date.now();
+        function attemptClick() {
+          if (window.__csOngoingDonghuaClick === $index) return;
           var buttons = Array.from(document.querySelectorAll('button,a,[role="button"]'))
             .filter(function(el) {
               return /dailymotion|rumble|ok\.?ru|odysee|server/i.test((el.innerText || el.textContent || '').trim());
             });
-          if (buttons[$index]) buttons[$index].click();
-        }, 1200);
+          if (buttons.length > $index) {
+            var target = buttons[$index];
+            window.__csOngoingDonghuaClick = $index;
+            target.scrollIntoView({block: 'center'});
+            target.dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true, view: window}));
+            return;
+          }
+          if (Date.now() - started < 10000) {
+            setTimeout(attemptClick, 250);
+          } else {
+            window.__csOngoingDonghuaPolling = false;
+          }
+        }
+        if (document.readyState === 'loading') {
+          document.addEventListener('DOMContentLoaded', attemptClick, {once: true});
+        } else {
+          attemptClick();
+        }
       })();
     """.trimIndent()
     val resolver = WebViewResolver(
