@@ -493,7 +493,7 @@ class AnimeParadisePort : MainAPI() {
                 val label = track.optString("label").ifBlank { "Unknown" }
                 if (raw.isBlank()) continue
                 val subtitleUrl = if (raw.startsWith("http")) raw else "$apiUrl/stream/file/$raw"
-                subtitleCallback(SubtitleFile(label, subtitleUrl))
+                subtitleCallback(newSubtitleFile(label, subtitleUrl))
             }
         }
 
@@ -678,7 +678,7 @@ class AnimeXPort : MainAPI() {
                         if (trackUrl.isBlank() || (kind.isNotBlank() && kind != "captions" && kind != "subtitles")) continue
                         if (!seenSubtitles.add(trackUrl)) continue
                         val label = track.optString("label").ifBlank { track.optString("lang").ifBlank { "Subtitle" } }
-                        subtitleCallback(SubtitleFile(label, trackUrl))
+                        subtitleCallback(newSubtitleFile(label, trackUrl))
                     }
                 }
             } catch (_: Exception) {
