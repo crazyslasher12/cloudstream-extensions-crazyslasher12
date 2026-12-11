@@ -14,6 +14,10 @@ class DonghuaNationProvider : MainAPI() {
     private fun Element.isCommunityElement(): Boolean = closest(
         "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.comment-meta,.comment-content,.comment-form,.wpdiscuz,#wpdcom,.disqus,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,.sidebar,.widget_recent_comments,nav,footer"
     ) != null
+
+    private fun Element.isPlayerNoise(): Boolean = closest(
+        "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.comment-meta,.comment-content,.comment-form,.wpdiscuz,#wpdcom,.disqus,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,.sidebar,.widget_recent_comments,footer"
+    ) != null
     override var mainUrl = "https://donghuanation.com"
     override var name = "DonghuaNation"
     override var lang = "en"
@@ -458,7 +462,7 @@ class DonghuaNationProvider : MainAPI() {
         // Only use actual visible player buttons. Ignore hidden/config wrapper elements
         // that have no server label; they can create a misleading generic "Auto" entry.
         val buttons = doc.select("button[data-player-config-url], a[data-player-config-url]")
-            .filter { !it.isCommunityElement() && it.text().trim().isNotBlank() }
+            .filter { !it.isPlayerNoise() && it.text().trim().isNotBlank() }
             .distinctBy { it.attr("data-player-config-url") }
 
         var found = false
