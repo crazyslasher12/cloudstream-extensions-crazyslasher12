@@ -345,13 +345,15 @@ class ChineseAnimeProvider : MainAPI() {
         // common mirror data attributes while retaining English/multisub streams only.
         val mirrors = document.select(
             "select option, .mirror a, .server a, .servers a, .player-list a, " +
-                "[data-em], [data-embed], [data-url], [data-link]"
+                ".player button, .server button, .servers button, .mirror button, .player-list button, " +
+                "a[onclick], button[onclick], [data-em], [data-embed], [data-url], [data-link], " +
+                "[data-src], [data-iframe], [data-video], [data-server], [data-player]"
         )
         mirrors.filterNot { it.isPlayerNoise() }.forEach { mirror ->
             // These options are both language tracks and player/server choices.
             // Do not discard entries such as "Rumble" just because the label is not
             // an English-language tag; mirror the source site's complete selector.
-            val rawValue = listOf("data-em", "data-embed", "data-url", "data-link", "value", "href")
+            val rawValue = listOf("data-em", "data-embed", "data-url", "data-link", "data-src", "data-iframe", "data-video", "data-server", "data-player", "value", "href", "onclick")
                 .firstNotNullOfOrNull { key -> mirror.attr(key).trim().takeIf(String::isNotBlank) }
                 ?: return@forEach
 
@@ -421,7 +423,7 @@ class ChineseAnimeProvider : MainAPI() {
                     "select option, .mirror a, .server a, .servers a, .player-list a, " +
                         "[data-em], [data-embed], [data-url], [data-link]"
                 ).filterNot { it.isPlayerNoise() }.forEach { mirror ->
-                    val raw = listOf("data-em", "data-embed", "data-url", "data-link", "value", "href")
+                    val raw = listOf("data-em", "data-embed", "data-url", "data-link", "data-src", "data-iframe", "data-video", "data-server", "data-player", "value", "href", "onclick")
                         .firstNotNullOfOrNull { mirror.attr(it).trim().takeIf(String::isNotBlank) }
                         ?: return@forEach
                     if (raw.startsWith("http", true) || raw.startsWith("//") || raw.startsWith("/")) {
