@@ -1,6 +1,7 @@
 package com.crazyslasher.ongoingdonghua
 import android.util.Base64
 import com.lagradost.cloudstream3.*
+import com.lagradost.cloudstream3.network.WebViewResolver
 import com.lagradost.cloudstream3.utils.*
 import org.jsoup.nodes.Element
 import org.json.JSONObject
@@ -269,6 +270,71 @@ class OngoingDonghuaProvider : MainAPI() {
      }
     }
    } catch (_:Exception) { }
+  }
+  // Odoo creates the real player URLs only after JavaScript handles a
+  // server-button click. Static HTTP parsing cannot see those requests.
+  // Execute the page in CloudStream's WebViewResolver, observe the resulting
+  // player requests, and delegate the discovered URLs to native extractors.
+  if (!found) {
+   val buttonDoc = runCatching { app.get(start,referer=mainUrl).document }.getOrNull()
+   val playerLabels = buttonDoc?.select("button,a,[role=button]")?.mapNotNull { el ->
+    val label = el.text().trim().replace(Regex("""\s+""")," ")
+    if (label.isNotBlank() && label.length <= 48 &&
+     Regex("""(?i)(dailymotion|rumble|ok\.?ru|odysee|server)""").containsMatchIn(label)) label
+    else null
+   }?.distinct().orEmpty()
+   for ((index, serverName) in playerLabels.withIndex()) {
+    val clickScript = """
+      (function() {
+        if (window.__csOngoingDonghuaClick === $index) return;
+        window.__csOngoingDonghuaClick = $index;
+        setTimeout(function() {
+          var buttons = Array.from(document.querySelectorAll('button,a,[role="button"]'))
+            .filter(function(el) {
+              return /dailymotion|rumble|ok\.?ru|odysee|server/i.test((el.innerText || el.textContent || '').trim());
+            });
+          if (buttons[$index]) buttons[$index].click();
+        }, 1200);
+      })();
+    """.trimIndent()
+    val resolver = WebViewResolver(
+     interceptUrl = Regex("""(?i)\.(m3u8|mp4)(?:[?#]|$)"""),
+     additionalUrls = listOf(Regex("""(?i)(dailymotion\.com|dai\.ly|rumble\.com|ok\.ru|odnoklassniki\.ru|odysee\.com)""")),
+     useOkhttp = false,
+     script = clickScript,
+     timeout = 12_000L
+    )
+    val observed = runCatching {
+     resolver.resolveUsingWebView(start,referer=mainUrl)
+    }.getOrNull() ?: continue
+    val playerUrls = linkedSetOf<String>()
+    observed.second.forEach { request ->
+     val candidate = request.url.toString()
+     if (isPlayer(candidate)) playerUrls.add(candidate)
+    }
+    for (playerUrl in playerUrls) {
+     val loaded = runCatching {
+      loadExtractor(playerUrl,referer=start,subtitleCallback,callback)
+     }.getOrDefault(false)
+     if (loaded) found = true
+     else if (playerUrl.contains("rumble.com/embed/",true) && loadRumbleLinks(playerUrl,callback)) found = true
+    }
+    val mediaRequest = observed.first
+    if (mediaRequest != null) {
+     val mediaUrl = mediaRequest.url.toString()
+     val mediaType = when {
+      Regex("""(?i)\.m3u8(?:[?#]|$)""").containsMatchIn(mediaUrl) -> ExtractorLinkType.M3U8
+      Regex("""(?i)\.mp4(?:[?#]|$)""").containsMatchIn(mediaUrl) -> ExtractorLinkType.VIDEO
+      else -> null
+     }
+     if (mediaType != null) {
+      callback(newExtractorLink(name,"$serverName direct",mediaUrl,mediaType) {
+       referer = mediaRequest.header("Referer") ?: start
+      })
+      found = true
+     }
+    }
+   }
   }
   return found
 }
