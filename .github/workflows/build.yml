@@ -46,6 +46,7 @@ jobs:
           test -s MisterDonghua/build/libs/MisterDonghua.cs3 || find MisterDonghua/build -name '*.cs3' -print
           test -s LMAnime/build/libs/LMAnime.cs3 || find LMAnime/build -name '*.cs3' -print
           test -s ChineseAnime/build/libs/ChineseAnime.cs3 || find ChineseAnime/build -name '*.cs3' -print
+          test -s DonghuaZone/build/libs/DonghuaZone.cs3 || find DonghuaZone/build -name '*.cs3' -print
           jq -e 'length >= 8' build/plugins.json
       - name: Collect build output
         run: |
@@ -57,6 +58,7 @@ jobs:
           test -s /tmp/cs-build/MisterDonghua.cs3
           test -s /tmp/cs-build/LMAnime.cs3
           test -s /tmp/cs-build/ChineseAnime.cs3
+          test -s /tmp/cs-build/DonghuaZone.cs3
           ls -la /tmp/cs-build
       - name: Publish builds branch
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
