@@ -18,7 +18,7 @@ class Anime4iProvider : MainAPI() {
     override val mainPage = listOf(
         MainPageData("Latest Episodes", "latest", false),
         MainPageData("Popular Today", "popular", false),
-        MainPageData("Full Catalogue", "catalogue", false)
+        MainPageData("Full Catalogue (A–Z)", "catalogue", false)
     )
 
     private fun Element.imageUrl(): String? {
@@ -58,7 +58,7 @@ class Anime4iProvider : MainAPI() {
         val target = when (request.data) {
             "latest" -> if (page == 1) "$mainUrl/" else "$mainUrl/anime?order=update&page=$page&status=&type="
             "popular" -> "$mainUrl/anime?order=popular" + if (page > 1) "&page=$page" else ""
-            else -> "$mainUrl/anime?order=update" + if (page > 1) "&page=$page" else ""
+            else -> if (page == 1) "$mainUrl/az-lists" else "$mainUrl/az-lists/page/$page"
         }
         val document = app.get(target, referer = mainUrl).document
         if (request.data == "latest" || request.data == "popular") {
