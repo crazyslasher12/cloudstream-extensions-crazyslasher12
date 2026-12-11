@@ -70,7 +70,19 @@ class NarulDonghuaProvider : MainAPI() {
    ?:d.selectFirst("meta[property=og:title]")?.attr("content")?.trim()?.takeIf { it.isNotBlank() }?:return null
   val p=abs(d.selectFirst("meta[property=og:image]")?.attr("content").orEmpty(),u)
   val plot=d.selectFirst("meta[property=og:description]")?.attr("content")?:d.selectFirst(".entry-content,.description,.desc,.synopsis")?.text()
-  val nodes=d.select(".eplister li,.episodelist li,.episodes-list li,.episode-list a,.episodes a,.list-episode a,.ep-list a,.listupd article.bs,a[href*='/watch/'],a[href*='-episode-'],a[href*='/episode-']")
+  val knownNodes=d.select(".eplister li,.episodelist li,.episodes-list li,.episode-list a,.episodes a,.list-episode a,.ep-list a,.listupd article.bs,a[href*='/watch/'],a[href*='-episode-'],a[href*='/episode-'],a[href*='/episode/']").toList()
+  // Newer Narul layouts may put episode URLs in data attributes rather than
+  // the legacy eplister list. Recover only same-site episode/watch links.
+  val fallbackNodes=d.select("a[href],a[data-href],a[data-url],a[data-link]").filter { a ->
+   if(a.isCommunityElement()) return@filter false
+   val raw=listOf("href","data-href","data-url","data-link").map { a.attr(it) }.firstOrNull { it.isNotBlank() }.orEmpty()
+   val link=abs(raw,u)?:return@filter false
+   val host=runCatching { URI(link).host.orEmpty().lowercase() }.getOrDefault("")
+   val own=runCatching { URI(mainUrl).host.orEmpty().lowercase() }.getOrDefault("")
+   host==own && Regex("(?i)(?:-episode-|/episode/|/watch/)").containsMatchIn(link) &&
+    Regex("(?i)(?:episode|ep\\.?)[^0-9]*\\d+").containsMatchIn(a.text()+" "+a.attr("title")+" "+link)
+  }
+  val nodes=(knownNodes+fallbackNodes).distinctBy { it.outerHtml() }
   val eps=nodes.mapNotNull { n ->
    if(n.isCommunityElement()) return@mapNotNull null
    val a=if(n.tagName()=="a")n else n.selectFirst("a[href]")?:return@mapNotNull null
