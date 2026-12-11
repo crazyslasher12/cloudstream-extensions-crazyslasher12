@@ -76,12 +76,6 @@ class OngoingDonghuaProvider : MainAPI() {
   if(eps.isNotEmpty())return newTvSeriesLoadResponse(t,u,TvType.Anime,eps.sortedByDescending { it.episode?:0 }){posterUrl=p;this.plot=plot}
   return newMovieLoadResponse(t,u,TvType.Movie,u){posterUrl=p;this.plot=plot}
  }
- private fun findUrls(v:String,b:String):Set<String>{
-  val o=linkedSetOf<String>();abs(v,b)?.let(o::add)
-  val dec=runCatching { String(Base64.decode(v,Base64.DEFAULT)) }.getOrDefault("")
-  Regex("""(?:https?:)?//[^\s"'<>]+""").findAll(dec).forEach { abs(it.value,b)?.let(o::add) }
-  Regex("""https?://[^\s"'<>]+""").findAll(v).forEach { abs(it.value,b)?.let(o::add) };return o
- }
  private suspend fun loadRumbleLinks(candidate:String,callback:(ExtractorLink)->Unit):Boolean {
   val embedId=Regex("""rumble\.com/embed/(v[a-z0-9]+)""",RegexOption.IGNORE_CASE)
    .find(candidate)?.groupValues?.getOrNull(1)?:return false
@@ -114,8 +108,8 @@ class OngoingDonghuaProvider : MainAPI() {
  }
  override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(SubtitleFile)->Unit,callback:(ExtractorLink)->Unit):Boolean {
   val start = abs(data) ?: return false
-  val pages = linkedSetOf(start)
-  val playerHosts = listOf("dailymotion.com","dai.ly","rumble.com","ok.ru","odnoklassniki","filemoon","hlswish","streamwish","streamplay","gdriveplayer","drive.google","vidhide","mp4upload","dood","streamtape","mixdrop","vidmoly","filelions","streamsb","streamhub","voe.sx","googlevideo")
+  val pages = listOf(start)
+  val playerHosts = listOf("dailymotion.com","dai.ly","rumble.com","ok.ru","odnoklassniki.ru")
   fun isPlayer(raw:String):Boolean {
    val host = runCatching { URI(raw).host.orEmpty().lowercase() }.getOrDefault("")
    return raw.contains(".m3u8",true) || raw.contains(".mp4",true) || playerHosts.any { host.contains(it) || raw.contains(it,true) }
@@ -186,20 +180,9 @@ class OngoingDonghuaProvider : MainAPI() {
    }
    return out
   }
-  val firstDoc = runCatching { app.get(start,referer=mainUrl).document }.getOrNull() ?: return false
-  firstDoc.select("a[href]").forEach { a ->
-   val href = abs(a.attr("href"),start) ?: return@forEach
-   if (href == start || !href.startsWith(mainUrl,true)) return@forEach
-   val label = (a.text()+" "+a.attr("title")).trim()
-   val episodeLink = href.contains("/watch/",true) ||
-    Regex("(?i)(episode|ep)[^0-9]*\\d+").containsMatchIn(label+" "+href) ||
-    Regex("/20\\d{2}/\\d{1,2}/\\d{1,2}/").containsMatchIn(href) ||
-    label.matches(Regex("\\d{1,4}"))
-   if (episodeLink) pages.add(href)
-  }
   val candidates = linkedSetOf<String>()
   val candidateReferers = linkedMapOf<String,String>()
-  for (page in pages.take(30)) {
+  for (page in pages) {
    val pageCandidates = scanPage(page)
    for (candidate in pageCandidates) {
     candidates.add(candidate)
@@ -207,7 +190,7 @@ class OngoingDonghuaProvider : MainAPI() {
    }
   }
   var found = false
-  for (embed in candidates) {
+  for (embed in candidates.filter(::isPlayer)) {
    try {
     val lower = embed.lowercase()
     // Route every discovered player URL through CloudStream's registered
