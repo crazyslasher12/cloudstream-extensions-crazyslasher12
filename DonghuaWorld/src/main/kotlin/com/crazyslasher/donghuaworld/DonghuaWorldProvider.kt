@@ -95,7 +95,10 @@ class DonghuaWorldProvider : MainAPI() {
   ).forEach { e ->
    val label=(e.text()+" "+e.attr("title")+" "+e.attr("aria-label")).lowercase()
    val playerAttrs=listOf("data-em","data-link","data-iframe","data-video","data-server","data-embed-url","data-player","data-host")
-   val relevant=e.tagName() in listOf("iframe","video","source","option") ||
+   val inServerMenu=e.parents().any { parent ->
+    parent.hasClass("mirror") || parent.hasClass("server") || parent.hasClass("servers") || parent.hasClass("player-list")
+   }
+   val relevant=e.tagName() in listOf("iframe","video","source","option") || inServerMenu ||
     listOf("server","dailymotion","ok.ru","rumble","gdrive","player","download","dark","av").any { label.contains(it) } ||
     playerAttrs.any { e.hasAttr(it) }
    if(relevant)listOf("src","data-src","data-url","data-embed","data-hash","data-em","data-link","data-iframe","data-video","data-server","data-embed-url","data-player","data-host","href","onclick","value")
