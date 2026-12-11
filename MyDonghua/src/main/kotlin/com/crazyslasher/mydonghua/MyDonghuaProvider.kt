@@ -174,7 +174,7 @@ class MyDonghuaProvider : MainAPI() {
    val playerAttrs=listOf("data-em","data-link","data-iframe","data-video","data-server","data-embed-url","data-player","data-host","data-index")
    val inServerMenu=e.parents().any { parent -> parent.classNames().any { c -> c.contains("mirror",true) || c.contains("server",true) || c.contains("player",true) } }
    val relevant=e.tagName() in listOf("iframe","video","source","option") || inServerMenu ||
-    listOf("server","dailymotion","ok.ru","okru","odnoklassniki","rumble","gdrive","player","download").any { label.contains(it) } ||
+    listOf("server","dailymotion","ok.ru","okru","odnoklassniki","rumble","gdrive","player").any { label.contains(it) } ||
     playerAttrs.any { e.hasAttr(it) }
    if(relevant)listOf("src","data-src","data-url","data-embed","data-hash","data-em","data-link","data-iframe","data-video","data-server","data-embed-url","data-player","data-host","data-index","href","onclick","value")
     .map { e.attr(it) }.filter { it.isNotBlank() }.forEach { mirrors.addAll(findUrls(it,u)) }
