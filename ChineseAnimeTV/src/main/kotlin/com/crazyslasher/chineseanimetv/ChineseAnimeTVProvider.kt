@@ -88,6 +88,11 @@ class ChineseAnimeTVProvider : MainAPI() {
   Regex("""(?:https?:)?//[^\s"'<>]+""").findAll(dec).forEach { abs(it.value,b)?.let(o::add) }
   Regex("""https?://[^\s"'<>]+""").findAll(v).forEach { abs(it.value,b)?.let(o::add) };return o
  }
+ private fun isExternalPlayerUrl(raw:String):Boolean {
+  val host=runCatching { URI(raw).host.orEmpty().lowercase() }.getOrDefault("")
+  val own=runCatching { URI(mainUrl).host.orEmpty().lowercase() }.getOrDefault("")
+  return host.isNotBlank() && host!=own && listOf("doubleclick","googlesyndication","google-analytics","facebook","instagram","twitter","disqus","gravatar","adservice","adsystem").none { host.contains(it) }
+ }
  override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(SubtitleFile)->Unit,callback:(ExtractorLink)->Unit):Boolean {
   val start = abs(data) ?: return false
   val pages = linkedSetOf(start)
@@ -122,9 +127,20 @@ class ChineseAnimeTVProvider : MainAPI() {
    val doc = runCatching { app.get(page,referer=if(page==start) mainUrl else start).document }.getOrNull() ?: return out
    doc.select("iframe,video,source,embed,object,track,select option,[data-em],[data-embed],[data-url],[data-link],[data-server],[data-player],[onclick],a[href]").forEach { el ->
     val attrs = listOf("src","data-src","data-lazy-src","data-url","data-embed","data-em","data-link","data-iframe","data-video","data-server","data-embed-url","data-player","data-host","value","href","onclick","content")
+    val playerContext = el.parents().any { parent ->
+     parent.id().lowercase() in setOf("player","embed","embed_holder","pembed") ||
+      parent.classNames().any { it.lowercase() in setOf("player","player-embed","video-player","server","servers","mirror","player-list","mobius","embed") }
+    }
     for (key in attrs) {
      val raw = el.attr(key).trim()
-     if (raw.isNotBlank()) out.addAll(urlsFrom(raw,page))
+     if (raw.isNotBlank()) {
+      out.addAll(urlsFrom(raw,page))
+      val isFrame = el.tagName() in setOf("iframe","video","source","embed","object")
+      val isServerChoice = el.tagName()=="option" || (el.tagName()=="a" && playerContext)
+      if (playerContext && (isFrame || isServerChoice)) {
+       findUrls(raw,page).filter { isExternalPlayerUrl(it) }.forEach(out::add)
+      }
+     }
     }
     val href = el.attr("href").trim()
     if (href.isNotBlank()) {
