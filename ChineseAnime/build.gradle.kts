@@ -1,4 +1,4 @@
-version = 13
+version = 14
 
 cloudstream {
     description = "Chinese animation and English-subbed donghua from ChineseAnime.in."
@@ -6,5 +6,5 @@ cloudstream {
     status = 1
     tvTypes = listOf("Anime", "AnimeMovie")
     language = "en"
-    iconUrl = "https://chineseanime.in/"
+    iconUrl = "https://www.google.com/s2/favicons?domain=chineseanime.in&sz=%size%"
 }
