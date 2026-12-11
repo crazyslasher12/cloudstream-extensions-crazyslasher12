@@ -187,7 +187,7 @@ class Anime4iProvider : MainAPI() {
                     }
                     Regex("""https?://[^\s"'<>]+""").findAll(payload).forEach { match ->
                         val candidate = match.value.trimEnd(')', ';', ',')
-                        if (candidate.contains("dailymotion", true) || candidate.contains("ok.ru", true))
+                        if (Regex("""(?i)(dailymotion\.com|dai\.ly|rumble\.com|ok\.ru|odnoklassniki|filemoon|streamwish|streamtape|vidhide|vidmoly|filelions|mp4upload|dood|mixdrop|voe\.sx|streamsb|streamhub|gdriveplayer|googlevideo|mega\.nz|uqload|vidplay|mycloud|vidguard|streamruby)""").containsMatchIn(candidate))
                             fixUrlNull(candidate)?.let { embeds.add(it) }
                     }
                 }
