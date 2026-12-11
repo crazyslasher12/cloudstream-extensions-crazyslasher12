@@ -121,8 +121,8 @@ class Anime4iProvider : MainAPI() {
 
     private fun findSeriesUrl(document: Document, currentUrl: String): String {
         val explicit = document.select("a[href]").firstOrNull {
-            !it.isCommunityElement() && it.text().trim().equals("All Episodes", true) ||
-                (it.closest(".breadcrumb") != null && it.attr("href").contains("/anime/"))
+            !it.isCommunityElement() && (it.text().trim().equals("All Episodes", true) ||
+                (it.closest(".breadcrumb") != null && it.attr("href").contains("/anime/")))
         }?.attr("href")?.let { fixUrlNull(it) }
         if (!explicit.isNullOrBlank() && explicit.contains("/anime/")) return explicit
         val slug = currentUrl.substringAfter(mainUrl).substringBefore("?")
