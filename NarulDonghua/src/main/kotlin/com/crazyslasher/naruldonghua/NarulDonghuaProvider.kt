@@ -70,29 +70,53 @@ class NarulDonghuaProvider : MainAPI() {
    ?:d.selectFirst("meta[property=og:title]")?.attr("content")?.trim()?.takeIf { it.isNotBlank() }?:return null
   val p=abs(d.selectFirst("meta[property=og:image]")?.attr("content").orEmpty(),u)
   val plot=d.selectFirst("meta[property=og:description]")?.attr("content")?:d.selectFirst(".entry-content,.description,.desc,.synopsis")?.text()
-  val knownNodes=d.select(".eplister li,.episodelist li,.episodes-list li,.episode-list a,.episodes a,.list-episode a,.ep-list a,.listupd article.bs,a[href*='/watch/'],a[href*='-episode-'],a[href*='/episode-'],a[href*='/episode/']").toList()
-  // Newer Narul layouts may put episode URLs in data attributes rather than
-  // the legacy eplister list. Recover only same-site episode/watch links.
-  val fallbackNodes=d.select("a[href],a[data-href],a[data-url],a[data-link]").filter { a ->
-   if(a.isCommunityElement()) return@filter false
-   val raw=listOf("href","data-href","data-url","data-link").map { a.attr(it) }.firstOrNull { it.isNotBlank() }.orEmpty()
-   val link=abs(raw,u)?:return@filter false
-   val host=runCatching { URI(link).host.orEmpty().lowercase() }.getOrDefault("")
-   val own=runCatching { URI(mainUrl).host.orEmpty().lowercase() }.getOrDefault("")
-   host==own && Regex("(?i)(?:-episode-|/episode/|/watch/)").containsMatchIn(link) &&
-    Regex("(?i)(?:episode|ep\\.?)[^0-9]*\\d+").containsMatchIn(a.text()+" "+a.attr("title")+" "+link)
+  // Parse actual episode rows, then use the URL-based fallback proven in MisterDonghua.
+  // Narul slugs use hyphens after "episode"; some rows expose only a numeric label.
+  fun episodeNumber(url:String,label:String,rowNumber:String=""):Int? {
+   val text=listOf(rowNumber,label).filter { it.isNotBlank() }.joinToString(" ")
+   return Regex("""(?i)(?:episode|ep\.?)[^0-9]*(\d+(?:\.\d+)?)""").find(text)
+    ?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
+    ?: Regex("""(?i)(?:-episode-|/episode/)(\d+(?:\.\d+)?)""").find(url)
+     ?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
+    ?: Regex("""^\s*(\d+(?:\.\d+)?)\s*$""").find(label)
+     ?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
   }
-  val nodes=(knownNodes+fallbackNodes).distinctBy { it.outerHtml() }
-  val eps=nodes.mapNotNull { n ->
-   if(n.isCommunityElement()) return@mapNotNull null
-   val a=if(n.tagName()=="a")n else n.selectFirst("a[href]")?:return@mapNotNull null
-   if(a.isCommunityElement()) return@mapNotNull null
+  // Do not reject a site episode list merely because its theme wraps it in <nav>.
+  fun isEpisodeNoise(e:Element):Boolean = e.closest(
+   "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.comment-meta,.comment-content,.comment-form,.wpdiscuz,#wpdcom,.disqus,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,.sidebar,.widget_recent_comments,footer"
+  ) != null
+  val seriesSlug=runCatching { URI(u).path.orEmpty().trim('/').substringAfterLast('/') }.getOrDefault("")
+  val rowNodes=d.select(".eplister li,.episodelist li,.episodes-list li,.episode-list li,.episodes li,.list-episode li,.ep-list li")
+  val rowEpisodes=rowNodes.mapNotNull { row ->
+   if(isEpisodeNoise(row)) return@mapNotNull null
+   val a=row.selectFirst("a[href]")?:return@mapNotNull null
+   if(isEpisodeNoise(a)) return@mapNotNull null
    val href=abs(a.attr("href"),u)?:return@mapNotNull null
-   if(href==u||href.contains("/genre")||href.contains("/page/"))return@mapNotNull null
-   val nm=n.selectFirst(".epl-title,.ep-title,.title,h3,h4")?.text()?.trim()?.takeIf { it.isNotBlank() }?:a.attr("title").ifBlank { a.text() }.trim()
-   val num=Regex("""(?i)(?:episode|ep\.?|e)\s*0*(\d+(?:\.\d+)?)""").find(nm+" "+href)?.groupValues?.getOrNull(1)?.toDoubleOrNull()
-   newEpisode(href){name=nm.ifBlank { "Episode" };episode=num?.toInt();posterUrl=p}
-  }.distinctBy { it.data }
+   val host=runCatching { URI(href).host.orEmpty().lowercase() }.getOrDefault("")
+   val own=runCatching { URI(mainUrl).host.orEmpty().lowercase() }.getOrDefault("")
+   if(host.isNotBlank()&&own.isNotBlank()&&host.removePrefix("www.")!=own.removePrefix("www.")) return@mapNotNull null
+   val path=runCatching { URI(href).path.orEmpty().lowercase() }.getOrDefault("")
+   if(!(path.contains("-episode-")||path.contains("/episode/")||path.contains("/watch/"))) return@mapNotNull null
+   val label=listOf(a.attr("title"),a.text(),row.text()).firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+   val number=episodeNumber(href,label,row.selectFirst(".epl-num")?.text().orEmpty())?:return@mapNotNull null
+   newEpisode(href){name=label.ifBlank { "Episode $number" };episode=number;posterUrl=p}
+  }
+  val fallbackEpisodes=d.select("a[href*='-episode-'],a[href*='/episode/'],a[href*='/watch/']").mapNotNull { a ->
+   if(isEpisodeNoise(a)) return@mapNotNull null
+   val href=abs(a.attr("href"),u)?:return@mapNotNull null
+   val host=runCatching { URI(href).host.orEmpty().lowercase() }.getOrDefault("")
+   val own=runCatching { URI(mainUrl).host.orEmpty().lowercase() }.getOrDefault("")
+   if(host.isNotBlank()&&own.isNotBlank()&&host.removePrefix("www.")!=own.removePrefix("www.")) return@mapNotNull null
+   val path=runCatching { URI(href).path.orEmpty().lowercase() }.getOrDefault("")
+   if(!(path.contains("-episode-")||path.contains("/episode/")||path.contains("/watch/"))) return@mapNotNull null
+   val slug=path.trim('/').substringAfterLast('/')
+   if(seriesSlug.isNotBlank() && path.contains("-episode-") && !slug.startsWith("$seriesSlug-episode-")) return@mapNotNull null
+   val label=a.attr("title").ifBlank { a.text() }.trim()
+   val number=episodeNumber(href,label)?:return@mapNotNull null
+   newEpisode(href){name=label.ifBlank { "Episode $number" };episode=number;posterUrl=p}
+  }
+  val eps=(rowEpisodes+fallbackEpisodes).distinctBy { it.data }
+   .sortedWith(compareByDescending<Episode> { it.episode?:-1 }.thenBy { it.name?: "" })
   if(eps.isNotEmpty())return newTvSeriesLoadResponse(t,u,TvType.Anime,eps.sortedByDescending { it.episode?:0 }){posterUrl=p;this.plot=plot}
   return newMovieLoadResponse(t,u,TvType.Movie,u){posterUrl=p;this.plot=plot}
  }
