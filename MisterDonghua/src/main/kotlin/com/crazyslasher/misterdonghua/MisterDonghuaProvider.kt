@@ -2,6 +2,7 @@ package com.crazyslasher.misterdonghua
 
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
+import org.json.JSONObject
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import java.net.URLEncoder
@@ -222,9 +223,15 @@ class MisterDonghuaProvider : MainAPI() {
     // Mister Donghua's mirror selector follows the established AnimeStream pattern:
     // each option value can be a URL to a separate /v/<server>/ page, not Base64.
     // Fetch that mirror page, then read the actual player iframe or schema.org embed URL.
+    // Mister Donghua mirror values may be a direct URL or Base64 HTML.
+    // Some Rumble choices keep their embed URL inside inline JavaScript instead
+    // of a player iframe, so inspect both the player container and its page source.
     private suspend fun resolveMirrorPage(rawValue: String, episodeUrl: String): List<String> {
         val value = rawValue.trim()
         if (value.isBlank()) return emptyList()
+        if (value.contains("rumble.com/embed/", true)) {
+            return listOf(value.let { fixUrlNull(it) ?: it })
+        }
 
         val mirrorDocument = if (value.startsWith("http://", true) || value.startsWith("https://", true)) {
             runCatching { app.get(value, referer = episodeUrl).document }.getOrNull()
@@ -236,7 +243,7 @@ class MisterDonghuaProvider : MainAPI() {
         }
 
         val urls = linkedSetOf<String>()
-        // Prefer the real player container so unrelated ad iframes are never mistaken for streams.
+        // Read actual player containers first; ignore unrelated advertising iframes.
         mirrorDocument.select(
             "#embed_holder iframe[src], #embed_holder iframe[data-src], " +
                 "#pembed iframe[src], #pembed iframe[data-src], " +
@@ -245,12 +252,71 @@ class MisterDonghuaProvider : MainAPI() {
                 "#embed_holder source[src]"
         ).forEach { element ->
             val raw = element.attr("src").ifBlank { element.attr("data-src") }
-            fixUrlNull(raw)?.let(urls::add)
+            val url = fixUrlNull(raw) ?: return@forEach
+            if (url.contains("rumble.com/embed/", true) ||
+                element.parents().any { it.id() == "embed_holder" || it.id() == "pembed" }) {
+                urls.add(url)
+            }
         }
         mirrorDocument.select("meta[itemprop=embedUrl], meta[itemprop=contentUrl]").forEach { meta ->
             fixUrlNull(meta.attr("content"))?.let(urls::add)
         }
+
+        // Blogger/WordPress player variants sometimes put the Rumble iframe URL
+        // in escaped JavaScript. Normalize escaped slashes before extracting IDs.
+        val html = mirrorDocument.html()
+            .replace("\\/", "/")
+            .replace("\\u002F", "/")
+        Regex(
+            """(?:https?:)?//(?:www\.)?rumble\.com/embed/(v[a-z0-9]+)""",
+            RegexOption.IGNORE_CASE
+        ).findAll(html).forEach { match ->
+            val id = match.groupValues.getOrNull(1).orEmpty()
+            if (id.isNotBlank()) urls.add("https://rumble.com/embed/$id")
+        }
         return urls.toList()
+    }
+
+    // Resolve Rumble through its own embedJS endpoint, mirroring the working
+    // implementation already used by our ChineseAnime provider.
+    private suspend fun loadRumbleLinks(candidate: String, callback: (ExtractorLink) -> Unit): Boolean {
+        val embedId = Regex(
+            """rumble\.com/embed/(v[a-z0-9]+)""",
+            RegexOption.IGNORE_CASE
+        ).find(candidate)?.groupValues?.getOrNull(1) ?: return false
+        val embedUrl = "https://rumble.com/embedJS/u3/?request=video&ver=2&v=" +
+            URLEncoder.encode(embedId, "UTF-8")
+        val response = runCatching {
+            app.get(embedUrl, referer = "https://rumble.com/").text.trim()
+        }.getOrNull()?.takeIf { it.isNotBlank() && it != "false" && !it.startsWith("<") }
+            ?: return false
+        val root = runCatching { JSONObject(response) }.getOrNull() ?: return false
+        val streams = linkedMapOf<String, String>()
+        val variants = root.optJSONObject("ua")?.optJSONObject("hls")
+        if (variants != null) {
+            val keys = variants.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val stream = variants.optJSONObject(key)?.optString("url").orEmpty()
+                if (stream.startsWith("https://") || stream.startsWith("http://")) {
+                    streams.putIfAbsent(key.ifBlank { "Rumble" }, stream)
+                }
+            }
+        }
+        val fallback = root.optJSONObject("u")?.optJSONObject("hls")?.optString("url").orEmpty()
+        if (fallback.startsWith("https://") || fallback.startsWith("http://")) {
+            streams.putIfAbsent("Rumble", fallback)
+        }
+        var emitted = false
+        for ((label, stream) in streams) {
+            callback(newExtractorLink(name, "Rumble $label", stream) {
+                type = ExtractorLinkType.M3U8
+                referer = "https://rumble.com/"
+                quality = Qualities.Unknown.value
+            })
+            emitted = true
+        }
+        return emitted
     }
 
     override suspend fun loadLinks(
@@ -282,7 +348,8 @@ class MisterDonghuaProvider : MainAPI() {
         }
 
         val mirrorAnchors = document.select(
-            "ul.mirror a[data-em], .mobius ul.mirror a[data-em]"
+            "ul.mirror a[data-em], .mobius ul.mirror a[data-em], " +
+                ".mirror a[data-em], .mobius a[data-em], a[data-em]"
         )
         mirrorAnchors
             .filter {
@@ -327,12 +394,16 @@ class MisterDonghuaProvider : MainAPI() {
         var loadedAny = false
         for (playerUrl in playerUrls) {
             val loaded = runCatching {
-                loadExtractor(
-                    playerUrl,
-                    referer = playerUrl,
-                    subtitleCallback,
-                    callback
-                )
+                if (playerUrl.contains("rumble.com/embed/", true)) {
+                    loadRumbleLinks(playerUrl, callback)
+                } else {
+                    loadExtractor(
+                        playerUrl,
+                        referer = data,
+                        subtitleCallback,
+                        callback
+                    )
+                }
             }.getOrDefault(false)
             if (loaded) loadedAny = true
         }
