@@ -36,10 +36,6 @@ jobs:
           validate-wrappers: false
       - name: Build native plugin and repository index
         run: gradle make makePluginsJson
-      - name: Merge upstream provider entries
-        run: |
-          jq -s '.[0] + .[1]' build/plugins.json extras.json > /tmp/plugins.json
-          cp /tmp/plugins.json build/plugins.json
       - name: Verify native provider packages
         run: |
           test -s DonghuaNation/build/libs/DonghuaNation.cs3 || find DonghuaNation/build -name '*.cs3' -print
