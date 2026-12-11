@@ -261,55 +261,81 @@ class MisterDonghuaProvider : MainAPI() {
     ): Boolean {
         val document = app.get(data, referer = mainUrl).document
 
-        // Follow the server Mister Donghua has actually selected. Do not scrape
-        // every option, page iframe, or advertisement and accidentally offer a
-        // different upload for the requested episode.
-        val selectedOption = document.selectFirst(
-            "select.mirror option[selected], .mobius select option[selected]"
-        ) ?: document.selectFirst(
-            "select.mirror option[data-index], .mobius select option[data-index]"
+        // Collect every real mirror advertised by Mister Donghua. Put the site's
+        // selected server first, then try its remaining server options in page order.
+        // This exposes alternatives such as Dailymotion and Rumble without guessing
+        // host URLs or reconstructing their streams.
+        val mirrorValues = linkedSetOf<String>()
+        val optionElements = document.select(
+            "select.mirror option, .mobius select option"
         )
-
-        val selectedAnchor = if (selectedOption == null) {
-            document.selectFirst("ul.mirror a[data-em].active, ul.mirror a[data-em][aria-selected=true]")
-                ?: document.selectFirst("ul.mirror a[data-em]")
-        } else null
-
-        val mirrorValue = selectedOption?.attr("value")
-            ?.takeIf { it.isNotBlank() }
-            ?: selectedAnchor?.attr("data-em")?.takeIf { it.isNotBlank() }
-
-        val playerUrls = if (mirrorValue != null) {
-            resolveMirrorPage(mirrorValue, data)
-        } else {
-            emptyList()
+        optionElements
+            .filter { it.hasAttr("selected") }
+            .forEach { option ->
+                option.attr("value").trim().takeIf { it.isNotBlank() && it != "#" }
+                    ?.let(mirrorValues::add)
+            }
+        optionElements.forEach { option ->
+            option.attr("value").trim().takeIf {
+                it.isNotBlank() && it != "#" && !option.hasAttr("disabled")
+            }?.let(mirrorValues::add)
         }
 
-        // Some theme variants render the selected player's embed directly on
-        // the episode page instead of using a separate /v/<server>/ page.
-        val directPlayer = document.selectFirst(
-            "#embed_holder iframe[src], #embed_holder iframe[data-src], " +
-                "#pembed iframe[src], #pembed iframe[data-src], " +
-                ".player-embed iframe[src], .player-embed iframe[data-src], " +
-                "#embed_holder video[src], #embed_holder source[src]"
+        val mirrorAnchors = document.select(
+            "ul.mirror a[data-em], .mobius ul.mirror a[data-em]"
         )
-        val directUrl = directPlayer?.let {
-            fixUrlNull(it.attr("src").ifBlank { it.attr("data-src") })
+        mirrorAnchors
+            .filter {
+                it.hasClass("active") || it.attr("aria-selected").equals("true", true)
+            }
+            .forEach { anchor ->
+                anchor.attr("data-em").trim().takeIf { it.isNotBlank() }
+                    ?.let(mirrorValues::add)
+            }
+        mirrorAnchors.forEach { anchor ->
+            anchor.attr("data-em").trim().takeIf { it.isNotBlank() }
+                ?.let(mirrorValues::add)
         }
 
-        val candidate = playerUrls.firstOrNull() ?: directUrl
-            ?: document.selectFirst("meta[itemprop=embedUrl], meta[itemprop=contentUrl]")
-                ?.attr("content")?.let(::fixUrlNull)
-            ?: return false
+        // Resolve each site's own mirror page to its actual player URL. Keep the
+        // selected mirror first, but don't stop when one host is unsupported:
+        // CloudStream's native extractor gets a chance to handle every mirror.
+        val playerUrls = linkedSetOf<String>()
+        for (mirrorValue in mirrorValues) {
+            resolveMirrorPage(mirrorValue, data).forEach(playerUrls::add)
+        }
 
-        // Keep the provider thin: pass the exact selected iframe URL once to
-        // CloudStream's native extractor, with that iframe as its own referer.
-        // No host-specific stream reconstruction or guessed audio handling.
-        return loadExtractor(
-            candidate,
-            referer = candidate,
-            subtitleCallback,
-            callback
-        )
+        // Theme variants may render a selected player directly on the episode page.
+        // Use it only as a fallback when no mirror option could be resolved.
+        if (playerUrls.isEmpty()) {
+            val directPlayer = document.selectFirst(
+                "#embed_holder iframe[src], #embed_holder iframe[data-src], " +
+                    "#pembed iframe[src], #pembed iframe[data-src], " +
+                    ".player-embed iframe[src], .player-embed iframe[data-src], " +
+                    "#embed_holder video[src], #embed_holder source[src]"
+            )
+            val directUrl = directPlayer?.let {
+                fixUrlNull(it.attr("src").ifBlank { it.attr("data-src") })
+            } ?: document.selectFirst(
+                "meta[itemprop=embedUrl], meta[itemprop=contentUrl]"
+            )?.attr("content")?.let(::fixUrlNull)
+            directUrl?.let(playerUrls::add)
+        }
+
+        if (playerUrls.isEmpty()) return false
+
+        var loadedAny = false
+        for (playerUrl in playerUrls) {
+            val loaded = runCatching {
+                loadExtractor(
+                    playerUrl,
+                    referer = playerUrl,
+                    subtitleCallback,
+                    callback
+                )
+            }.getOrDefault(false)
+            if (loaded) loadedAny = true
+        }
+        return loadedAny
     }
 }
