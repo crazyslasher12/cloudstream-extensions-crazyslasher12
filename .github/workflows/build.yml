@@ -12,6 +12,10 @@ on:
       - "builds/**"
   workflow_dispatch:
 
+concurrency:
+  group: cloudstream-build
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
