@@ -61,6 +61,7 @@ jobs:
                   self.embeds = []
                   self.player_configs = []
                   self.controls = []
+                  self.control_details = []
                   self._control_stack = []
               def handle_starttag(self, tag, attrs):
                   attrs = dict(attrs)
@@ -71,6 +72,8 @@ jobs:
                   if player_config:
                       self.player_configs.append(player_config)
                   if tag in ("button", "option") or attrs.get("role") in ("button", "tab") or (tag == "a" and attrs.get("onclick")):
+                      detail_keys = ("id", "class", "onclick", "value", "data-src", "data-url", "data-embed", "data-player", "data-id", "data-target", "aria-controls")
+                      self.control_details.append((tag, {key: attrs[key] for key in detail_keys if attrs.get(key)}))
                       self._control_stack.append([tag, []])
                       for key in ("aria-label", "title", "data-language", "data-lang"):
                           if attrs.get(key):
@@ -171,6 +174,8 @@ jobs:
                             probe.player_configs if mode == "player" else
                             probe.controls if mode == "controls" else probe.embeds)
                   count = sum(1 for value in values if re.search(pattern, value, re.I))
+                  if mode == "controls":
+                      print(f"DIAGNOSTIC: DonghuaZone player controls {probe.control_details[:12]}")
 
               if count < minimum:
                   raise SystemExit(
