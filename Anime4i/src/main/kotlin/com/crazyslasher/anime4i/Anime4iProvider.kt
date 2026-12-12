@@ -107,15 +107,28 @@ class Anime4iProvider : MainAPI() {
         Regex("(?i)episode[-\\s]*(\\d+)").find("$url $label")?.groupValues?.get(1)?.toIntOrNull()
             ?: Regex("(?i)(?:^|\\s)Ep\\s*(\\d+)").find(label)?.groupValues?.get(1)?.toIntOrNull()
 
-    private fun parseEpisodes(document: Document): List<Episode> {
+    private fun parseEpisodes(document: Document, seriesUrl: String): List<Episode> {
+        val seriesSlug = runCatching {
+            java.net.URI(seriesUrl).path.orEmpty().trim('/').substringAfterLast('/')
+        }.getOrDefault("")
+        fun belongsToSeries(href: String): Boolean {
+            if (seriesSlug.isBlank()) return true
+            val path = runCatching { java.net.URI(href).path.orEmpty().trim('/') }.getOrDefault("")
+            val last = path.substringAfterLast('/')
+            return last.startsWith("$seriesSlug-episode-", true) ||
+                last.startsWith("$seriesSlug-ep-", true) ||
+                path.contains("/anime/$seriesSlug/", true)
+        }
         val selectors = ".episodelist a[href], .eplister a[href], .episode-list a[href], " +
             ".episodes-list a[href], .ep-list a[href], .list-episode a[href], .anime-episode a[href], table a[href]"
         val scoped = document.select(selectors)
+        val usingFallback = scoped.isEmpty()
         val candidates = scoped.ifEmpty { document.select("a[href]").filterNot { it.isCommunityElement() } }
         return candidates.mapNotNull { a ->
             if (a.isCommunityElement()) return@mapNotNull null
             val href = fixUrlNull(a.attr("href")) ?: return@mapNotNull null
             if (!href.startsWith(mainUrl, true)) return@mapNotNull null
+            if (usingFallback && !belongsToSeries(href)) return@mapNotNull null
             val label = a.attr("title").ifBlank { a.text() }.replace(Regex("\\s+"), " ").trim()
             val number = episodeNumber(href, label) ?: return@mapNotNull null
             if (!href.contains("episode", true) && !label.contains("episode", true) && !label.startsWith("Ep ", true)) return@mapNotNull null
@@ -146,7 +159,7 @@ class Anime4iProvider : MainAPI() {
             runCatching { app.get(seriesUrl, referer = url).document }.getOrNull() ?: document
         else document
         val seriesTitle = title(seriesDocument).replace(Regex("(?i)\\s+Episode\\s+\\d+.*$"), "").trim()
-        val episodes = parseEpisodes(seriesDocument).ifEmpty {
+        val episodes = parseEpisodes(seriesDocument, seriesUrl).ifEmpty {
             if (episodePost) {
                 val number = episodeNumber(url, title(document))
                 listOf(newEpisode(url) {
