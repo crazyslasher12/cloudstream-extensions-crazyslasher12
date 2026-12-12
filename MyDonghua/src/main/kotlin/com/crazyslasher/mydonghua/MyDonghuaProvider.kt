@@ -127,6 +127,15 @@ class MyDonghuaProvider : MainAPI() {
    .ifBlank { rawTitle }
   val p=abs(d.selectFirst("meta[property=og:image]")?.attr("content").orEmpty(),u)
   val plot=d.selectFirst("meta[property=og:description]")?.attr("content")?:d.selectFirst(".entry-content,.description,.desc,.synopsis")?.text()
+  // The page heading is an episode-post title; derive the shared series slug
+  // so neighbouring episode links from other series cannot be misidentified.
+  val pageSlug=runCatching { URI(u).path.orEmpty().trim('/').substringAfterLast('/') }.getOrDefault("")
+  val seriesSlug=pageSlug.substringBefore("-episode-").substringBefore("-ep-")
+  fun belongsToSeries(href:String):Boolean {
+   if(seriesSlug.isBlank() || seriesSlug==pageSlug) return true
+   val slug=runCatching { URI(href).path.orEmpty().trim('/').substringAfterLast('/') }.getOrDefault("")
+   return slug.startsWith("$seriesSlug-episode-") || slug.startsWith("$seriesSlug-ep-")
+  }
   fun episodeNumber(url:String,label:String):Int? =
    Regex("""(?i)(?:episode|ep\.?)[^0-9]*(\d+(?:\.\d+)?)""").find(label)
     ?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
@@ -140,6 +149,7 @@ class MyDonghuaProvider : MainAPI() {
    val a=row.selectFirst("a[href]")?:return@mapNotNull null
    if(a.isCommunityElement()) return@mapNotNull null
    val href=abs(a.attr("href"),u)?:return@mapNotNull null
+   if(!belongsToSeries(href)) return@mapNotNull null
    val host=runCatching { URI(href).host.orEmpty().lowercase() }.getOrDefault("")
    val own=runCatching { URI(mainUrl).host.orEmpty().lowercase() }.getOrDefault("")
    if(host.isNotBlank()&&own.isNotBlank()&&host.removePrefix("www.")!=own.removePrefix("www.")) return@mapNotNull null
@@ -150,6 +160,7 @@ class MyDonghuaProvider : MainAPI() {
   val fallbackEpisodes=d.select("a[href*='/watch/'],a[href*='-episode-'],a[href*='/episode/'],a[href*='/ep/']").mapNotNull { a ->
    if(a.isCommunityElement()) return@mapNotNull null
    val href=abs(a.attr("href"),u)?:return@mapNotNull null
+   if(!belongsToSeries(href)) return@mapNotNull null
    val host=runCatching { URI(href).host.orEmpty().lowercase() }.getOrDefault("")
    val own=runCatching { URI(mainUrl).host.orEmpty().lowercase() }.getOrDefault("")
    if(host.isNotBlank()&&own.isNotBlank()&&host.removePrefix("www.")!=own.removePrefix("www.")) return@mapNotNull null
