@@ -76,8 +76,9 @@ class Anime4iProvider : MainAPI() {
                 .firstOrNull { it.selectFirst("h2,h3,h4")?.text()?.contains(needle, true) == true }
             // Do not fall back to the whole homepage: that mixes recommendation,
             // popular and catalogue cards into the Latest Episodes rail.
-            val items = section?.catalogueCards().orEmpty()
-            val hasNext = section?.selectFirst("a.next,a[rel=next],.pagination .next a") != null
+            val items = if (section != null) section.catalogueCards()
+                else if (page > 1) document.catalogueCards() else emptyList()
+            val hasNext = document.selectFirst("a.next,a[rel=next],.pagination .next a") != null
             return newHomePageResponse(request.name, items, hasNext = hasNext)
         }
         val items = document.catalogueCards()
