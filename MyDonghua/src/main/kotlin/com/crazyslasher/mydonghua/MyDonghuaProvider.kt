@@ -120,8 +120,11 @@ class MyDonghuaProvider : MainAPI() {
  override suspend fun quickSearch(query:String)=search(query)
  override suspend fun load(url:String):LoadResponse?{
   val u=abs(url)?:return null; val d=app.get(u,referer=mainUrl).document
-  val t=d.selectFirst("h1.entry-title,h1.post-title,h1")?.text()?.trim()?.takeIf { it.isNotBlank() }
+  val rawTitle=d.selectFirst("h1.entry-title,h1.post-title,h1")?.text()?.trim()?.takeIf { it.isNotBlank() }
    ?:d.selectFirst("meta[property=og:title]")?.attr("content")?.trim()?.takeIf { it.isNotBlank() }?:return null
+  // Episode-post pages are not the series title; strip only a trailing episode label.
+  val t=rawTitle.replace(Regex("""(?i)\\s+(?:episode|ep\\.?)\\s*[-:#]?\\s*\\d+(?:\\s*[-–]\\s*\\d+)?(?:\\s+.*)?$"""), "").trim()
+   .ifBlank { rawTitle }
   val p=abs(d.selectFirst("meta[property=og:image]")?.attr("content").orEmpty(),u)
   val plot=d.selectFirst("meta[property=og:description]")?.attr("content")?:d.selectFirst(".entry-content,.description,.desc,.synopsis")?.text()
   fun episodeNumber(url:String,label:String):Int? =
