@@ -185,7 +185,7 @@ jobs:
                       for control_label, attrs in probe.control_payloads:
                           onclick = attrs.get("onclick", "")
                           if re.search(r"(?:english|eng|multi).*sub", control_label, re.I):
-                              match = re.search(r"https?://geo\.dailymotion\.com/player/[^'"]+", onclick, re.I)
+                              match = re.search(r"https?://geo\.dailymotion\.com/player/[^']+", onclick, re.I)
                               if match:
                                   donghuazone_dailymotion_embed = match.group(0)
 
