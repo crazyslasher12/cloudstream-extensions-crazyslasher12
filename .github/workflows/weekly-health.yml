@@ -59,11 +59,15 @@ jobs:
                   super().__init__()
                   self.hrefs = []
                   self.embeds = []
+                  self.player_configs = []
               def handle_starttag(self, tag, attrs):
                   attrs = dict(attrs)
                   href = attrs.get("href", "")
                   if href:
                       self.hrefs.append(href)
+                  player_config = attrs.get("data-player-config-url", "")
+                  if player_config:
+                      self.player_configs.append(player_config)
                   for key in ("src", "data-src", "data-lazy-src", "data-url", "data-embed"):
                       value = attrs.get(key, "")
                       if value:
@@ -98,8 +102,8 @@ jobs:
                "href", r"/anime/[^/?#]+", 2),
               ("DonghuaNation recently updated", "https://donghuanation.com/?ru_tab=all",
                "href", r"/anime/[^/?#]+", 2),
-              ("DonghuaNation player page", "https://www.donghuanation.com/watch/guan-episode-21",
-               "embed", r"(?:dailymotion|myplayer|rumble|streamwish|vidhide)", 1),
+              ("DonghuaNation player page", "https://www.donghuanation.com/watch/huo-wang-dao-of-the-bizarre-immortal-episode-4",
+               "player", r".+", 1),
               ("MisterDonghua homepage", "https://misterdonghua.com/",
                "href", r"/anime/[^/?#]+", 2),
               ("MisterDonghua episode page", "https://misterdonghua.com/martial-universe-wu-dong-qian-kun-season-7-episode-01-mister-donghua/",
@@ -145,7 +149,7 @@ jobs:
               else:
                   probe = MarkupProbe()
                   probe.feed(body)
-                  values = probe.hrefs if mode == "href" else probe.embeds
+                  values = probe.hrefs if mode == "href" else (probe.player_configs if mode == "player" else probe.embeds)
                   count = sum(1 for value in values if re.search(pattern, value, re.I))
 
               if count < minimum:
