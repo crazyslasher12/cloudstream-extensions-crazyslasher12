@@ -33,7 +33,7 @@ class DonghuaWorldProvider : MainAPI() {
  private fun cleanSeriesTitle(raw:String):String {
   val value=raw.replace(Regex("""(?i)^\s*(?:anime\s*)?(?:ep(?:isode)?\.?\s*#?\s*\d+)\s*[-|:]?\s*"""), "").trim()
   return value.replace(
-   Regex("""(?i)\s*[-|:]?\s*(?:episode|ep\.?)\s*#?\s*\d+(?:\.\d+)?\s*$"""),
+   Regex("""(?i)\s*[-|:]?\s*(?:episode|ep\.?)\s*#?\s*\d+(?:\.\d+)?(?:\s*\(\s*\d{3,4}p?\s*\))?(?:\s+multi-subtitles?)?\s*$"""),
    ""
   ).trim().ifBlank { raw.trim() }
  }
@@ -85,9 +85,10 @@ class DonghuaWorldProvider : MainAPI() {
    ?:d.selectFirst("meta[property=og:title]")?.attr("content")?.trim()?.takeIf { it.isNotBlank() }?:return null
   // Some theme templates append the newest episode number to the series heading.
   // Keep that marker out of the anime title shown in CloudStream.
-  val seriesAnchor=d.select("a[href*='/category/']").firstOrNull { a ->
+  val isCategoryPage=runCatching { URI(u).path.orEmpty().contains("/category/") }.getOrDefault(false)
+  val seriesAnchor=if(isCategoryPage) null else d.select("a[href*='/category/']").firstOrNull { a ->
    cleanSeriesTitle(a.text().trim()).equals(cleanSeriesTitle(rawTitle),true)
-  } ?: d.select("a[href*='/category/']").firstOrNull()
+  } ?: if(isCategoryPage) null else d.select("a[href*='/category/']").firstOrNull()
   val t=cleanSeriesTitle(seriesAnchor?.text()?.trim()?.takeIf { it.isNotBlank() } ?: rawTitle)
   val p=abs(d.selectFirst("meta[property=og:image]")?.attr("content").orEmpty(),u)
   val plot=d.selectFirst("meta[property=og:description]")?.attr("content")
@@ -105,7 +106,7 @@ class DonghuaWorldProvider : MainAPI() {
   val archiveDoc=if(categoryUrl==u.trimEnd('/')) d
    else runCatching { app.get(categoryUrl,referer=u).document }.getOrNull() ?: d
   val archivePageCount=archiveDoc.select("a[href*='/page/']").mapNotNull { a ->
-   Regex("""/page/(\\d+)""").find(a.attr("href"))?.groupValues?.getOrNull(1)?.toIntOrNull()
+   Regex("""/page/(\d+)""").find(a.attr("href"))?.groupValues?.getOrNull(1)?.toIntOrNull()
   }.maxOrNull()?.coerceAtMost(30) ?: 1
   val episodeDocs=mutableListOf(archiveDoc)
   for(pageNo in 2..archivePageCount) {
