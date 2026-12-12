@@ -114,6 +114,22 @@ class MisterDonghuaProvider : MainAPI() {
     }
 
     private fun parseEpisodes(document: org.jsoup.nodes.Document, currentUrl: String): List<Episode> {
+        val currentSlug = runCatching {
+            java.net.URI(currentUrl).path.orEmpty().trim('/').substringAfterLast('/')
+        }.getOrDefault("")
+        val seriesSlug = currentSlug
+            .replace(Regex("""(?i)-(?:episode|ep)-\d+.*$"""), "")
+            .removePrefix("anime/")
+            .trim('/')
+        fun belongsToSeries(episodeUrl: String): Boolean {
+            if (seriesSlug.isBlank()) return true
+            val path = runCatching { java.net.URI(episodeUrl).path.orEmpty().trim('/') }.getOrDefault("")
+            val last = path.substringAfterLast('/')
+            return last.startsWith("$seriesSlug-episode-", true) ||
+                last.startsWith("$seriesSlug-ep-", true) ||
+                path.contains("/anime/$seriesSlug/", true) ||
+                path.endsWith("/$seriesSlug", true)
+        }
         // Use Mister Donghua's actual episode-list rows first. Some rows carry
         // the current episode without a normal href; selected/playinfo rows
         // should still resolve to the page currently being loaded.
@@ -130,6 +146,7 @@ class MisterDonghuaProvider : MainAPI() {
                     row.selectFirst("div.playinfo") != null
                 ) currentUrl else return@mapNotNull null
             val episodeUrl = fixUrlNull(rawHref) ?: return@mapNotNull null
+            if (!belongsToSeries(episodeUrl)) return@mapNotNull null
             val parsedHost = runCatching { java.net.URI(episodeUrl).host.orEmpty() }.getOrDefault("")
             val mainHost = runCatching { java.net.URI(mainUrl).host.orEmpty() }.getOrDefault("")
             if (parsedHost.isNotBlank() && mainHost.isNotBlank() &&
@@ -163,6 +180,7 @@ class MisterDonghuaProvider : MainAPI() {
         ).mapNotNull { anchor ->
             if (anchor.isCommunityElement()) return@mapNotNull null
             val episodeUrl = fixUrlNull(anchor.attr("href")) ?: return@mapNotNull null
+            if (!belongsToSeries(episodeUrl)) return@mapNotNull null
             val parsedHost = runCatching { java.net.URI(episodeUrl).host.orEmpty() }.getOrDefault("")
             val mainHost = runCatching { java.net.URI(mainUrl).host.orEmpty() }.getOrDefault("")
             if (parsedHost.isNotBlank() && mainHost.isNotBlank() &&
