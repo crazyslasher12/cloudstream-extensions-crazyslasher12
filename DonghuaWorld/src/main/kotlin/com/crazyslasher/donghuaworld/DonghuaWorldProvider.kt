@@ -75,7 +75,7 @@ class DonghuaWorldProvider : MainAPI() {
   // Some theme templates append the newest episode number to the series heading.
   // Keep that marker out of the anime title shown in CloudStream.
   val t=rawTitle.replace(
-   Regex("""(?i)\\s*[-|:]?\\s*(?:episode|ep\\.?)\\s*#?\\s*\\d+(?:\\.\\d+)?\\s*$"""),
+   Regex("""(?i)\s*[-|:]?\s*(?:episode|ep\.?)\s*#?\s*\d+(?:\.\d+)?\s*$"""),
    ""
   ).trim().ifBlank { rawTitle }
   // Only episode-list entries and URLs with an explicit episode path are valid.
@@ -98,12 +98,12 @@ class DonghuaWorldProvider : MainAPI() {
    val path=uri.path.orEmpty()
    val label=a.selectFirst(".epl-title,.ep-title,.title,h3,h4")?.text()?.trim()
     ?.takeIf { it.isNotBlank() } ?: a.attr("title").ifBlank { a.text() }.trim()
-   val numberMatch=Regex("""(?i)(?:episode|ep\\.?)[^0-9]*(\\d+(?:\\.\\d+)?)""")
+   val numberMatch=Regex("""(?i)(?:episode|ep\.?)[^0-9]*(\d+(?:\.\d+)?)""")
     .find(label+" "+path)
-    ?: Regex("""(?i)(?:-episode-|/episode/)(\\d+(?:\\.\\d+)?)""").find(path)
+    ?: Regex("""(?i)(?:-episode-|/episode/)(\d+(?:\.\d+)?)""").find(path)
    val number=numberMatch?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
     ?: return@mapNotNull null
-   val episodeName=label.replace(Regex("(?i)^"+Regex.escape(t)+"\\s*[-|:]?\\s*"), "").trim()
+   val episodeName=label.replace(Regex("(?i)^"+Regex.escape(t)+"\s*[-|:]?\s*"), "").trim()
    val displayName=episodeName.takeIf { it.isNotBlank() && !it.equals(t,true) }
     ?.takeIf { it.length<=120 } ?: "Episode $number"
    newEpisode(href){name=displayName;episode=number;posterUrl=p}
