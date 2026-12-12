@@ -30,10 +30,21 @@ class ChineseAnimeTVProvider : MainAPI() {
   return runCatching { URI(base).resolve(v).toString() }.getOrNull()?.takeIf { it.startsWith("http") }
  }
  private fun cleanTitle(raw:String):String = raw
+  // The site has used both prefix and suffix poster-label variants in card text.
+  .replace(Regex("""(?i)^\s*(?:3D\s+)?donghua\s+poster\s*(?:[-|:–—]\s*)?"""),"")
   .replace(Regex("""(?i)\s*(?:[-|:–—]\s*)?(?:\d\s*)?3D\s+d[o]nghua\s+poster.*$"""),"")
   .replace(Regex("""(?i)\s*(?:[-|:–—]\s*)?donghua\s+poster.*$"""),"")
   .replace(Regex("""(?i)\s+\d+\s*•\s*(?:ongoing|completed).*$"""),"")
   .replace(Regex("""\s+""")," ").trim()
+ private fun canonicalSeriesUrl(raw:String,base:String):String? {
+  val resolved=seriesUrl(raw,base) ?: abs(raw,base) ?: return null
+  return runCatching {
+   val uri=URI(resolved)
+   val host=uri.host?.lowercase()?.removePrefix("www.") ?: return@runCatching null
+   val path=uri.path.orEmpty().trimEnd('/').ifBlank { "/" }
+   URI("https",host,path,null,null).toString().removeSuffix("/")
+  }.getOrNull()
+ }
  private fun title(e:Element):String = cleanTitle(
   e.selectFirst(".tt,.entry-title,.post-title,h2,h3")?.text()?.trim()?.takeIf { it.isNotBlank() }
    ?: e.selectFirst("a[title]")?.attr("title")?.takeIf { it.isNotBlank() }
@@ -68,7 +79,7 @@ class ChineseAnimeTVProvider : MainAPI() {
   // pages under /anime/<slug>. This fallback avoids relying on old card markup.
   for(a in d.select("a[href]")){
    if(a.isCommunityElement()) continue
-   val u=abs(a.attr("href"),page)?:continue
+   val u=canonicalSeriesUrl(a.attr("href"),page)?:continue
    val path=runCatching { URI(u).path.orEmpty().trimEnd('/') }.getOrDefault("")
    if(!path.startsWith("/anime/")||path=="/anime"||path=="/anime-list") continue
    val t=cleanTitle(a.text().trim().ifBlank { a.attr("title").ifBlank { a.attr("aria-label") } })
