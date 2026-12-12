@@ -150,8 +150,14 @@ class DonghuaWorldProvider : MainAPI() {
     .replace(Regex("(?i)\\s*[-|:]?\\s*"+Regex.escape(t)+"$"), "")
     .replace(Regex("""(?i)^ep(?:isode)?\.?\s*#?\s*\d+(?:\.\d+)?\s*[-|:]?\s*"""), "")
     .trim()
-   val displayName=episodeName.takeIf { it.isNotBlank() && !it.equals(t,true) && !it.matches(Regex("""(?i)\d+(?:\.\d+)?""")) }
-    ?.takeIf { it.length<=120 } ?: "Episode $number"
+   val cleanEpisodeName=episodeName
+    .replace(Regex("""(?i)\s*\(\s*\d{3,4}p?\s*\)"""),"")
+    .replace(Regex("""(?i)\s+multi-subtitles?\s*$"""),"")
+    .trim()
+   val displayName=cleanEpisodeName.takeIf {
+    it.isNotBlank() && !it.equals(t,true) && !it.contains(t,true) &&
+     !it.matches(Regex("""(?i)(?:\d+(?:\.\d+)?|4k|sub|multi-subtitles?)""")) && it.length<=120
+   } ?: "Episode $number"
    newEpisode(href){name=displayName;episode=number;posterUrl=p}
   }.distinctBy { it.data }
   if(eps.isNotEmpty())return newTvSeriesLoadResponse(t,u,TvType.Anime,eps.sortedByDescending { it.episode?:0 }){posterUrl=p;this.plot=plot}
