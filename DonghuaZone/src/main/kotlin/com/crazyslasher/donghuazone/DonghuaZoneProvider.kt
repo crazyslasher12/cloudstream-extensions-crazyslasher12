@@ -105,7 +105,7 @@ class DonghuaZoneProvider : MainAPI() {
         return results.values.toList()
     }
 
-    private fun parseFeed(html: String, feedUrl: String): List<SearchResponse> {
+    private fun parseFeed(html: String, feedUrl: String, episodesOnly: Boolean = false): List<SearchResponse> {
         val feed = Jsoup.parse(html, feedUrl, Parser.xmlParser())
         val results = linkedMapOf<String, SearchResponse>()
         for (entry in feed.select("entry")) {
@@ -113,7 +113,9 @@ class DonghuaZoneProvider : MainAPI() {
                 ?: entry.selectFirst("link[href]")?.attr("href")
                 ?: continue
             val url = postUrl(href, feedUrl) ?: continue
-            val title = seriesTitle(entry.selectFirst("title")?.text().orEmpty())
+            val rawTitle = cleanTitle(entry.selectFirst("title")?.text().orEmpty())
+            if (episodesOnly && episodeNumber(rawTitle) == null) continue
+            val title = seriesTitle(rawTitle)
             if (title.isBlank() || title.length > 180) continue
             val key = normalize(title)
             if (key.isBlank() || results.containsKey(key)) continue
@@ -147,7 +149,7 @@ class DonghuaZoneProvider : MainAPI() {
         val feedUrl = "$mainUrl/feeds/posts/default?alt=atom&orderby=published&max-results=$pageSize&start-index=$startIndex"
         val feedHtml = runCatching { app.get(feedUrl, referer = mainUrl).text }.getOrDefault("")
         val feedDocument = Jsoup.parse(feedHtml, feedUrl, Parser.xmlParser())
-        val feedResults = if (feedHtml.isNotBlank()) parseFeed(feedHtml, feedUrl) else emptyList()
+        val feedResults = if (feedHtml.isNotBlank()) parseFeed(feedHtml, feedUrl, episodesOnly = true) else emptyList()
 
         val results = if (page <= 1 && feedResults.isEmpty()) {
             val homeUrl = "$mainUrl/"
