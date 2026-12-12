@@ -62,6 +62,7 @@ jobs:
                   self.player_configs = []
                   self.controls = []
                   self.control_details = []
+                  self.control_payloads = []
                   self._control_stack = []
               def handle_starttag(self, tag, attrs):
                   attrs = dict(attrs)
@@ -74,7 +75,7 @@ jobs:
                   if tag in ("button", "option") or attrs.get("role") in ("button", "tab") or (tag == "a" and attrs.get("onclick")):
                       detail_keys = ("id", "class", "onclick", "value", "data-src", "data-url", "data-embed", "data-player", "data-id", "data-target", "aria-controls")
                       self.control_details.append((tag, {key: attrs[key] for key in detail_keys if attrs.get(key)}))
-                      self._control_stack.append([tag, []])
+                      self._control_stack.append([tag, [], {key: attrs[key] for key in detail_keys if attrs.get(key)}])
                       for key in ("aria-label", "title", "data-language", "data-lang"):
                           if attrs.get(key):
                               self._control_stack[-1][1].append(attrs[key])
@@ -87,10 +88,11 @@ jobs:
                       self._control_stack[-1][1].append(data)
               def handle_endtag(self, tag):
                   if self._control_stack and self._control_stack[-1][0] == tag:
-                      _, parts = self._control_stack.pop()
+                      _, parts, attrs = self._control_stack.pop()
                       label = " ".join(" ".join(parts).split())
                       if label:
                           self.controls.append(label)
+                          self.control_payloads.append((label, attrs))
 
           # Each probe is tied to a route shape or an actual player/embed URL.
           # We deliberately do not count arbitrary words in the HTML body:
@@ -143,6 +145,8 @@ jobs:
                "feed", r"<entry>", 1),
               ("DonghuaZone English/Multi player controls", "https://www.donghuazone.com/2026/09/battle-through-heavens-season-5-episode_0199801964.html",
                "controls", r"(?:english|eng|multi).*sub", 1),
+              ("DonghuaZone English/Multi player embed payload", "https://www.donghuazone.com/2026/09/battle-through-heavens-season-5-episode_0199801964.html",
+               "control_embeds", r"(?:dailymotion|youtube|rumble|ok\\.ru|streamwish|vidhide)", 1),
           ]
 
           for label, url, mode, pattern, minimum in checks:
@@ -172,10 +176,13 @@ jobs:
                   probe.feed(body)
                   values = (probe.hrefs if mode == "href" else
                             probe.player_configs if mode == "player" else
-                            probe.controls if mode == "controls" else probe.embeds)
+                            probe.controls if mode == "controls" else
+                            [attrs.get("onclick", "") for label, attrs in probe.control_payloads
+                             if re.search(r"(?:english|eng|multi).*sub", label, re.I)] if mode == "control_embeds" else
+                            probe.embeds)
                   count = sum(1 for value in values if re.search(pattern, value, re.I))
-                  if mode == "controls":
-                      print(f"DIAGNOSTIC: DonghuaZone player controls {probe.control_details[:12]}")
+                  if mode in ("controls", "control_embeds"):
+                      print(f"DIAGNOSTIC: DonghuaZone player controls {probe.control_payloads[:12]}")
 
               if count < minimum:
                   raise SystemExit(
