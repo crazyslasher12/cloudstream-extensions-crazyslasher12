@@ -133,11 +133,7 @@ class DonghuaZoneProvider : MainAPI() {
     }
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
-        // This provider currently exposes one verified homepage/feed slice.
-        // The former page>1 URL repeated the same Blogger search result, which
-        // surfaced duplicate titles as the user paged through Latest Episodes.
-        if (page > 1) return newHomePageResponse(request.name, emptyList(), hasNext = false)
-        val target = "$mainUrl/"
+        val target = if (page <= 1) "$mainUrl/" else "$mainUrl/search?max-results=24"
         val html = app.get(target, referer = mainUrl).text
         var results = parseCards(html, target)
         if (results.isEmpty()) {
@@ -146,7 +142,7 @@ class DonghuaZoneProvider : MainAPI() {
                 parseFeed(app.get(feedUrl, referer = mainUrl).text, feedUrl)
             }.getOrDefault(emptyList())
         }
-        return newHomePageResponse(request.name, results.distinctBy { it.url }, hasNext = false)
+        return newHomePageResponse(request.name, results, hasNext = results.size >= 20 && page < 5)
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
