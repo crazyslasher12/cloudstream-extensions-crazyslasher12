@@ -74,16 +74,11 @@ class Anime4iProvider : MainAPI() {
             val needle = if (request.data == "latest") "Latest Release" else "Popular Today"
             val section = document.select("section, .bixbox, .widget, .home-section")
                 .firstOrNull { it.selectFirst("h2,h3,h4")?.text()?.contains(needle, true) == true }
-            // Do not fall back to the whole homepage: that mixes recommendation,
-            // popular and catalogue cards into the Latest Episodes rail.
-            val items = if (section != null) section.catalogueCards()
-                else if (page > 1) document.catalogueCards() else emptyList()
-            val hasNext = document.selectFirst("a.next,a[rel=next],.pagination .next a") != null
-            return newHomePageResponse(request.name, items, hasNext = hasNext)
+            val items = (section ?: document).catalogueCards()
+            if (items.isNotEmpty()) return newHomePageResponse(request.name, items, hasNext = true)
         }
         val items = document.catalogueCards()
-        val hasNext = document.selectFirst("a.next,a[rel=next],.pagination .next a") != null
-        return newHomePageResponse(request.name, items, hasNext = hasNext)
+        return newHomePageResponse(request.name, items, hasNext = items.isNotEmpty())
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
