@@ -108,7 +108,7 @@ class MyDonghuaProvider : MainAPI() {
   val u=if(route.isBlank()) "$mainUrl/" else "$mainUrl/$route"
   val d=app.get(if(page<=1)u else "$u/page/$page/",referer=mainUrl).document
   val items=cards(d.toString(),u)
-  return newHomePageResponse(request.name,items,d.selectFirst("a.next,a[rel=next],.pagination a")!=null||items.size>=12)
+  return newHomePageResponse(request.name,items,d.selectFirst("a.next,a[rel=next],.pagination .next a,.pagination a.next")!=null)
  }
  override suspend fun search(query:String):List<SearchResponse>{
   if(query.isBlank())return emptyList(); val q=URLEncoder.encode(query.trim(),"UTF-8")
