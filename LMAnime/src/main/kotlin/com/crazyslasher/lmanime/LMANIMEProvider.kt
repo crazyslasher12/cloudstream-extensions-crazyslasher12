@@ -134,23 +134,37 @@ class LMANIMEProvider : MainAPI() {
             ?: Regex("(?i)-episode-(\\d+)").find(url)?.groupValues?.get(1)?.toIntOrNull()
             ?: Regex("^\\s*(\\d+)").find(label)?.groupValues?.get(1)?.toIntOrNull()
 
-    private fun parseEpisodes(document: org.jsoup.nodes.Document): List<Episode> {
+    private fun parseEpisodes(document: org.jsoup.nodes.Document, seriesUrl: String): List<Episode> {
+        val seriesSlug = runCatching {
+            java.net.URI(seriesUrl).path.orEmpty().trim('/').substringAfterLast('/')
+        }.getOrDefault("")
+        fun belongsToSeries(href: String): Boolean {
+            if (seriesSlug.isBlank()) return true
+            val path = runCatching { java.net.URI(href).path.orEmpty().trim('/') }.getOrDefault("")
+            val last = path.substringAfterLast('/')
+            return last.startsWith("$seriesSlug-episode-", true) ||
+                last.startsWith("$seriesSlug-ep-", true) ||
+                path.contains("/anime/$seriesSlug/", true)
+        }
         val listLinks = document.select(
             "div.eplister > ul > li > a, #singlepisode .episodelist ul li a, " +
                 ".episodelist ul li a, div.bxcl ul li a, .eplister ul li a, " +
                 "#episodelist ul li a, #episode-list a[href], .episode-list a[href]"
         )
+        val usingFallback = listLinks.isEmpty()
         val links = listLinks.ifEmpty { document.select("a[href*='-episode-']") }
         return links.mapNotNull { anchor ->
             if (anchor.isCommunityElement()) return@mapNotNull null
             val href = fixUrlNull(anchor.attr("href")) ?: return@mapNotNull null
             if (!href.contains("-episode-", true)) return@mapNotNull null
+            if (usingFallback && !belongsToSeries(href)) return@mapNotNull null
             val label = anchor.attr("title").ifBlank { anchor.text() }.trim()
             val numberText = anchor.selectFirst(".epl-num")?.text()?.trim()
             val number = numberText?.substringBefore(" ")?.toIntOrNull()
                 ?: episodeNumber(href, label)
+            if (number == null || number < 1) return@mapNotNull null
             newEpisode(href) {
-                name = if (number != null) "Episode $number" else label.ifBlank { "Episode ?" }
+                name = "Episode $number"
                 episode = number
             }
         }.distinctBy { it.data }
@@ -189,7 +203,7 @@ class LMANIMEProvider : MainAPI() {
             runCatching { app.get(seriesUrl, referer = mainUrl).document }.getOrNull() ?: document
         } else document
 
-        val episodes = parseEpisodes(seriesDocument).ifEmpty { parseEpisodes(document) }
+        val episodes = parseEpisodes(seriesDocument, seriesUrl).ifEmpty { parseEpisodes(document, url) }
         val title = pageTitle(seriesDocument)
             .replace(Regex("(?i)\\s+Episode\\s+\\d+.*$"), "")
             .trim()
