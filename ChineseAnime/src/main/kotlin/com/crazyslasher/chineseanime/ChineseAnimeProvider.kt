@@ -131,7 +131,26 @@ class ChineseAnimeProvider : MainAPI() {
             ?: Regex("(?i)-episode-(\\d+)").find(url)?.groupValues?.get(1)?.toIntOrNull()
             ?: Regex("^\\s*(\\d+)").find(label)?.groupValues?.get(1)?.toIntOrNull()
 
-    private fun parseEpisodes(document: org.jsoup.nodes.Document): List<Episode> {
+    private fun belongsToSeries(label: String, href: String, expectedSeriesTitle: String): Boolean {
+        val ignored = setOf("a", "an", "and", "of", "the", "episode", "ep", "multiple", "subtitle", "sub", "english", "chinese", "donghua", "anime", "season", "final")
+        val titleTokens = Regex("[a-z0-9]+").findAll(expectedSeriesTitle.lowercase())
+            .map { it.value }.filter { it !in ignored && it.length > 1 || it.matches(Regex("\\d+")) }
+            .distinct().toList()
+        if (titleTokens.isEmpty()) return false
+        val path = runCatching { java.net.URI(href).path.orEmpty() }.getOrDefault("")
+        val haystack = "$label $path".lowercase()
+        val matches = titleTokens.count { token ->
+            Regex("(^|[^a-z0-9])" + Regex.escape(token) + "([^a-z0-9]|$)").containsMatchIn(haystack)
+        }
+        val required = if (titleTokens.size <= 2) titleTokens.size else
+            kotlin.math.ceil(titleTokens.size * 0.6).toInt().coerceAtLeast(2)
+        return matches >= required
+    }
+
+    private fun parseEpisodes(
+        document: org.jsoup.nodes.Document,
+        expectedSeriesTitle: String
+    ): List<Episode> {
         val listLinks = document.select(
             "div.eplister > ul > li > a, #singlepisode .episodelist ul li a, " +
                 ".episodelist ul li a, div.bxcl ul li a, .eplister ul li a, " +
@@ -147,6 +166,7 @@ class ChineseAnimeProvider : MainAPI() {
                 Regex("(?i)\\b(?:episode|ep)\\s*[-:#]?\\s*\\d+").containsMatchIn(label)
             val isDatePermalink = Regex("/20\\d{2}/\\d{1,2}/\\d{1,2}/").containsMatchIn(href)
             if (!looksLikeEpisode && !(isDatePermalink && label.isNotBlank())) return@mapNotNull null
+            if (isDatePermalink && !belongsToSeries(label, href, expectedSeriesTitle)) return@mapNotNull null
             if (label.contains("Previous", true) || label.contains("Next", true)) return@mapNotNull null
             val numberText = anchor.selectFirst(".epl-num")?.text()?.trim()
             val number = numberText?.substringBefore(" ")?.toIntOrNull()
@@ -195,10 +215,12 @@ class ChineseAnimeProvider : MainAPI() {
             runCatching { app.get(seriesUrl, referer = mainUrl).document }.getOrNull() ?: document
         } else document
 
-        val episodes = parseEpisodes(seriesDocument).ifEmpty { parseEpisodes(document) }
         val title = pageTitle(seriesDocument)
             .replace(Regex("(?i)\\s+Episode\\s+\\d+.*$"), "")
             .trim()
+        val episodes = parseEpisodes(seriesDocument, title).ifEmpty {
+            if (seriesDocument === document) emptyList() else parseEpisodes(document, title)
+        }
         val image = poster(seriesDocument) ?: poster(document)
         val plot = seriesDocument.selectFirst("div.desc.mindes, .bixbox.synp .entry-content, div.desc p")
             ?.text()?.trim()
