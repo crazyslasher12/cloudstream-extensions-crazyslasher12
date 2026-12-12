@@ -116,7 +116,7 @@ class ChineseAnimeProvider : MainAPI() {
                     if (items.isNotEmpty()) rows.add(HomePageList(heading, items))
                 }
             }
-            if (rows.isNotEmpty()) return newHomePageResponse(rows, hasNext = true)
+            if (rows.isNotEmpty()) return newHomePageResponse(rows, hasNext = document.selectFirst("a.next, a[rel=next]") != null)
         }
 
         val items = document.toResults()
