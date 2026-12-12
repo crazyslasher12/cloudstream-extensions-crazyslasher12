@@ -167,7 +167,7 @@ class LMANIMEProvider : MainAPI() {
                 name = "Episode $number"
                 episode = number
             }
-        }.distinctBy { it.data }
+        }.distinctBy { it.data }.sortedBy { it.episode ?: Int.MAX_VALUE }
     }
 
     private fun pageTitle(document: org.jsoup.nodes.Document): String =
