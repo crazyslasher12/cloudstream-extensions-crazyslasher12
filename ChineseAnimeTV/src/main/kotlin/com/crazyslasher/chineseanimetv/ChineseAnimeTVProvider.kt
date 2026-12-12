@@ -196,7 +196,7 @@ class ChineseAnimeTVProvider : MainAPI() {
    if(host.isNotBlank()&&own.isNotBlank()&&host.removePrefix("www.")!=own.removePrefix("www.")) return@mapNotNull null
    val label=a.attr("title").ifBlank { a.text() }.trim()
    val num=episodeNumber(href,label)?:return@mapNotNull null
-   newEpisode(href){name="Episode $num";episode=num;posterUrl=p}
+   newEpisode(href){name="Episode $num";episode=num}
   }.distinctBy { it.data }.sortedByDescending { it.episode?:-1 }
   if(eps.isNotEmpty())return newTvSeriesLoadResponse(t,u,TvType.Anime,eps.sortedByDescending { it.episode?:0 }){posterUrl=p;this.plot=plot}
   return newMovieLoadResponse(t,u,TvType.Movie,u){posterUrl=p;this.plot=plot}
