@@ -37,7 +37,7 @@ class DonghuaWorldProvider : MainAPI() {
    .replace(Regex("""(?i)^\s*(?:multi-)?sub(?:titles?)?\s*[-|:]?\s*"""), "")
    .trim()
   return value.replace(
-   Regex("""(?i)\s*[-|:]?\s*(?:episode|ep\.?)\s*#?\s*\d+(?:\.\d+)?(?:\s*\(\s*\d{3,4}p?\s*\))?(?:\s+multi-subtitles?)?\s*$"""),
+   Regex("""(?i)\s*[-|:]?\s*(?:episode|ep\.?)\s*#?\s*\d+(?:\.\d+)?(?:\s*\(\s*(?:\d{3,4}p?|4k)\s*\))?(?:\s+multi-subtitles?)?\s*$"""),
    ""
   ).trim().ifBlank { raw.trim() }
  }
