@@ -63,7 +63,7 @@ class NarulDonghuaProvider : MainAPI() {
   return out.values.toList()
  }
  override suspend fun getMainPage(page:Int,request:MainPageRequest):HomePageResponse{
-  val p=request.data.trim('/'); val u=when {page<=1&&p.isBlank()->"$mainUrl/";page<=1->"$mainUrl/$p";p.isBlank()->"$mainUrl/page/$page/";else->"$mainUrl/$p/page/$page/"}
+  val p=request.data.trim('/'); val u=when {page<=1&&p.isBlank()->"$mainUrl/";page<=1->"$mainUrl/$p";p.isBlank()->"$mainUrl/anime/?order=update&status=&type=&page=$page";else->"$mainUrl/$p/page/$page/"}
   val d=app.get(u,referer=mainUrl).document; val items=cards(d.toString(),u)
   return newHomePageResponse(request.name,items,d.selectFirst("a.next,a[rel=next],.pagination a")!=null||items.size>=12)
  }
