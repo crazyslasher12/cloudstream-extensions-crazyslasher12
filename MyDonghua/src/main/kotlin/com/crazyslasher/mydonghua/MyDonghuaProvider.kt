@@ -71,22 +71,28 @@ class MyDonghuaProvider : MainAPI() {
  }
  private fun sectionCards(html:String,page:String,heading:String):List<SearchResponse>{
   val d=org.jsoup.Jsoup.parse(html,page)
-  val h=d.select("h1,h2,h3,h4").firstOrNull { it.text().trim().equals(heading,true) }?:return emptyList()
+  val h=d.select("h1,h2,h3,h4,.section-title,.widget-title,.title").firstOrNull {
+   it.text().trim().equals(heading,true) || it.text().trim().contains(heading,true)
+  }?:return emptyList()
   var node:Element?=h
   var links:List<Element> = emptyList()
   while(node!=null){
-   val candidates=node.select("a[href*='/category/']").filterNot { it.isCommunityElement() }
-   if(candidates.isNotEmpty()&&candidates.size<=80){links=candidates;break}
+   val candidates=node.select("a[href*='/category/'],a[href*='/donghua/']").filterNot { it.isCommunityElement() }
+   val headings=node.select("h1,h2,h3,h4,.section-title,.widget-title").size
+   if(candidates.isNotEmpty()&&candidates.size<=100&&headings<=1){links=candidates;break}
    node=node.parent()
   }
   val out=linkedMapOf<String,SearchResponse>()
   for(a in links){
    val u=abs(a.attr("href"),page)?:continue
-   if(!u.contains("/category/"))continue
+   val path=runCatching { URI(u).path.orEmpty().trimEnd('/') }.getOrDefault("")
+   if(!path.contains("/category/")&&!path.contains("/donghua/"))continue
+   val canonical=u.substringBefore("?").substringBefore("#").trimEnd('/').lowercase()
+   if(canonical.isBlank())continue
    val card=a.closest("article")?:a.parent()?.parent()?:a.parent()?:a
-   val t=a.text().trim().ifBlank { a.attr("title").ifBlank { title(card) } }
+   val t=cleanSeriesTitle(a.text().trim().ifBlank { a.attr("title").ifBlank { title(card) } })
    if(t.isBlank()||t.length>180)continue
-   out.putIfAbsent(u,newAnimeSearchResponse(t,u){
+   out.putIfAbsent(canonical,newAnimeSearchResponse(t,u){
     posterUrl=poster(card,page)
     addDubStatus(dubExist=false,subExist=true)
    })
