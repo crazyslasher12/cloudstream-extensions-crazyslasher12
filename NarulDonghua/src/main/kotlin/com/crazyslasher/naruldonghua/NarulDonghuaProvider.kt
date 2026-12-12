@@ -107,7 +107,7 @@ class NarulDonghuaProvider : MainAPI() {
    if(host.isNotBlank()&&own.isNotBlank()&&host.removePrefix("www.")!=own.removePrefix("www.")) return@mapNotNull null
    val path=runCatching { URI(href).path.orEmpty().lowercase() }.getOrDefault("")
    if(!(path.contains("-episode-")||path.contains("/episode/")||path.contains("/watch/"))) return@mapNotNull null
-   if(seriesSlug.isNotBlank() && path.contains("-episode-") && !path.substringAfterLast('/').startsWith("$seriesSlug-episode-")) return@mapNotNull null
+   if(seriesSlug.isNotBlank() && path.contains("-episode-") && !path.trim('/').substringAfterLast('/').startsWith("$seriesSlug-episode-")) return@mapNotNull null
    val label=listOf(a.attr("title"),a.text(),row.text()).firstOrNull { it.isNotBlank() }?.trim().orEmpty()
    val number=episodeNumber(href,label,row.selectFirst(".epl-num")?.text().orEmpty())?:return@mapNotNull null
    newEpisode(href){name=label.ifBlank { "Episode $number" };episode=number;posterUrl=p}
