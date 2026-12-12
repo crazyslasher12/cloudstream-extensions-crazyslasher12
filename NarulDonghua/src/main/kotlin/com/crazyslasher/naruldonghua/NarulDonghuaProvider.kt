@@ -130,7 +130,7 @@ class NarulDonghuaProvider : MainAPI() {
    if(seriesSlug.isNotBlank() && path.contains("-episode-") && !path.trim('/').substringAfterLast('/').startsWith("$seriesSlug-episode-")) return@mapNotNull null
    val label=listOf(a.attr("title"),a.text(),row.text()).firstOrNull { it.isNotBlank() }?.trim().orEmpty()
    val number=episodeNumber(href,label,row.selectFirst(".epl-num")?.text().orEmpty())?:return@mapNotNull null
-   newEpisode(href){name=label.ifBlank { "Episode $number" };episode=number;posterUrl=p}
+   newEpisode(href){name=label.ifBlank { "Episode $number" };episode=number}
   }
   val fallbackEpisodes=d.select("a[href*='-episode-'],a[href*='/episode/'],a[href*='/watch/']").mapNotNull { a ->
    if(isEpisodeNoise(a)) return@mapNotNull null
