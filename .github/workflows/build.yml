@@ -15,10 +15,6 @@ on:
 permissions:
   contents: write
 
-concurrency:
-  group: cloudstream-publish-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   build:
     runs-on: ubuntu-26.04
@@ -75,6 +71,11 @@ jobs:
       - name: Publish builds branch
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
+          latest_main="$(git ls-remote origin refs/heads/main | awk '{print $1}')"
+          if [ "$latest_main" != "$GITHUB_SHA" ]; then
+            echo "Skipping stale build $GITHUB_SHA; main is now $latest_main"
+            exit 0
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch --orphan builds
