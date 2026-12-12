@@ -3,6 +3,7 @@ package com.crazyslasher.donghuazone
 import android.util.Base64
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
+import org.json.JSONObject
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import org.jsoup.parser.Parser
@@ -345,6 +346,59 @@ class DonghuaZoneProvider : MainAPI() {
             value.contains("multi sub") || value.contains("multi-sub")
     }
 
+    private suspend fun loadDailymotionLinks(
+        candidate: String,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit
+    ): Boolean {
+        val videoId = Regex(
+            """(?:[?&]video=|/(?:video|embed/video|crawler/video)/)([kx][A-Za-z0-9]+)""",
+            RegexOption.IGNORE_CASE
+        ).find(candidate)?.groupValues?.getOrNull(1) ?: return false
+        val embedUrl = when {
+            candidate.contains("geo.dailymotion.com", true) ->
+                "https://www.dailymotion.com/embed/video/$videoId"
+            candidate.contains("/crawler/video/", true) ->
+                "https://www.dailymotion.com/video/$videoId"
+            else -> candidate
+        }
+        val metadataUrl = "https://www.dailymotion.com/player/metadata/video/$videoId"
+        val response = runCatching { app.get(metadataUrl, referer = embedUrl).text }
+            .getOrNull()?.takeIf { it.isNotBlank() } ?: return false
+        val metadata = runCatching { JSONObject(response) }.getOrNull() ?: return false
+        val qualities = metadata.optJSONObject("qualities")?.optJSONArray("auto") ?: return false
+        var found = false
+        for (index in 0 until qualities.length()) {
+            val qualityItem = qualities.optJSONObject(index) ?: continue
+            val streamUrl = qualityItem.optString("url").takeIf {
+                it.startsWith("https://") || it.startsWith("http://")
+            } ?: continue
+            if (!streamUrl.contains(".m3u8", true)) continue
+            callback(newExtractorLink(name, "Dailymotion", streamUrl, ExtractorLinkType.M3U8) {
+                referer = embedUrl
+                quality = Qualities.Unknown.value
+            })
+            found = true
+        }
+        val subtitleData = metadata.optJSONObject("subtitles")?.optJSONObject("data")
+        if (subtitleData != null) {
+            val keys = subtitleData.keys()
+            while (keys.hasNext()) {
+                val language = keys.next()
+                val subtitle = subtitleData.optJSONObject(language) ?: continue
+                val label = subtitle.optString("label").ifBlank { language }
+                val urls = subtitle.optJSONArray("urls") ?: continue
+                for (index in 0 until urls.length()) {
+                    val subtitleUrl = urls.optString(index)
+                    if (subtitleUrl.startsWith("https://") || subtitleUrl.startsWith("http://")) {
+                        subtitleCallback(newSubtitleFile(label, subtitleUrl))
+                    }
+                }
+            }
+        }
+        return found
+    }
+
     override suspend fun loadLinks(
         data: String,
         isCasting: Boolean,
@@ -475,8 +529,14 @@ class DonghuaZoneProvider : MainAPI() {
                         referer = pageUrl
                     })
                     found = true
-                } else if (loadExtractor(embed, referer = pageUrl, subtitleCallback, callback)) {
-                    found = true
+                } else {
+                    val directDailymotion = if (
+                        embed.contains("dailymotion.com", true) || embed.contains("dai.ly", true)
+                    ) loadDailymotionLinks(embed, subtitleCallback, callback) else false
+                    found = directDailymotion || found
+                    if (!directDailymotion && loadExtractor(embed, referer = pageUrl, subtitleCallback, callback)) {
+                        found = true
+                    }
                 }
             } catch (_: Exception) {
                 // A failed mirror should not suppress the other advertised choices.
