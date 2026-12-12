@@ -54,7 +54,7 @@ class MyDonghuaProvider : MainAPI() {
   // can turn comment authors, avatars, and sidebar links into fake anime results.
   val selectors=listOf(".listupd > article",".listupd article.bs",".listupd .bs",".listupd .bsx",".listupd .item",".anime-list article",".anime-card")
   val primary=selectors.firstNotNullOfOrNull { selector -> d.select(selector).takeIf { it.isNotEmpty() } }
-  val cards=primary?:d.select("a[href*='/category/']").filterNot { it.isCommunityElement() }
+  val cards=primary?:d.select("a[href*='/category/'],a[href*='/donghua/']").filterNot { it.isCommunityElement() }
    .map { it.closest("article")?:it.parent()?.parent()?:it.parent()?:it }.distinctBy { it.outerHtml() }
   for(e in cards){
    if(e.isCommunityElement()) continue
