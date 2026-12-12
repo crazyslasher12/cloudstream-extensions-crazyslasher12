@@ -172,11 +172,15 @@ class DonghuaNationProvider : MainAPI() {
     }
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse? {
-        if (page > 1) {
+        // DonghuaNation paginates the Recently Updated catalogue at /page/N.
+        // Other homepage tabs are finite site sections and should not be
+        // repeatedly scraped as if they had additional pages.
+        if (page > 1 && request.data != "recent") {
             return newHomePageResponse(request.name, emptyList(), hasNext = false)
         }
 
         val pageUrl = when (request.data) {
+            "recent" -> if (page == 1) "$mainUrl/" else "$mainUrl/page/$page"
             "new-donghua" -> "$mainUrl/?ru_tab=new-release"
             "popular-episodes" -> "$mainUrl/?ru_tab=popular"
             "completed" -> "$mainUrl/?ru_tab=completed"
@@ -185,7 +189,11 @@ class DonghuaNationProvider : MainAPI() {
         }
         val html = app.get(pageUrl, referer = mainUrl).text
         val results = homeCards(html, pageUrl, request.data)
-        return newHomePageResponse(request.name, results, hasNext = false)
+        val pageText = Jsoup.parse(html).text()
+        val totalPages = Regex("""(?i)Page\s+\d+\s+of\s+(\d+)""")
+            .find(pageText)?.groupValues?.getOrNull(1)?.toIntOrNull()
+        val hasNext = request.data == "recent" && totalPages != null && page < totalPages
+        return newHomePageResponse(request.name, results, hasNext = hasNext)
     }
 
     private fun matchesSearch(title: String, query: String): Boolean {
