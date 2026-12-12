@@ -5,6 +5,7 @@ import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
+import org.json.JSONObject
 import java.net.URLEncoder
 
 class LMANIMEProvider : MainAPI() {
@@ -211,6 +212,59 @@ class LMANIMEProvider : MainAPI() {
         }
     }
 
+    private suspend fun loadDailymotionLinks(
+        candidate: String,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit
+    ): Boolean {
+        val videoId = Regex(
+            """(?:[?&]video=|/(?:video|embed/video|crawler/video)/)([kx][A-Za-z0-9]+)""",
+            RegexOption.IGNORE_CASE
+        ).find(candidate)?.groupValues?.getOrNull(1) ?: return false
+        val embedUrl = when {
+            candidate.contains("geo.dailymotion.com", true) ->
+                "https://www.dailymotion.com/embed/video/$videoId"
+            candidate.contains("/crawler/video/", true) ->
+                "https://www.dailymotion.com/video/$videoId"
+            else -> candidate
+        }
+        val metadataUrl = "https://www.dailymotion.com/player/metadata/video/$videoId"
+        val response = runCatching { app.get(metadataUrl, referer = embedUrl).text }
+            .getOrNull()?.takeIf { it.isNotBlank() } ?: return false
+        val metadata = runCatching { JSONObject(response) }.getOrNull() ?: return false
+        val qualities = metadata.optJSONObject("qualities")?.optJSONArray("auto") ?: return false
+        var found = false
+        for (index in 0 until qualities.length()) {
+            val qualityItem = qualities.optJSONObject(index) ?: continue
+            val streamUrl = qualityItem.optString("url").takeIf {
+                it.startsWith("https://") || it.startsWith("http://")
+            } ?: continue
+            if (!streamUrl.contains(".m3u8", true)) continue
+            callback(newExtractorLink(name, "Dailymotion", streamUrl, ExtractorLinkType.M3U8) {
+                referer = embedUrl
+                quality = Qualities.Unknown.value
+            })
+            found = true
+        }
+        val subtitleData = metadata.optJSONObject("subtitles")?.optJSONObject("data")
+        if (subtitleData != null) {
+            val keys = subtitleData.keys()
+            while (keys.hasNext()) {
+                val language = keys.next()
+                val subtitle = subtitleData.optJSONObject(language) ?: continue
+                val label = subtitle.optString("label").ifBlank { language }
+                val urls = subtitle.optJSONArray("urls") ?: continue
+                for (index in 0 until urls.length()) {
+                    val subtitleUrl = urls.optString(index)
+                    if (subtitleUrl.startsWith("https://") || subtitleUrl.startsWith("http://")) {
+                        subtitleCallback(newSubtitleFile(label, subtitleUrl))
+                    }
+                }
+            }
+        }
+        return found
+    }
+
     override suspend fun loadLinks(
         data: String,
         isCasting: Boolean,
@@ -266,9 +320,15 @@ class LMANIMEProvider : MainAPI() {
 
         for (embed in embedUrls) {
             runCatching {
-                loadExtractor(embed, data, subtitleCallback) { link ->
-                    found = true
-                    callback(link)
+                val directDailymotion = if (
+                    embed.contains("dailymotion.com", true) || embed.contains("dai.ly", true)
+                ) loadDailymotionLinks(embed, subtitleCallback, callback) else false
+                found = directDailymotion || found
+                if (!directDailymotion) {
+                    loadExtractor(embed, data, subtitleCallback) { link ->
+                        found = true
+                        callback(link)
+                    }
                 }
             }
         }
