@@ -35,7 +35,7 @@ class MyDonghuaProvider : MainAPI() {
   return runCatching { URI(base).resolve(v).toString() }.getOrNull()?.takeIf { it.startsWith("http") }
  }
  private fun cleanSeriesTitle(raw:String):String {
-  val withoutPrefix=raw.replace(Regex("""(?i)^\\s*(?:donghua\\s+)?(?:episode|ep\\.?)\\s*[-:#]?\\s*\\d+(?:\\.\\d+)?\\s*(?:sub|multi\\s*sub|english\\s*sub)?\\s*[-|:–]*\\s*"""), "")
+  val withoutPrefix=raw.replace(Regex("""(?i)^\s*(?:donghua\s+)?(?:episode|ep\.?)\s*[-:#]?\s*\d+(?:\.\d+)?\s*(?:sub|multi\s*sub|english\s*sub)?\s*[-|:–]*\s*"""), "")
   return withoutPrefix.replace(Regex("""(?i)\\s+(?:episode|ep\\.?)\\s*[-:#]?\\s*\\d+(?:\\s*[-–]\\s*\\d+)?(?:\\s+.*)?$"""), "").trim().ifBlank { raw.trim() }
  }
  private fun title(e:Element):String {
