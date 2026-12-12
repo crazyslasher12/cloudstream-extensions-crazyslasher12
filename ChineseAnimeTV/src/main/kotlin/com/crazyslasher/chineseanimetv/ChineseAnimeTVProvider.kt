@@ -25,6 +25,10 @@ class ChineseAnimeTVProvider : MainAPI() {
  override val supportedTypes=setOf(TvType.Anime,TvType.OVA,TvType.Movie)
  override val mainPage=mainPageOf(
         "latest-episodes" to "Latest Episodes",
+        "popular-week" to "Popular This Week",
+        "popular-series" to "Popular Series",
+        "recently-added" to "Recently Added Donghua",
+        "most-watched" to "Most Watched Chinese Anime",
         "all-donghua" to "All Donghua"
  )
  private fun abs(raw:String,base:String=mainUrl):String? {
@@ -105,17 +109,17 @@ class ChineseAnimeTVProvider : MainAPI() {
   }
   return null
  }
- private fun latestEpisodes(html:String,page:String):List<SearchResponse>{
+ private fun sectionCards(html:String,page:String,sectionTitle:String):List<SearchResponse>{
   val d=org.jsoup.Jsoup.parse(html,page)
   val heading=d.select("h1,h2,h3,h4,.section-title,.widget-title").firstOrNull {
-   it.text().trim().equals("Latest Episodes",true) || it.text().trim().contains("Latest Episodes",true)
+   it.text().trim().contains(sectionTitle,true)
   }?:return emptyList()
   var container:Element?=heading
   var anchors:List<Element> = emptyList()
   while(container!=null){
    val candidates=container.select("a[href*='/anime/'],a[href*='/watch/']").filterNot { it.isCommunityElement() }
    val headings=container.select("h1,h2,h3,h4,.section-title,.widget-title").size
-   if(candidates.isNotEmpty()&&candidates.size<=80&&headings<=1){anchors=candidates;break}
+   if(candidates.isNotEmpty()&&candidates.size<=100&&headings<=1){anchors=candidates;break}
    container=container.parent()
   }
   val out=linkedMapOf<String,SearchResponse>()
@@ -149,17 +153,20 @@ class ChineseAnimeTVProvider : MainAPI() {
     ?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
  override suspend fun getMainPage(page:Int,request:MainPageRequest):HomePageResponse{
   if(page>1) return newHomePageResponse(request.name,emptyList(),false)
-  return when(request.data){
-   "latest-episodes" -> {
-    val html=app.get("$mainUrl/",referer=mainUrl).text
-    newHomePageResponse(request.name,latestEpisodes(html,"$mainUrl/"),false)
-   }
+  val homeUrl="$mainUrl/"
+  val results=when(request.data){
+   "latest-episodes" -> sectionCards(app.get(homeUrl,referer=mainUrl).text,homeUrl,"Latest Episodes")
+   "popular-week" -> sectionCards(app.get(homeUrl,referer=mainUrl).text,homeUrl,"Popular This Week")
+   "popular-series" -> sectionCards(app.get(homeUrl,referer=mainUrl).text,homeUrl,"Popular Series")
+   "recently-added" -> sectionCards(app.get(homeUrl,referer=mainUrl).text,homeUrl,"Recently Added Donghua")
+   "most-watched" -> sectionCards(app.get(homeUrl,referer=mainUrl).text,homeUrl,"Most Watched Chinese Anime")
    "all-donghua" -> {
-    val html=app.get("$mainUrl/anime-list",referer=mainUrl).text
-    newHomePageResponse(request.name,catalogueSearch(html,"$mainUrl/anime-list",""),false)
+    val catalogueUrl="$mainUrl/anime-list"
+    catalogueSearch(app.get(catalogueUrl,referer=mainUrl).text,catalogueUrl,"")
    }
-   else -> newHomePageResponse(request.name,emptyList(),false)
+   else -> emptyList()
   }
+  return newHomePageResponse(request.name,results,false)
  }
  override suspend fun search(query:String):List<SearchResponse>{
   if(query.isBlank())return emptyList(); val q=URLEncoder.encode(query.trim(),"UTF-8")
