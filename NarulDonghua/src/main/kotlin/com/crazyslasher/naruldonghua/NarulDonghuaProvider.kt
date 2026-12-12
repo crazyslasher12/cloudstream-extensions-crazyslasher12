@@ -32,7 +32,7 @@ class NarulDonghuaProvider : MainAPI() {
  }
  private fun cleanSeriesTitle(raw:String):String {
   val withoutPrefix=raw.replace(Regex("""(?i)^\s*(?:donghua\s+)?(?:episode|ep\.?)\s*[-:#]?\s*\d+(?:\.\d+)?\s*(?:sub|multi\s*sub|english\s*sub)?\s*[-|:–]*\s*"""), "")
-  return withoutPrefix.replace(Regex("""(?i)\\s+(?:episode|ep\\.?)\\s*[-:#]?\\s*\\d+(?:\\s*[-–]\\s*\\d+)?(?:\\s+.*)?$"""), "").trim().ifBlank { raw.trim() }
+  return withoutPrefix.replace(Regex("""(?i)\s+(?:episode|ep\.?)\s*[-:#]?\s*\d+(?:\s*[-–]\s*\d+)?(?:\s+.*)?$"""), "").trim().ifBlank { raw.trim() }
  }
  private fun title(e:Element):String {
   val raw=e.selectFirst(".tt,.entry-title,.post-title,h2,h3")?.text()?.trim()?.takeIf { it.isNotBlank() }
