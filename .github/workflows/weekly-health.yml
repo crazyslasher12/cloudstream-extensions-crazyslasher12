@@ -149,6 +149,7 @@ jobs:
           ]
 
           donghuazone_dailymotion_embed = None
+          donghuazone_player_page_available = False
           for label, url, mode, pattern, minimum in checks:
               request = Request(url, headers={
                   "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
@@ -174,6 +175,8 @@ jobs:
               else:
                   probe = MarkupProbe()
                   probe.feed(body)
+                  if mode == "control_embeds":
+                      donghuazone_player_page_available = True
                   values = (probe.hrefs if mode == "href" else
                             probe.player_configs if mode == "player" else
                             probe.controls if mode == "controls" else
@@ -197,33 +200,36 @@ jobs:
 
           # Verify the exact Dailymotion metadata endpoint used by DonghuaZone v25.
           if not donghuazone_dailymotion_embed:
-              raise SystemExit("FAIL: DonghuaZone English/Multi control had no Geo-Dailymotion URL")
-          video_match = re.search(r"[?&]video=([kx][A-Za-z0-9]+)", donghuazone_dailymotion_embed, re.I)
-          if not video_match:
-              raise SystemExit("FAIL: DonghuaZone Geo-Dailymotion URL had no recognizable video ID")
-          video_id = video_match.group(1)
-          embed_url = f"https://www.dailymotion.com/embed/video/{video_id}"
-          metadata_url = f"https://www.dailymotion.com/player/metadata/video/{video_id}"
-          metadata_request = Request(metadata_url, headers={
-              "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
-              "Referer": embed_url
-          })
-          try:
-              with urlopen(metadata_request, timeout=30) as response:
-                  metadata = json.loads(response.read().decode("utf-8", errors="replace"))
-              auto_qualities = metadata.get("qualities", {}).get("auto", [])
-              hls_urls = [item.get("url", "") for item in auto_qualities
-                          if isinstance(item, dict) and ".m3u8" in item.get("url", "").lower()]
-              if not hls_urls:
-                  raise SystemExit("FAIL: DonghuaZone Dailymotion metadata had no HLS auto-quality stream")
-              print(f"PASS: DonghuaZone Dailymotion metadata: {len(hls_urls)} HLS stream(s)")
-          except HTTPError as error:
-              if error.code in (403, 429, 503):
-                  print(f"WARN: DonghuaZone Dailymotion metadata temporarily blocked (HTTP {error.code}); no resolver conclusion")
-              else:
-                  raise SystemExit(f"FAIL: DonghuaZone Dailymotion metadata HTTP {error.code}")
-          except (URLError, TimeoutError) as error:
-              print(f"WARN: DonghuaZone Dailymotion metadata unavailable this run: {error}; no resolver conclusion")
+              if donghuazone_player_page_available:
+                  raise SystemExit("FAIL: DonghuaZone English/Multi control had no Geo-Dailymotion URL")
+              print("WARN: DonghuaZone player page was unavailable; skipping Dailymotion metadata check")
+          else:
+              video_match = re.search(r"[?&]video=([kx][A-Za-z0-9]+)", donghuazone_dailymotion_embed, re.I)
+              if not video_match:
+                  raise SystemExit("FAIL: DonghuaZone Geo-Dailymotion URL had no recognizable video ID")
+              video_id = video_match.group(1)
+              embed_url = f"https://www.dailymotion.com/embed/video/{video_id}"
+              metadata_url = f"https://www.dailymotion.com/player/metadata/video/{video_id}"
+              metadata_request = Request(metadata_url, headers={
+                  "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+                  "Referer": embed_url
+              })
+              try:
+                  with urlopen(metadata_request, timeout=30) as response:
+                      metadata = json.loads(response.read().decode("utf-8", errors="replace"))
+                  auto_qualities = metadata.get("qualities", {}).get("auto", [])
+                  hls_urls = [item.get("url", "") for item in auto_qualities
+                              if isinstance(item, dict) and ".m3u8" in item.get("url", "").lower()]
+                  if not hls_urls:
+                      raise SystemExit("FAIL: DonghuaZone Dailymotion metadata had no HLS auto-quality stream")
+                  print(f"PASS: DonghuaZone Dailymotion metadata: {len(hls_urls)} HLS stream(s)")
+              except HTTPError as error:
+                  if error.code in (403, 429, 503):
+                      print(f"WARN: DonghuaZone Dailymotion metadata temporarily blocked (HTTP {error.code}); no resolver conclusion")
+                  else:
+                      raise SystemExit(f"FAIL: DonghuaZone Dailymotion metadata HTTP {error.code}")
+              except (URLError, TimeoutError) as error:
+                  print(f"WARN: DonghuaZone Dailymotion metadata unavailable this run: {error}; no resolver conclusion")
           PY
 
       - name: Report diagnostic limits
