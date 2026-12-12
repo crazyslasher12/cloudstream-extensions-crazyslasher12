@@ -30,9 +30,20 @@ class DonghuaWorldProvider : MainAPI() {
   if(v.isBlank()||v.startsWith("#")||v.startsWith("javascript:",true)||v.startsWith("data:",true)) return null
   return runCatching { URI(base).resolve(v).toString() }.getOrNull()?.takeIf { it.startsWith("http") }
  }
- private fun title(e:Element):String = e.selectFirst(".tt,.entry-title,.post-title,h2,h3")?.text()?.trim()?.takeIf { it.isNotBlank() }
-  ?: e.selectFirst("img")?.let { it.attr("alt").ifBlank { it.attr("title") } }?.takeIf { it.isNotBlank() }
-  ?: e.selectFirst("a[title]")?.attr("title")?.takeIf { it.isNotBlank() } ?: e.selectFirst("a")?.text()?.trim().orEmpty()
+ private fun cleanSeriesTitle(raw:String):String {
+  val value=raw.replace(Regex("""(?i)^\s*(?:anime\s*)?(?:ep(?:isode)?\.?\s*#?\s*\d+)\s*[-|:]?\s*"""), "").trim()
+  return value.replace(
+   Regex("""(?i)\s*[-|:]?\s*(?:episode|ep\.?)\s*#?\s*\d+(?:\.\d+)?\s*$"""),
+   ""
+  ).trim().ifBlank { raw.trim() }
+ }
+ private fun title(e:Element):String {
+  val raw=e.selectFirst(".tt,.entry-title,.post-title,h2,h3")?.text()?.trim()?.takeIf { it.isNotBlank() }
+   ?: e.selectFirst("img")?.let { it.attr("alt").ifBlank { it.attr("title") } }?.takeIf { it.isNotBlank() }
+   ?: e.selectFirst("a[title]")?.attr("title")?.takeIf { it.isNotBlank() }
+   ?: e.selectFirst("a")?.text()?.trim().orEmpty()
+  return cleanSeriesTitle(raw)
+ }
  private fun poster(e:Element,b:String):String? {
   val i=e.select("img").firstOrNull { !it.isCommunityElement() }?:return null
   return abs(listOf("data-src","data-lazy-src","data-original","src").map { i.attr(it) }.firstOrNull { it.isNotBlank() }.orEmpty(),b)
@@ -70,20 +81,49 @@ class DonghuaWorldProvider : MainAPI() {
  override suspend fun quickSearch(query:String)=search(query)
  override suspend fun load(url:String):LoadResponse?{
   val u=abs(url)?:return null; val d=app.get(u,referer=mainUrl).document
-  val t=d.selectFirst("h1.entry-title,h1.post-title,h1")?.text()?.trim()?.takeIf { it.isNotBlank() }
+  val rawTitle=d.selectFirst("h1.entry-title,h1.post-title,h1")?.text()?.trim()?.takeIf { it.isNotBlank() }
    ?:d.selectFirst("meta[property=og:title]")?.attr("content")?.trim()?.takeIf { it.isNotBlank() }?:return null
+  // Some theme templates append the newest episode number to the series heading.
+  // Keep that marker out of the anime title shown in CloudStream.
+  val t=cleanSeriesTitle(rawTitle)
   val p=abs(d.selectFirst("meta[property=og:image]")?.attr("content").orEmpty(),u)
-  val plot=d.selectFirst("meta[property=og:description]")?.attr("content")?:d.selectFirst(".entry-content,.description,.desc,.synopsis")?.text()
-  val nodes=d.select(".eplister li,.episodelist li,.episodes-list li,.episode-list a,.episodes a,.list-episode a,.ep-list a,.listupd article.bs,a[href*='/watch/'],a[href*='-episode-'],a[href*='/episode-']")
-  val eps=nodes.mapNotNull { n ->
-    if(n.isCommunityElement()) return@mapNotNull null
-   val a=if(n.tagName()=="a")n else n.selectFirst("a[href]")?:return@mapNotNull null
+  val plot=d.selectFirst("meta[property=og:description]")?.attr("content")
+   ?:d.selectFirst(".entry-content,.description,.desc,.synopsis")?.text()
+  // Only episode-list entries and URLs with an explicit episode path are valid.
+  // Never parse .listupd anime cards as episodes: they can contaminate or truncate
+  // the actual episode list with unrelated catalogue titles.
+  val nodes=d.select(
+   ".eplister li a[href],.episodelist li a[href],.episodes-list li a[href]," +
+   ".episode-list a[href],.episodes a[href],.list-episode a[href],.ep-list a[href]," +
+   "a[href*='-episode-'],a[href*='/episode-'],a[href*='/episode/'],a[href*='/watch/']"
+  )
+  val ownHost=runCatching { URI(u).host.orEmpty().lowercase().removePrefix("www.") }.getOrDefault("")
+  val eps=nodes.mapNotNull { a ->
    if(a.isCommunityElement()) return@mapNotNull null
-    val href=abs(a.attr("href"),u)?:return@mapNotNull null
-   if(href==u||href.contains("/genre")||href.contains("/page/"))return@mapNotNull null
-   val nm=n.selectFirst(".epl-title,.ep-title,.title,h3,h4")?.text()?.trim()?.takeIf { it.isNotBlank() }?:a.attr("title").ifBlank { a.text() }.trim()
-   val num=Regex("""(?i)(?:episode|ep\.?|e)\s*0*(\d+(?:\.\d+)?)""").find(nm+" "+href)?.groupValues?.getOrNull(1)?.toDoubleOrNull()
-   newEpisode(href){name=nm.ifBlank { "Episode" };episode=num?.toInt();posterUrl=p}
+   val href=abs(a.attr("href"),u)?:return@mapNotNull null
+   val uri=runCatching { URI(href) }.getOrNull()?:return@mapNotNull null
+   val host=uri.host.orEmpty().lowercase().removePrefix("www.")
+   if(host.isNotBlank() && ownHost.isNotBlank() && host!=ownHost) return@mapNotNull null
+   if(href==u || href.contains("/genre") || href.contains("/page/") ||
+      href.contains("/tag/") || href.contains("/author/") || href.contains("/category/")) return@mapNotNull null
+   val path=uri.path.orEmpty()
+   val label=a.selectFirst(".epl-title,.ep-title,.title,h3,h4")?.text()?.trim()
+    ?.takeIf { it.isNotBlank() } ?: a.attr("title").ifBlank { a.text() }.trim()
+   val numberMatch=Regex("""(?i)(?:episode|ep\.?)[^0-9]*(\d+(?:\.\d+)?)""")
+    .find(label+" "+path)
+    ?: Regex("""(?i)(?:-episode-|/episode/)(\d+(?:\.\d+)?)""").find(path)
+   val number=numberMatch?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
+    ?: listOf("data-num","data-episode","data-ep").asSequence()
+     .mapNotNull { attr -> a.attr(attr).toDoubleOrNull()?.toInt() }.firstOrNull()
+    ?: return@mapNotNull null
+   val episodeName=label
+    .replace(Regex("(?i)^"+Regex.escape(t)+"\\s*[-|:]?\\s*"), "")
+    .replace(Regex("(?i)\\s*[-|:]?\\s*"+Regex.escape(t)+"$"), "")
+    .replace(Regex("""(?i)^ep(?:isode)?\.?\s*#?\s*\d+(?:\.\d+)?\s*[-|:]?\s*"""), "")
+    .trim()
+   val displayName=episodeName.takeIf { it.isNotBlank() && !it.equals(t,true) && !it.matches(Regex("""(?i)\d+(?:\.\d+)?""")) }
+    ?.takeIf { it.length<=120 } ?: "Episode $number"
+   newEpisode(href){name=displayName;episode=number;posterUrl=p}
   }.distinctBy { it.data }
   if(eps.isNotEmpty())return newTvSeriesLoadResponse(t,u,TvType.Anime,eps.sortedByDescending { it.episode?:0 }){posterUrl=p;this.plot=plot}
   return newMovieLoadResponse(t,u,TvType.Movie,u){posterUrl=p;this.plot=plot}
