@@ -149,8 +149,9 @@ class MisterDonghuaProvider : MainAPI() {
                 ?: Regex("""(?i)(?:-episode-|/episode/)(\d+)""")
                     .find(episodeUrl)?.groupValues?.getOrNull(1)?.toIntOrNull()
 
+            if (episodeNumber == null || episodeNumber < 1) return@mapNotNull null
             newEpisode(episodeUrl) {
-                name = label.ifBlank { "Episode $episodeNumber" }
+                name = "Episode $episodeNumber"
                 episode = episodeNumber
             }
         }
@@ -174,8 +175,9 @@ class MisterDonghuaProvider : MainAPI() {
                 ?: Regex("""\d+""").find(numberText)?.value?.toIntOrNull()
                 ?: Regex("""(?i)(?:-episode-|/episode/)(\d+)""")
                     .find(episodeUrl)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            if (episodeNumber == null || episodeNumber < 1) return@mapNotNull null
             newEpisode(episodeUrl) {
-                name = label.ifBlank { "Episode $episodeNumber" }
+                name = "Episode $episodeNumber"
                 episode = episodeNumber
             }
         }
