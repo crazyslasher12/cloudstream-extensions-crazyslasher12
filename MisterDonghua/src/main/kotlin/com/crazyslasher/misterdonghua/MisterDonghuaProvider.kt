@@ -87,8 +87,14 @@ class MisterDonghuaProvider : MainAPI() {
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
         val separator = if (request.data.contains("?")) "&" else "?"
         val target = "$mainUrl/${request.data}$separator" + "page=$page"
-        val results = parseCards(app.get(target, referer = mainUrl).text)
-        return newHomePageResponse(request.name, results, hasNext = results.isNotEmpty())
+        val html = app.get(target, referer = mainUrl).text
+        val document = Jsoup.parse(html, target)
+        val results = parseCards(html)
+        return newHomePageResponse(
+            request.name,
+            results,
+            hasNext = document.selectFirst("a.next, a[rel=next]") != null
+        )
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
