@@ -172,9 +172,8 @@ class MyDonghuaProvider : MainAPI() {
    val label=listOf(a.attr("title"),a.selectFirst(".ep-title,.episode-title,.title,.name")?.text().orEmpty(),a.text())
     .firstOrNull { it.isNotBlank() }?.trim().orEmpty()
    val number=episodeNumber(href,label)?:return@mapNotNull null
-   val displayName=label.takeIf { it.length<=100 && !Regex("""(?i)\b(synopsis|description|plot summary)\b""").containsMatchIn(it) }
-    ?.ifBlank { null } ?: "Episode $number"
-   newEpisode(href){name=displayName;episode=number;posterUrl=p}
+   // Episode anchors may contain synopsis text; keep the display label deterministic.
+   newEpisode(href){name="Episode $number";episode=number;posterUrl=p}
   }
   val fallbackEpisodes=d.select("a[href*='/watch/'],a[href*='-episode-'],a[href*='/episode/'],a[href*='/ep/']").mapNotNull { a ->
    if(a.isCommunityElement()) return@mapNotNull null
@@ -186,7 +185,7 @@ class MyDonghuaProvider : MainAPI() {
    if(href==u||href.contains("/genre")||href.contains("/page/"))return@mapNotNull null
    val label=a.attr("title").ifBlank { a.text() }.trim()
    val number=episodeNumber(href,label)?:return@mapNotNull null
-   newEpisode(href){name=label.ifBlank { "Episode $number" };episode=number;posterUrl=p}
+   newEpisode(href){name="Episode $number";episode=number;posterUrl=p}
   }
   val eps=(rowEpisodes+fallbackEpisodes).distinctBy { it.data }
    .sortedWith(compareByDescending<Episode> { it.episode?:-1 }.thenBy { it.name?: "" })
