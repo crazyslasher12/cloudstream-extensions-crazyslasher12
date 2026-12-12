@@ -93,7 +93,9 @@ class NarulDonghuaProvider : MainAPI() {
   fun isEpisodeNoise(e:Element):Boolean = e.closest(
    "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.comment-meta,.comment-content,.comment-form,.wpdiscuz,#wpdcom,.disqus,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,img.avatar,img[class*='avatar'],img[id*='avatar'],img[class*='profile'],img[class*='author'],img[class*='user'],img[src*='gravatar'],img[data-src*='gravatar'],img[src*='avatar'],img[data-src*='avatar'],.sidebar,.widget_recent_comments,footer"
   ) != null
-  val seriesSlug=runCatching { URI(u).path.orEmpty().trim('/').substringAfterLast('/') }.getOrDefault("")
+  // Episode URLs append "-episode-N"; use the base series slug, not the full post slug.
+  val pageSlug=runCatching { URI(u).path.orEmpty().trim('/').substringAfterLast('/') }.getOrDefault("")
+  val seriesSlug=pageSlug.substringBefore("-episode-").substringBefore("-ep-")
   val rowNodes=d.select(".eplister li,.episodelist li,.episodes-list li,.episode-list li,.episodes li,.list-episode li,.ep-list li")
   val rowEpisodes=rowNodes.mapNotNull { row ->
    if(isEpisodeNoise(row)) return@mapNotNull null
@@ -105,6 +107,7 @@ class NarulDonghuaProvider : MainAPI() {
    if(host.isNotBlank()&&own.isNotBlank()&&host.removePrefix("www.")!=own.removePrefix("www.")) return@mapNotNull null
    val path=runCatching { URI(href).path.orEmpty().lowercase() }.getOrDefault("")
    if(!(path.contains("-episode-")||path.contains("/episode/")||path.contains("/watch/"))) return@mapNotNull null
+   if(seriesSlug.isNotBlank() && path.contains("-episode-") && !path.substringAfterLast('/').startsWith("$seriesSlug-episode-")) return@mapNotNull null
    val label=listOf(a.attr("title"),a.text(),row.text()).firstOrNull { it.isNotBlank() }?.trim().orEmpty()
    val number=episodeNumber(href,label,row.selectFirst(".epl-num")?.text().orEmpty())?:return@mapNotNull null
    newEpisode(href){name=label.ifBlank { "Episode $number" };episode=number;posterUrl=p}
