@@ -159,10 +159,11 @@ class MisterDonghuaProvider : MainAPI() {
                 row.text()
             ).firstOrNull { it.isNotBlank() }?.trim().orEmpty()
 
-            val numberText = row.selectFirst(".epl-num")?.text().orEmpty().ifBlank { label }
+            val numberText = row.selectFirst(".epl-num")?.text().orEmpty().trim()
             val episodeNumber = Regex("""(?i)(?:episode|ep)[^0-9]*(\d+)""")
-                .find(numberText)?.groupValues?.getOrNull(1)?.toIntOrNull()
-                ?: Regex("""\d+""").find(numberText)?.value?.toIntOrNull()
+                .find("$numberText $label")?.groupValues?.getOrNull(1)?.toIntOrNull()
+                ?: numberText.toIntOrNull()
+                ?: Regex("""^\s*(\d+)\s*$""").find(label)?.groupValues?.getOrNull(1)?.toIntOrNull()
                 ?: Regex("""(?i)(?:-episode-|/episode/)(\d+)""")
                     .find(episodeUrl)?.groupValues?.getOrNull(1)?.toIntOrNull()
 
@@ -187,10 +188,11 @@ class MisterDonghuaProvider : MainAPI() {
                 parsedHost.removePrefix("www.").equals(mainHost.removePrefix("www."), true).not()
             ) return@mapNotNull null
             val label = anchor.attr("title").ifBlank { anchor.text() }.trim()
-            val numberText = anchor.selectFirst(".epl-num")?.text().orEmpty().ifBlank { label }
+            val numberText = anchor.selectFirst(".epl-num")?.text().orEmpty().trim()
             val episodeNumber = Regex("""(?i)(?:episode|ep)[^0-9]*(\d+)""")
-                .find(numberText)?.groupValues?.getOrNull(1)?.toIntOrNull()
-                ?: Regex("""\d+""").find(numberText)?.value?.toIntOrNull()
+                .find("$numberText $label")?.groupValues?.getOrNull(1)?.toIntOrNull()
+                ?: numberText.toIntOrNull()
+                ?: Regex("""^\s*(\d+)\s*$""").find(label)?.groupValues?.getOrNull(1)?.toIntOrNull()
                 ?: Regex("""(?i)(?:-episode-|/episode/)(\d+)""")
                     .find(episodeUrl)?.groupValues?.getOrNull(1)?.toIntOrNull()
             if (episodeNumber == null || episodeNumber < 1) return@mapNotNull null
