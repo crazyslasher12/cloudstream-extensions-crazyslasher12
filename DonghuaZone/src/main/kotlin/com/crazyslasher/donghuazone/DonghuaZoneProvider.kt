@@ -140,10 +140,10 @@ class DonghuaZoneProvider : MainAPI() {
         // fallback reused the same URL on every page and repeated page one.
         val pageSize = 50
         val startIndex = ((page - 1).coerceAtLeast(0) * pageSize) + 1
-        val feedUrl = "$mainUrl/feeds/posts/default?alt=atom&max-results=$pageSize&start-index=$startIndex"
-        val feedResults = runCatching {
-            parseFeed(app.get(feedUrl, referer = mainUrl).text, feedUrl)
-        }.getOrDefault(emptyList())
+        val feedUrl = "$mainUrl/feeds/posts/default?alt=atom&orderby=published&max-results=$pageSize&start-index=$startIndex"
+        val feedHtml = runCatching { app.get(feedUrl, referer = mainUrl).text }.getOrDefault("")
+        val feedDocument = Jsoup.parse(feedHtml, feedUrl, Parser.xmlParser())
+        val feedResults = if (feedHtml.isNotBlank()) parseFeed(feedHtml, feedUrl) else emptyList()
 
         val results = if (page <= 1 && feedResults.isEmpty()) {
             val homeUrl = "$mainUrl/"
@@ -151,7 +151,11 @@ class DonghuaZoneProvider : MainAPI() {
         } else {
             feedResults
         }
-        return newHomePageResponse(request.name, results, hasNext = results.size >= pageSize)
+        val totalResults = feedDocument.getElementsByTag("openSearch:totalResults")
+            .firstOrNull()?.text()?.toIntOrNull()
+        val hasNext = totalResults?.let { startIndex - 1 + results.size < it }
+            ?: (results.size >= pageSize)
+        return newHomePageResponse(request.name, results, hasNext = hasNext)
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
