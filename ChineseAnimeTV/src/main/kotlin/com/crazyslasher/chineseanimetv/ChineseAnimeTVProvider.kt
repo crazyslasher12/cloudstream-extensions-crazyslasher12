@@ -29,9 +29,14 @@ class ChineseAnimeTVProvider : MainAPI() {
   if(v.isBlank()||v.startsWith("#")||v.startsWith("javascript:",true)||v.startsWith("data:",true)) return null
   return runCatching { URI(base).resolve(v).toString() }.getOrNull()?.takeIf { it.startsWith("http") }
  }
- private fun title(e:Element):String = e.selectFirst(".tt,.entry-title,.post-title,h2,h3")?.text()?.trim()?.takeIf { it.isNotBlank() }
-  ?: e.selectFirst("img")?.let { it.attr("alt").ifBlank { it.attr("title") } }?.takeIf { it.isNotBlank() }
-  ?: e.selectFirst("a[title]")?.attr("title")?.takeIf { it.isNotBlank() } ?: e.selectFirst("a")?.text()?.trim().orEmpty()
+ private fun cleanTitle(raw:String):String = raw
+  .replace(Regex("""(?i)\s*(?:[-|:–]\s*)?donghua\s+poster\s*$"""),"")
+  .replace(Regex("""\s+""")," ").trim()
+ private fun title(e:Element):String = cleanTitle(
+  e.selectFirst(".tt,.entry-title,.post-title,h2,h3")?.text()?.trim()?.takeIf { it.isNotBlank() }
+   ?: e.selectFirst("img")?.let { it.attr("alt").ifBlank { it.attr("title") } }?.takeIf { it.isNotBlank() }
+   ?: e.selectFirst("a[title]")?.attr("title")?.takeIf { it.isNotBlank() } ?: e.selectFirst("a")?.text()?.trim().orEmpty()
+ )
  private fun poster(e:Element,b:String):String? {
   val i=e.select("img").firstOrNull { !it.isCommunityElement() }?:return null
   return abs(listOf("data-src","data-lazy-src","data-original","src").map { i.attr(it) }.firstOrNull { it.isNotBlank() }.orEmpty(),b)
@@ -63,7 +68,7 @@ class ChineseAnimeTVProvider : MainAPI() {
    val u=abs(a.attr("href"),page)?:continue
    val path=runCatching { URI(u).path.orEmpty().trimEnd('/') }.getOrDefault("")
    if(!path.startsWith("/anime/")||path=="/anime"||path=="/anime-list") continue
-   val t=a.text().trim().ifBlank { a.attr("title").ifBlank { a.attr("aria-label") } }
+   val t=cleanTitle(a.text().trim().ifBlank { a.attr("title").ifBlank { a.attr("aria-label") } })
    if(t.isBlank()||t.length>180||terms.isNotEmpty()&&!terms.all { t.lowercase().contains(it) }) continue
    val card=a.parent()?:a
    out.putIfAbsent(u,newAnimeSearchResponse(t,u){ posterUrl=poster(card,page); addDubStatus(dubExist=false,subExist=true) })
@@ -99,7 +104,7 @@ class ChineseAnimeTVProvider : MainAPI() {
    val u=seriesUrl(a.attr("href"),page)?:continue
    val card=a.closest("article")?:a.parent()?:a
    val rawTitle=title(card).ifBlank { a.attr("title").ifBlank { a.text().trim() } }
-   val clean=rawTitle.replace(Regex("""(?i)^\s*EP\s*\d+\s*"""),"")
+   val clean=cleanTitle(rawTitle).replace(Regex("""(?i)^\s*EP\s*\d+\s*"""),"")
     .replace(Regex("""(?i)\s*3D\s*""")," ")
     .replace(Regex("""\s+\d+(?:\.\d+)?\s*[•·].*$"""),"")
     .replace(Regex("""\s+""")," ").trim()
@@ -148,8 +153,8 @@ class ChineseAnimeTVProvider : MainAPI() {
  override suspend fun quickSearch(query:String)=search(query)
  override suspend fun load(url:String):LoadResponse?{
   val u=abs(url)?:return null; val d=app.get(u,referer=mainUrl).document
-  val t=d.selectFirst("h1.entry-title,h1.post-title,h1")?.text()?.trim()?.takeIf { it.isNotBlank() }
-   ?:d.selectFirst("meta[property=og:title]")?.attr("content")?.trim()?.takeIf { it.isNotBlank() }?:return null
+  val t=cleanTitle(d.selectFirst("h1.entry-title,h1.post-title,h1")?.text()?.trim()?.takeIf { it.isNotBlank() }
+   ?:d.selectFirst("meta[property=og:title]")?.attr("content")?.trim()?.takeIf { it.isNotBlank() }?:return null)
   val p=abs(d.selectFirst("meta[property=og:image]")?.attr("content").orEmpty(),u)
   val plot=d.selectFirst("meta[property=og:description]")?.attr("content")?:d.selectFirst(".entry-content,.description,.desc,.synopsis")?.text()
   val episodeAnchors=d.select("a[href*='/watch/'],a[href*='-episode-'],a[href*='/episode/']")
