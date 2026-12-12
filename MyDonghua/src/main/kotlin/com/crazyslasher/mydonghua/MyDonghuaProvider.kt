@@ -136,17 +136,26 @@ class MyDonghuaProvider : MainAPI() {
   val plot=d.selectFirst("meta[property=og:description]")?.attr("content")?:d.selectFirst(".entry-content,.description,.desc,.synopsis")?.text()
   // The page heading is an episode-post title; derive the shared series slug
   // so neighbouring episode links from other series cannot be misidentified.
-  val pageSlug=runCatching { URI(u).path.orEmpty().trim('/').substringAfterLast('/') }.getOrDefault("")
-  val seriesSlug=pageSlug.substringBefore("-episode-").substringBefore("-ep-")
+  val pathSegments=runCatching { URI(u).path.orEmpty().trim('/').split('/').filter { it.isNotBlank() } }.getOrDefault(emptyList())
+  val pageSlug=pathSegments.lastOrNull().orEmpty()
+  // MyDonghua uses /watch/<series-slug>.html/<number> for episode posts.
+  val numericTail=Regex("""^\d+(?:\.\d+)?$""").matches(pageSlug)
+  val seriesSlug=if(numericTail) pathSegments.getOrNull(pathSegments.lastIndex-1).orEmpty()
+   else pageSlug.substringBefore("-episode-").substringBefore("-ep-")
   fun belongsToSeries(href:String):Boolean {
-   if(seriesSlug.isBlank() || seriesSlug==pageSlug) return true
-   val slug=runCatching { URI(href).path.orEmpty().trim('/').substringAfterLast('/') }.getOrDefault("")
+   if(seriesSlug.isBlank()) return true
+   val segments=runCatching { URI(href).path.orEmpty().trim('/').split('/').filter { it.isNotBlank() } }.getOrDefault(emptyList())
+   val slug=segments.lastOrNull().orEmpty()
+   if(numericTail) return segments.size>=2 && segments[segments.lastIndex-1]==seriesSlug &&
+    Regex("""^\d+(?:\.\d+)?$""").matches(slug)
    return slug.startsWith("$seriesSlug-episode-") || slug.startsWith("$seriesSlug-ep-")
   }
   fun episodeNumber(url:String,label:String):Int? =
    Regex("""(?i)(?:episode|ep\.?)[^0-9]*(\d+(?:\.\d+)?)""").find(label)
     ?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
     ?: Regex("""(?i)(?:-episode-|/episode/|/ep/)(\d+(?:\.\d+)?)""").find(url)
+     ?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
+    ?: Regex("""/(\d+(?:\.\d+)?)/?$""").find(runCatching { URI(url).path.orEmpty() }.getOrDefault(""))
      ?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
     ?: Regex("""(?i)(?:^|[/_-])ep[-_ ]?(\d+(?:\.\d+)?)(?:[/_.-]|$)""").find(url)
      ?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
@@ -160,9 +169,12 @@ class MyDonghuaProvider : MainAPI() {
    val host=runCatching { URI(href).host.orEmpty().lowercase() }.getOrDefault("")
    val own=runCatching { URI(mainUrl).host.orEmpty().lowercase() }.getOrDefault("")
    if(host.isNotBlank()&&own.isNotBlank()&&host.removePrefix("www.")!=own.removePrefix("www.")) return@mapNotNull null
-   val label=listOf(a.attr("title"),a.text(),row.text()).firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+   val label=listOf(a.attr("title"),a.selectFirst(".ep-title,.episode-title,.title,.name")?.text().orEmpty(),a.text())
+    .firstOrNull { it.isNotBlank() }?.trim().orEmpty()
    val number=episodeNumber(href,label)?:return@mapNotNull null
-   newEpisode(href){name=label.ifBlank { "Episode $number" };episode=number;posterUrl=p}
+   val displayName=label.takeIf { it.length<=100 && !Regex("""(?i)\b(synopsis|description|plot summary)\b""").containsMatchIn(it) }
+    ?.ifBlank { null } ?: "Episode $number"
+   newEpisode(href){name=displayName;episode=number;posterUrl=p}
   }
   val fallbackEpisodes=d.select("a[href*='/watch/'],a[href*='-episode-'],a[href*='/episode/'],a[href*='/ep/']").mapNotNull { a ->
    if(a.isCommunityElement()) return@mapNotNull null
