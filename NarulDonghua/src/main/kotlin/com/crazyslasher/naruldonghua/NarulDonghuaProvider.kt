@@ -63,8 +63,21 @@ class NarulDonghuaProvider : MainAPI() {
   return out.values.toList()
  }
  override suspend fun getMainPage(page:Int,request:MainPageRequest):HomePageResponse{
-  val p=request.data.trim('/'); val u=when {page<=1&&p.isBlank()->"$mainUrl/";page<=1->"$mainUrl/$p";p.isBlank()->"$mainUrl/anime/?order=update&status=&type=&page=$page";else->"$mainUrl/$p/page/$page/"}
-  val d=app.get(u,referer=mainUrl).document; val items=cards(d.toString(),u)
+  val p=request.data.trim('/')
+  val u=when {
+   page<=1&&p.isBlank()->"$mainUrl/"
+   page<=1->"$mainUrl/$p"
+   p.isBlank()->"$mainUrl/anime/?order=update&status=&type=&page=$page"
+   p.contains("?")->"$mainUrl/${p.substringBefore("?")}?${p.substringAfter("?")}&page=$page"
+   else->"$mainUrl/$p/page/$page/"
+  }
+  val d=app.get(u,referer=mainUrl).document
+  // The homepage contains distinct Popular Today and Latest Release blocks.
+  // Keep this CloudStream row scoped to the site's actual Latest Release block.
+  val latestSection=if(p.isBlank()&&page<=1) d.select("div.bixbox").firstOrNull { box ->
+   box.selectFirst("h2,h3")?.text()?.contains("Latest Release",true)==true
+  } else null
+  val items=latestSection?.let { cards(it.toString(),u) } ?: cards(d.toString(),u)
   return newHomePageResponse(request.name,items,d.selectFirst("a.next,a[rel=next]")!=null)
  }
  override suspend fun search(query:String):List<SearchResponse>{
