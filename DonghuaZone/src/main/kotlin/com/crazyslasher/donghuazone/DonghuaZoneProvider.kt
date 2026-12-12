@@ -136,16 +136,22 @@ class DonghuaZoneProvider : MainAPI() {
     }
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
-        val target = if (page <= 1) "$mainUrl/" else "$mainUrl/search?max-results=24"
-        val html = app.get(target, referer = mainUrl).text
-        var results = parseCards(html, target)
-        if (results.isEmpty()) {
-            val feedUrl = "$mainUrl/feeds/posts/default?alt=atom&max-results=50"
-            results = runCatching {
-                parseFeed(app.get(feedUrl, referer = mainUrl).text, feedUrl)
-            }.getOrDefault(emptyList())
+        // Use Blogger's Atom feed for stable pagination. The previous HTML
+        // fallback reused the same URL on every page and repeated page one.
+        val pageSize = 50
+        val startIndex = ((page - 1).coerceAtLeast(0) * pageSize) + 1
+        val feedUrl = "$mainUrl/feeds/posts/default?alt=atom&max-results=$pageSize&start-index=$startIndex"
+        val feedResults = runCatching {
+            parseFeed(app.get(feedUrl, referer = mainUrl).text, feedUrl)
+        }.getOrDefault(emptyList())
+
+        val results = if (page <= 1 && feedResults.isEmpty()) {
+            val homeUrl = "$mainUrl/"
+            parseCards(app.get(homeUrl, referer = mainUrl).text, homeUrl)
+        } else {
+            feedResults
         }
-        return newHomePageResponse(request.name, results, hasNext = results.size >= 20 && page < 5)
+        return newHomePageResponse(request.name, results, hasNext = results.size >= pageSize)
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
