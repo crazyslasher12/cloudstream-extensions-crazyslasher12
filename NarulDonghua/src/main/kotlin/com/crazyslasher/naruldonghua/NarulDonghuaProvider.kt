@@ -167,7 +167,6 @@ class NarulDonghuaProvider : MainAPI() {
  }
  override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(SubtitleFile)->Unit,callback:(ExtractorLink)->Unit):Boolean {
   val start = abs(data) ?: return false
-  val pages = linkedSetOf(start)
   val playerHosts = listOf("dailymotion.com","dai.ly","rumble.com","ok.ru","odnoklassniki","filemoon","hlswish","streamwish","streamplay","gdriveplayer","drive.google","vidhide","mp4upload","dood","doodstream","streamtape","mixdrop","vidmoly","filelions","streamsb","streamhub","voe.sx","googlevideo","mega.nz","mega.co.nz","vidplay","mycloud","vidguard","streamruby","uqload","streamup","streamvid","upstream")
   fun isPlayer(raw:String):Boolean {
    val host = runCatching { URI(raw).host.orEmpty().lowercase() }.getOrDefault("")
@@ -227,20 +226,7 @@ class NarulDonghuaProvider : MainAPI() {
    }
    return out
   }
-  val firstDoc = runCatching { app.get(start,referer=mainUrl).document }.getOrNull() ?: return false
-  firstDoc.select("a[href]").forEach { a ->
-   if(a.isCommunityElement()) return@forEach
-   val href = abs(a.attr("href"),start) ?: return@forEach
-   if (href == start || !href.startsWith(mainUrl,true)) return@forEach
-   val label = (a.text()+" "+a.attr("title")).trim()
-   val episodeLink = href.contains("/watch/",true) ||
-    Regex("(?i)(episode|ep)[^0-9]*\\d+").containsMatchIn(label+" "+href) ||
-    Regex("/20\\d{2}/\\d{1,2}/\\d{1,2}/").containsMatchIn(href) ||
-    label.matches(Regex("\\d{1,4}"))
-   if (episodeLink) pages.add(href)
-  }
-  val candidates = linkedSetOf<String>()
-  for (page in pages.take(4)) candidates.addAll(scanPage(page))
+  val candidates = scanPage(start)
   var found = false
   for (embed in candidates) {
    try {
