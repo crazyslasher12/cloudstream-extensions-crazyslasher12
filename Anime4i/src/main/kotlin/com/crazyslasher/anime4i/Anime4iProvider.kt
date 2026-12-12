@@ -75,7 +75,7 @@ class Anime4iProvider : MainAPI() {
             val section = document.select("section, .bixbox, .widget, .home-section")
                 .firstOrNull { it.selectFirst("h2,h3,h4")?.text()?.contains(needle, true) == true }
             val items = (section ?: document).catalogueCards()
-            if (items.isNotEmpty()) return newHomePageResponse(request.name, items, hasNext = true)
+            if (items.isNotEmpty()) return newHomePageResponse(request.name, items, hasNext = (section ?: document).selectFirst("a.next, a[rel=next]") != null)
         }
         val items = document.catalogueCards()
         return newHomePageResponse(request.name, items, hasNext = items.isNotEmpty())
