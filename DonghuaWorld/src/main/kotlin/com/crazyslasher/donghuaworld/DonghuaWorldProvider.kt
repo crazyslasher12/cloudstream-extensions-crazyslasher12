@@ -86,6 +86,9 @@ class DonghuaWorldProvider : MainAPI() {
   // Some theme templates append the newest episode number to the series heading.
   // Keep that marker out of the anime title shown in CloudStream.
   val t=cleanSeriesTitle(rawTitle)
+  val p=abs(d.selectFirst("meta[property=og:image]")?.attr("content").orEmpty(),u)
+  val plot=d.selectFirst("meta[property=og:description]")?.attr("content")
+   ?:d.selectFirst(".entry-content,.description,.desc,.synopsis")?.text()
   // Only episode-list entries and URLs with an explicit episode path are valid.
   // Never parse .listupd anime cards as episodes: they can contaminate or truncate
   // the actual episode list with unrelated catalogue titles.
