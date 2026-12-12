@@ -122,8 +122,8 @@ jobs:
                "feed", r"<entry>", 2),
               ("DonghuaZone Atom feed pagination", "https://www.donghuazone.com/feeds/posts/default?alt=atom&orderby=published&max-results=20&start-index=2",
                "feed", r"<entry>", 1),
-              ("DonghuaZone player page", "https://www.donghuazone.com/2026/09/battle-through-heavens-season-5-episode_0199801964.html",
-               "embed", r"(?:youtube|dailymotion|rumble|ok\.ru|streamwish|vidhide|iframe)", 1),
+              ("DonghuaZone English/Multi player controls", "https://www.donghuazone.com/2026/09/battle-through-heavens-season-5-episode_0199801964.html",
+               "controls", r"(?:english|eng|multi).*sub", 1),
           ]
 
           for label, url, mode, pattern, minimum in checks:
