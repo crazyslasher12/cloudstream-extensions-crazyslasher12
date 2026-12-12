@@ -107,6 +107,7 @@ class DonghuaNationProvider : MainAPI() {
         }
 
         val headingAliases = when (panel) {
+            "recent" -> setOf("recently updated")
             "new-donghua" -> setOf("new donghua")
             "future-releases" -> setOf("future releases")
             "trending" -> setOf("top trending donghua", "top trending")
