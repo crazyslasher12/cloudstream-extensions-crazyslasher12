@@ -103,7 +103,7 @@ class DonghuaWorldProvider : MainAPI() {
     ?: Regex("""(?i)(?:-episode-|/episode/)(\d+(?:\.\d+)?)""").find(path)
    val number=numberMatch?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
     ?: return@mapNotNull null
-   val episodeName=label.replace(Regex("(?i)^"+Regex.escape(t)+"\s*[-|:]?\s*"), "").trim()
+   val episodeName=label.replace(Regex("(?i)^"+Regex.escape(t)+"\\s*[-|:]?\\s*"), "").trim()
    val displayName=episodeName.takeIf { it.isNotBlank() && !it.equals(t,true) }
     ?.takeIf { it.length<=120 } ?: "Episode $number"
    newEpisode(href){name=displayName;episode=number;posterUrl=p}
