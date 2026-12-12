@@ -91,36 +91,30 @@ class ChineseAnimeProvider : MainAPI() {
         }
         val document = app.get(target, referer = mainUrl).document
 
-        if (request.data == "latest") {
-            val rows = mutableListOf<HomePageList>()
-            document.select("div.bixbox").forEach { section ->
-                val heading = section.selectFirst("h2, h3")?.text()?.trim().orEmpty()
-                if (heading.isBlank()) return@forEach
-
-                if (heading.contains("Recommendation", true)) {
-                    val tabs = section.select("div.tab-pane")
-                    if (tabs.isNotEmpty()) {
-                        tabs.forEach { tab ->
-                            val tabId = tab.id()
-                            val genre = document.selectFirst(".nav-tabs a[href='#$tabId']")
-                                ?.text()?.trim()?.takeIf { it.isNotBlank() } ?: "Recommendation"
-                            val items = tab.toResults()
-                            if (items.isNotEmpty()) rows.add(HomePageList(genre, items))
-                        }
-                    } else {
-                        val items = section.toResults()
-                        if (items.isNotEmpty()) rows.add(HomePageList(heading, items))
-                    }
-                } else {
-                    val items = section.toResults()
-                    if (items.isNotEmpty()) rows.add(HomePageList(heading, items))
+        if (request.data == "latest" && page == 1) {
+            // The homepage contains separate Popular Today, Latest Release and
+            // Recommendation sections. This row must mirror Latest Release only.
+            val section = document.select("div.bixbox").firstOrNull { box ->
+                box.selectFirst("h2, h3")?.text()?.contains("Latest Release", true) == true
+            }
+            if (section != null) {
+                val items = section.toResults()
+                if (items.isNotEmpty()) {
+                    return newHomePageResponse(
+                        request.name,
+                        items,
+                        hasNext = document.selectFirst("a.next, a[rel=next]") != null
+                    )
                 }
             }
-            if (rows.isNotEmpty()) return newHomePageResponse(rows, hasNext = document.selectFirst("a.next, a[rel=next]") != null)
         }
 
         val items = document.toResults()
-        return newHomePageResponse(request.name, items, hasNext = items.isNotEmpty())
+        return newHomePageResponse(
+            request.name,
+            items,
+            hasNext = document.selectFirst("a.next, a[rel=next]") != null
+        )
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
