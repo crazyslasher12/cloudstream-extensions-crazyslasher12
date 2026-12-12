@@ -173,7 +173,7 @@ class DonghuaWorldProvider : MainAPI() {
     it.isNotBlank() && !it.equals(t,true) && !it.contains(t,true) &&
      !it.matches(Regex("""(?i)(?:\d+(?:\.\d+)?|4k|sub|multi-subtitles?)""")) && it.length<=120
    } ?: "Episode $number"
-   newEpisode(href){name=displayName;episode=number}
+   newEpisode(href){name="Episode $number";episode=number}
   }.distinctBy { it.data }
   if(eps.isNotEmpty())return newTvSeriesLoadResponse(t,u,TvType.Anime,eps.sortedByDescending { it.episode?:0 }){posterUrl=p;this.plot=plot}
   return newMovieLoadResponse(t,u,TvType.Movie,u){posterUrl=p;this.plot=plot}
