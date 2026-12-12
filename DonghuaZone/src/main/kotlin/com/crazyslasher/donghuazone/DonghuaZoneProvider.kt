@@ -272,7 +272,7 @@ class DonghuaZoneProvider : MainAPI() {
         val episodes = related.map { (episodeUrl, episodeTitle) ->
             val number = episodeNumber(episodeTitle) ?: episodeNumber(episodeUrl)
             newEpisode(episodeUrl) {
-                name = number?.let { "Episode $it" } ?: episodeTitle
+                name = number?.let { "Episode $it" } ?: "Episode"
                 episode = number
                 season = 1
             }
