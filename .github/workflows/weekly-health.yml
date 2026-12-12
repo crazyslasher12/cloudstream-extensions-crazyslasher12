@@ -40,11 +40,41 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: "8.13"
+          gradle-version: "8.14.8"
           validate-wrappers: false
 
       - name: Verify native CloudStream plugins compile
         run: gradle make makePluginsJson
+
+      - name: Verify provider catalogue safeguards
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          checks = {
+              "DonghuaWorld": Path("DonghuaWorld/src/main/kotlin/com/crazyslasher/donghuaworld/DonghuaWorldProvider.kt"),
+              "Anime4i": Path("Anime4i/src/main/kotlin/com/crazyslasher/anime4i/Anime4iProvider.kt"),
+              "DonghuaZone": Path("DonghuaZone/src/main/kotlin/com/crazyslasher/donghuazone/DonghuaZoneProvider.kt"),
+          }
+          sources = {name: path.read_text(encoding="utf-8") for name, path in checks.items()}
+
+          world = sources["DonghuaWorld"]
+          episode_block = world.split("val nodes=d.select(", 1)[1].split("if(eps.isNotEmpty())", 1)[0]
+          assert ".listupd article.bs" not in episode_block, "DonghuaWorld catalogue cards must not be parsed as episodes"
+          assert "a[href*='-episode-']" in episode_block and "episode|ep" in episode_block, "DonghuaWorld episode URL/label detection regressed"
+          assert "a.next,a[rel=next]" in world, "DonghuaWorld must use explicit next-page links"
+
+          anime4i = sources["Anime4i"]
+          assert "(section ?: document)" not in anime4i, "Anime4i homepage rails must not fall back to the whole page"
+          assert "section.catalogueCards()" in anime4i, "Anime4i latest/popular must remain section-scoped"
+
+          zone = sources["DonghuaZone"]
+          assert "if (page > 1) return newHomePageResponse(request.name, emptyList(), hasNext = false)" in zone, "DonghuaZone must not repeat the same Blogger feed page"
+
+          provider_dirs = sorted(p for p in Path(".").iterdir() if p.is_dir() and (p / "src/main/kotlin").exists())
+          assert len(provider_dirs) == 10, f"Expected 10 provider modules, found {len(provider_dirs)}"
+          print("PASS: episode extraction, section-scoped home rails, pagination, and provider inventory")
+          PY
 
       - name: Check donghua catalogue websites
         run: |
