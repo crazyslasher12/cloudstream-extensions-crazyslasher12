@@ -30,12 +30,15 @@ class ChineseAnimeTVProvider : MainAPI() {
   return runCatching { URI(base).resolve(v).toString() }.getOrNull()?.takeIf { it.startsWith("http") }
  }
  private fun cleanTitle(raw:String):String = raw
-  .replace(Regex("""(?i)\s*(?:[-|:–]\s*)?donghua\s+poster\s*$"""),"")
+  .replace(Regex("""(?i)\s*(?:[-|:–—]\s*)?(?:\d\s*)?3D\s+d[o]nghua\s+poster.*$"""),"")
+  .replace(Regex("""(?i)\s*(?:[-|:–—]\s*)?donghua\s+poster.*$"""),"")
+  .replace(Regex("""(?i)\s+\d+\s*•\s*(?:ongoing|completed).*$"""),"")
   .replace(Regex("""\s+""")," ").trim()
  private fun title(e:Element):String = cleanTitle(
   e.selectFirst(".tt,.entry-title,.post-title,h2,h3")?.text()?.trim()?.takeIf { it.isNotBlank() }
-   ?: e.selectFirst("img")?.let { it.attr("alt").ifBlank { it.attr("title") } }?.takeIf { it.isNotBlank() }
-   ?: e.selectFirst("a[title]")?.attr("title")?.takeIf { it.isNotBlank() } ?: e.selectFirst("a")?.text()?.trim().orEmpty()
+   ?: e.selectFirst("a[title]")?.attr("title")?.takeIf { it.isNotBlank() }
+   ?: e.selectFirst("a")?.text()?.trim()?.takeIf { it.isNotBlank() }
+   ?: e.selectFirst("img")?.let { it.attr("alt").ifBlank { it.attr("title") } }?.takeIf { it.isNotBlank() }.orEmpty()
  )
  private fun poster(e:Element,b:String):String? {
   val i=e.select("img").firstOrNull { !it.isCommunityElement() }?:return null
@@ -90,26 +93,31 @@ class ChineseAnimeTVProvider : MainAPI() {
  }
  private fun latestEpisodes(html:String,page:String):List<SearchResponse>{
   val d=org.jsoup.Jsoup.parse(html,page)
-  val heading=d.select("h1,h2,h3,h4").firstOrNull { it.text().trim().equals("Latest Episodes",true) }?:return emptyList()
+  val heading=d.select("h1,h2,h3,h4,.section-title,.widget-title").firstOrNull {
+   it.text().trim().equals("Latest Episodes",true) || it.text().trim().contains("Latest Episodes",true)
+  }?:return emptyList()
   var container:Element?=heading
   var anchors:List<Element> = emptyList()
   while(container!=null){
-   val candidates=container.select("a[href*='/watch/']").filterNot { it.isCommunityElement() }
-   val headings=container.select("h1,h2,h3,h4").size
-   if(candidates.isNotEmpty()&&candidates.size<=60&&headings<=1){anchors=candidates;break}
+   val candidates=container.select("a[href*='/anime/'],a[href*='/watch/']").filterNot { it.isCommunityElement() }
+   val headings=container.select("h1,h2,h3,h4,.section-title,.widget-title").size
+   if(candidates.isNotEmpty()&&candidates.size<=80&&headings<=1){anchors=candidates;break}
    container=container.parent()
   }
   val out=linkedMapOf<String,SearchResponse>()
   for(a in anchors){
    val u=seriesUrl(a.attr("href"),page)?:continue
-   val card=a.closest("article")?:a.parent()?:a
-   val rawTitle=title(card).ifBlank { a.attr("title").ifBlank { a.text().trim() } }
-   val clean=cleanTitle(rawTitle).replace(Regex("""(?i)^\s*EP\s*\d+\s*"""),"")
+   val canonical=u.substringBefore("?").substringBefore("#").trimEnd('/').lowercase()
+   if(canonical.isBlank()) continue
+   val card=a.closest("article")?:a.parent()?.parent()?:a.parent()?:a
+   val rawTitle=title(card).ifBlank { cleanTitle(a.attr("title").ifBlank { a.text().trim() }) }
+   val clean=cleanTitle(rawTitle)
+    .replace(Regex("""(?i)^\s*EP\s*\d+\s*"""),"")
     .replace(Regex("""(?i)\s*3D\s*""")," ")
     .replace(Regex("""\s+\d+(?:\.\d+)?\s*[•·].*$"""),"")
     .replace(Regex("""\s+""")," ").trim()
    if(clean.isBlank()) continue
-   out.putIfAbsent(u,newAnimeSearchResponse(clean,u){
+   out.putIfAbsent(canonical,newAnimeSearchResponse(clean,u){
     posterUrl=poster(card,page)
     addDubStatus(dubExist=false,subExist=true)
    })
