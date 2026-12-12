@@ -202,7 +202,7 @@ class MyDonghuaProvider : MainAPI() {
     .firstOrNull { it.isNotBlank() }?.trim().orEmpty()
    val number=episodeNumber(href,label)?:return@mapNotNull null
    // Episode anchors may contain synopsis text; keep the display label deterministic.
-   newEpisode(href){name="Episode $number";episode=number;posterUrl=p}
+   newEpisode(href){name="Episode $number";episode=number}
   }
   val fallbackEpisodes=episodeDocs.flatMap { doc ->
    doc.select("a[href*='/watch/'],a[href*='-episode-'],a[href*='/episode/'],a[href*='/ep/']")
