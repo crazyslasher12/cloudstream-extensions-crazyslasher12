@@ -31,7 +31,7 @@ class DonghuaWorldProvider : MainAPI() {
   return runCatching { URI(base).resolve(v).toString() }.getOrNull()?.takeIf { it.startsWith("http") }
  }
  private fun cleanSeriesTitle(raw:String):String {
-  val value=raw.replace(Regex("""(?i)^\s*(?:anime\s*)?(?:ep(?:isode)?\.?\s*#?\s*\d+\s*)"""), "").trim()
+  val value=raw.replace(Regex("""(?i)^\s*(?:anime\s*)?(?:ep(?:isode)?\.?\s*#?\s*\d+)\s*[-|:]?\s*"""), "").trim()
   return value.replace(
    Regex("""(?i)\s*[-|:]?\s*(?:episode|ep\.?)\s*#?\s*\d+(?:\.\d+)?\s*$"""),
    ""
