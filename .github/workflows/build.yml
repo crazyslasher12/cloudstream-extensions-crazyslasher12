@@ -57,7 +57,7 @@ jobs:
           # CloudStream update detection depends on the generated plugin version.
           # Verify the manifest version matches each provider's Gradle version.
           for module in $modules; do
-            expected_version="$(sed -nE 's/^version = ([0-9]+)$/\\1/p' "$module/build.gradle.kts")"
+            expected_version="$(sed -nE 's/^version = ([0-9]+)$/\1/p' "$module/build.gradle.kts")"
             actual_version="$(jq -r --arg name "$module" '.[] | select(.internalName == $name) | .version' build/plugins.json)"
             test -n "$expected_version" && test "$actual_version" = "$expected_version" || {
               echo "Version mismatch for $module: Gradle=$expected_version manifest=$actual_version"
