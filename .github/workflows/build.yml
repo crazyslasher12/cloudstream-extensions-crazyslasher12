@@ -54,6 +54,16 @@ jobs:
             ([.[].internalName] | sort == ["Anime4i","ChineseAnime","ChineseAnimeTV","DonghuaNation","DonghuaWorld","DonghuaZone","LMAnime","MisterDonghua","MyDonghua","NarulDonghua"]) and
             all(.[]; .status == 1 and .apiVersion == 1 and .fileSize > 0 and (.fileHash | startswith("sha256-")) and (.url | contains("/builds/")))
           ' build/plugins.json
+          # CloudStream update detection depends on the generated plugin version.
+          # Verify the manifest version matches each provider's Gradle version.
+          for module in $modules; do
+            expected_version="$(sed -nE 's/^version = ([0-9]+)$/\\1/p' "$module/build.gradle.kts")"
+            actual_version="$(jq -r --arg name "$module" '.[] | select(.internalName == $name) | .version' build/plugins.json)"
+            test -n "$expected_version" && test "$actual_version" = "$expected_version" || {
+              echo "Version mismatch for $module: Gradle=$expected_version manifest=$actual_version"
+              exit 1
+            }
+          done
           jq -e '.manifestVersion == 1 and (.pluginLists | length == 1) and (.pluginLists[0] | endswith("/builds/plugins.json"))' repo.json
       - name: Collect build output
         run: |
