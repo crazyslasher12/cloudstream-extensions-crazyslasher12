@@ -78,7 +78,7 @@ class Anime4iProvider : MainAPI() {
             if (items.isNotEmpty()) return newHomePageResponse(request.name, items, hasNext = (section ?: document).selectFirst("a.next, a[rel=next]") != null)
         }
         val items = document.catalogueCards()
-        return newHomePageResponse(request.name, items, hasNext = items.isNotEmpty())
+        return newHomePageResponse(request.name, items, hasNext = document.selectFirst("a.next, a[rel=next]") != null)
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
