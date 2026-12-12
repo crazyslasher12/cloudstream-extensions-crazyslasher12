@@ -46,114 +46,113 @@ jobs:
       - name: Verify native CloudStream plugins compile
         run: gradle make makePluginsJson
 
-      - name: Check donghua catalogue websites
+      - name: Check provider-specific catalogue and player mappings
         run: |
           python3 - <<'PY'
           from urllib.request import Request, urlopen
           from urllib.error import URLError, HTTPError
+          from html.parser import HTMLParser
           import re
 
-          checks = {
-              "DonghuaWorld homepage": ("https://donghuaworld.com/", r"Latest Release|Multi-Subtitles"),
-              "DonghuaWorld player page": ("https://donghuaworld.com/i-have-been-trapped-in-this-day-for-three-thousand-years-episode-1-2-multi-subtitles/", r"DM Player|Dark Server|AV Player"),
-              "NarulDonghua homepage": ("https://naruldonghua.com/", r"English Sub|Multi Sub"),
-              "NarulDonghua series page": ("https://naruldonghua.com/perfect-world/", r"Episode 282|Episode 281"),
-              "ChineseAnimeTV homepage": ("https://chineseanimetv.com/", r"Latest Episodes|Donghua"),
-              "ChineseAnimeTV player page": ("https://chineseanimetv.com/watch/swallowed-star-episode-20", r"Mp4upload|Mixdrop|OK\.ru|Dailymotion|Gdriveplayer"),
-              "Anime4i homepage": ("https://anime4i.com/", r"Latest Release|Popular Today|Anime Lists"),
-              "Anime4i episode page": ("https://anime4i.com/renegade-immortal-xian-ni-episode-170-english-subtitles", r"Dailymotion|Okru|Rumble|Streamwish"),
-              "MyDonghua homepage": ("https://mydonghua.com/", r"Latest Release|Hot Anime"),
-              "MyDonghua series page": ("https://mydonghua.com/anime/battle-through-the-heavens-season-5-doupo-cangqiong-nian-fan", r"Episode 221|Episode 220"),
-              # Each check uses a live URL and structure from that provider's own site.
-              "DonghuaNation homepage": ("https://donghuanation.com/", r"/anime/"),
-              "DonghuaNation recently updated": ("https://donghuanation.com/?ru_tab=all", r"/anime/"),
-              "DonghuaNation player page": ("https://www.donghuanation.com/watch/guan-episode-21", r"Dailymotion|Myplayer|Rumble"),
-              "MisterDonghua homepage": ("https://misterdonghua.com/", r"/anime/"),
-              "MisterDonghua episode page": ("https://misterdonghua.com/martial-universe-wu-dong-qian-kun-season-7-episode-01-mister-donghua/", r"Dailymotion|Rumble|iframe"),
-              "LMAnime homepage": ("https://lmanime.com/", r"-episode-\d+"),
-              "LMAnime English/MultiSub player page": ("https://lmanime.com/swallowed-star-episode-252/", r"iframe|dailymotion|rumble|vidhide|mp4upload|streamtape"),
-              "ChineseAnime homepage": ("https://chineseanime.in/", r"/20\d{2}/\d{1,2}/\d{1,2}/"),
-              "ChineseAnime player page": ("https://chineseanime.in/2026/12/10/jade-dynasty-season-4-episode-19-multiple-subtitle/", r"geo\.dailymotion\.com|rumble\.com|ok\.ru|streamwish|mp4upload"),
-              "DonghuaZone Blogger homepage": ("https://www.donghuazone.com/", r"/20\d{2}/\d{1,2}/[^\"]+\.html"),
-              "DonghuaZone Atom feed": ("https://www.donghuazone.com/feeds/posts/default?alt=atom&max-results=20", r"<entry>"),
-              "DonghuaZone player page": ("https://www.donghuazone.com/2026/09/battle-through-heavens-season-5-episode_0199801964.html", r"Multi Sub|English Sub|iframe"),
-          }
+          class MarkupProbe(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.hrefs = []
+                  self.embeds = []
+              def handle_starttag(self, tag, attrs):
+                  attrs = dict(attrs)
+                  href = attrs.get("href", "")
+                  if href:
+                      self.hrefs.append(href)
+                  for key in ("src", "data-src", "data-lazy-src", "data-url", "data-embed"):
+                      value = attrs.get(key, "")
+                      if value:
+                          self.embeds.append(value)
 
-          for label, (url, pattern) in checks.items():
-              request = Request(
-                  url,
-                  headers={"User-Agent": "Mozilla/5.0 (compatible; CrazyslasherCloudStreamHealth/1.0)"}
-              )
+          # Each probe is tied to a route shape or an actual player/embed URL.
+          # We deliberately do not count arbitrary words in the HTML body:
+          # navigation labels, comments, scripts, and unrelated page text cannot
+          # make a provider pass its catalogue/player check.
+          checks = [
+              ("DonghuaWorld homepage", "https://donghuaworld.com/",
+               "href", r"/(?:[^/?#]+-episode-\\d+|anime/[^/?#]+)", 2),
+              ("DonghuaWorld player page", "https://donghuaworld.com/i-have-been-trapped-in-this-day-for-three-thousand-years-episode-1-2-multi-subtitles/",
+               "embed", r"(?:dailymotion|rumble|ok\\.ru|vidhide|streamwish|mp4upload|iframe)", 1),
+              ("NarulDonghua homepage", "https://naruldonghua.com/",
+               "href", r"-episode-\\d+", 2),
+              ("NarulDonghua series page", "https://naruldonghua.com/perfect-world/",
+               "href", r"episode-\\d+", 2),
+              ("ChineseAnimeTV homepage", "https://chineseanimetv.com/",
+               "href", r"/watch/[^/?#]*episode-\\d+", 2),
+              ("ChineseAnimeTV player page", "https://chineseanimetv.com/watch/swallowed-star-episode-20",
+               "embed", r"(?:mp4upload|mixdrop|ok\\.ru|dailymotion|gdriveplayer|streamwish|vidhide)", 1),
+              ("Anime4i homepage", "https://anime4i.com/",
+               "href", r"-episode-\\d+", 2),
+              ("Anime4i episode page", "https://anime4i.com/renegade-immortal-xian-ni-episode-170-english-subtitles",
+               "embed", r"(?:dailymotion|ok\\.ru|rumble|streamwish|vidhide|mp4upload)", 1),
+              ("MyDonghua homepage", "https://mydonghua.com/",
+               "href", r"/(?:watch|category)/[^/?#]+", 2),
+              ("MyDonghua series page", "https://mydonghua.com/anime/battle-through-the-heavens-season-5-doupo-cangqiong-nian-fan",
+               "href", r"(?:episode|watch)/[^/?#]+", 2),
+              ("DonghuaNation homepage", "https://donghuanation.com/",
+               "href", r"/anime/[^/?#]+", 2),
+              ("DonghuaNation recently updated", "https://donghuanation.com/?ru_tab=all",
+               "href", r"/anime/[^/?#]+", 2),
+              ("DonghuaNation player page", "https://www.donghuanation.com/watch/guan-episode-21",
+               "embed", r"(?:dailymotion|myplayer|rumble|streamwish|vidhide)", 1),
+              ("MisterDonghua homepage", "https://misterdonghua.com/",
+               "href", r"/anime/[^/?#]+", 2),
+              ("MisterDonghua episode page", "https://misterdonghua.com/martial-universe-wu-dong-qian-kun-season-7-episode-01-mister-donghua/",
+               "embed", r"(?:dailymotion|rumble|streamwish|vidhide|mp4upload|player)", 1),
+              ("LMAnime homepage", "https://lmanime.com/",
+               "href", r"-episode-\\d+", 2),
+              ("LMAnime English/MultiSub player page", "https://lmanime.com/swallowed-star-episode-252/",
+               "embed", r"(?:dailymotion|rumble|vidhide|mp4upload|streamtape)", 1),
+              ("ChineseAnime homepage", "https://chineseanime.in/",
+               "href", r"/20\\d{2}/\\d{1,2}/\\d{1,2}/[^/?#]+", 2),
+              ("ChineseAnime player page", "https://chineseanime.in/2026/12/10/jade-dynasty-season-4-episode-19-multiple-subtitle/",
+               "embed", r"(?:geo\\.dailymotion\\.com|rumble\\.com|ok\\.ru|streamwish|mp4upload)", 1),
+              ("DonghuaZone Blogger homepage", "https://www.donghuazone.com/",
+               "href", r"/20\\d{2}/\\d{1,2}/[^/?#]+\\.html", 2),
+              ("DonghuaZone Atom feed", "https://www.donghuazone.com/feeds/posts/default?alt=atom&max-results=20",
+               "feed", r"<entry>", 2),
+              ("DonghuaZone player page", "https://www.donghuazone.com/2026/09/battle-through-heavens-season-5-episode_0199801964.html",
+               "embed", r"(?:youtube|dailymotion|rumble|ok\\.ru|streamwish|vidhide|iframe)", 1),
+          ]
+
+          for label, url, mode, pattern, minimum in checks:
+              request = Request(url, headers={
+                  "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
+              })
               try:
                   with urlopen(request, timeout=30) as response:
-                      html = response.read().decode("utf-8", errors="replace")
+                      body = response.read().decode("utf-8", errors="replace")
                       status = response.status
               except HTTPError as error:
                   if error.code in (403, 429, 503):
-                      print(f"WARN: {label} is rate-limited or temporarily blocked (HTTP {error.code}); retry next weekly run")
+                      print(f"WARN: {label} temporarily blocked/rate-limited (HTTP {error.code}); no parser conclusion")
                       continue
-                  raise SystemExit(f"FAIL: {label} could not be reached: {error}")
+                  raise SystemExit(f"FAIL: {label} HTTP {error.code}")
               except (URLError, TimeoutError) as error:
-                  print(f"WARN: {label} could not be reached this run: {error}")
+                  print(f"WARN: {label} unavailable this run: {error}; no parser conclusion")
                   continue
 
-              links = len(re.findall(pattern, html, re.I))
-              if status != 200 or len(html) < 1000 or links == 0:
-                  raise SystemExit(
-                      f"FAIL: {label} responded with HTTP {status}, "
-                      f"{len(html)} characters, and {links} matching listing links"
-                  )
-              print(f"PASS: {label}: HTTP {status}, {links} listing links")
-          # Resolve a current Blogger post from the homepage; post permalinks change.
-          home_url = "https://www.donghuazone.com/"
-          request = Request(home_url, headers={"User-Agent": "Mozilla/5.0"})
-          try:
-              with urlopen(request, timeout=30) as response:
-                  home = response.read().decode("utf-8", errors="replace")
-                  if response.status != 200 or len(home) < 1000:
-                      raise SystemExit("FAIL: DonghuaZone homepage is empty or unavailable")
-          except HTTPError as error:
-              if error.code in (403, 429, 503):
-                  print(f"WARN: DonghuaZone homepage is rate-limited (HTTP {error.code}); skipping permalink probe this week")
-                  home = ""
+              if status != 200 or len(body) < 1000:
+                  raise SystemExit(f"FAIL: {label} returned HTTP {status} with only {len(body)} bytes")
+
+              if mode == "feed":
+                  count = len(re.findall(pattern, body, re.I))
               else:
-                  raise SystemExit(f"FAIL: DonghuaZone homepage could not be reached: {error}")
-          except (URLError, TimeoutError) as error:
-              print(f"WARN: DonghuaZone homepage could not be reached this run: {error}")
-              home = ""
+                  probe = MarkupProbe()
+                  probe.feed(body)
+                  values = probe.hrefs if mode == "href" else probe.embeds
+                  count = sum(1 for value in values if re.search(pattern, value, re.I))
 
-          if home:
-              post_links = re.findall(
-              r'(?:https?://www\.donghuazone\.com)?/20\d{2}/\d{1,2}/[^\s"]+\.html',
-              home,
-              re.I
-          )
-              if not post_links:
-                  raise SystemExit("FAIL: DonghuaZone homepage has no Blogger post permalink")
-
-              post_url = post_links[0]
-              if post_url.startswith("/"):
-                  post_url = "https://www.donghuazone.com" + post_url
-              request = Request(post_url, headers={"User-Agent": "Mozilla/5.0"})
-              try:
-                  with urlopen(request, timeout=30) as response:
-                      post = response.read().decode("utf-8", errors="replace")
-                      if response.status != 200 or len(post) < 1000:
-                          raise SystemExit("FAIL: DonghuaZone latest Blogger post is empty or unavailable")
-              except HTTPError as error:
-                  if error.code in (403, 429, 503):
-                      print(f"WARN: DonghuaZone latest post is rate-limited (HTTP {error.code}); retry next weekly run")
-                      post = ""
-                  else:
-                      raise SystemExit(f"FAIL: DonghuaZone latest Blogger post could not be reached: {error}")
-              except (URLError, TimeoutError) as error:
-                  print(f"WARN: DonghuaZone latest Blogger post could not be reached this run: {error}")
-                  post = ""
-
-              if post and not re.search(r"Episode|Eng Good Sub|English|MultiSub", post, re.I):
-                  raise SystemExit("FAIL: DonghuaZone latest post has no episode or subtitle/player marker")
-              if post:
-                  print(f"PASS: DonghuaZone latest Blogger post: {post_url}")
+              if count < minimum:
+                  raise SystemExit(
+                      f"FAIL: {label} had {count} provider-specific {mode} matches; expected at least {minimum}"
+                  )
+              print(f"PASS: {label}: HTTP {status}, {count} provider-specific {mode} matches")
           PY
 
       - name: Report diagnostic limits
