@@ -175,7 +175,7 @@ class ChineseAnimeProvider : MainAPI() {
             val number = numberText?.substringBefore(" ")?.toIntOrNull()
                 ?: episodeNumber(href, label)
             newEpisode(href) {
-                name = if (number != null) "Episode $number" else label.ifBlank { "Episode ?" }
+                name = number?.let { "Episode $it" } ?: "Episode"
                 episode = number
             }
         }.distinctBy { it.data }
