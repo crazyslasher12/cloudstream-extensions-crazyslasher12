@@ -270,7 +270,7 @@ class DonghuaNationProvider : MainAPI() {
             if (number < 1) return@mapNotNull null
 
             newEpisode(episodeUrl) {
-                name = anchor.attr("data-title").trim().ifBlank { "Episode $number" }
+                name = "Episode $number"
                 episode = number
                 season = 1
             }
