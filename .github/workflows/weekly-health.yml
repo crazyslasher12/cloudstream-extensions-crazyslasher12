@@ -60,6 +60,8 @@ jobs:
                   self.hrefs = []
                   self.embeds = []
                   self.player_configs = []
+                  self.controls = []
+                  self._control_stack = []
               def handle_starttag(self, tag, attrs):
                   attrs = dict(attrs)
                   href = attrs.get("href", "")
@@ -68,10 +70,24 @@ jobs:
                   player_config = attrs.get("data-player-config-url", "")
                   if player_config:
                       self.player_configs.append(player_config)
+                  if tag in ("button", "option") or attrs.get("role") in ("button", "tab") or (tag == "a" and attrs.get("onclick")):
+                      self._control_stack.append([tag, []])
+                      for key in ("aria-label", "title", "data-language", "data-lang"):
+                          if attrs.get(key):
+                              self._control_stack[-1][1].append(attrs[key])
                   for key in ("src", "data-src", "data-lazy-src", "data-url", "data-embed"):
                       value = attrs.get(key, "")
                       if value:
                           self.embeds.append(value)
+              def handle_data(self, data):
+                  if self._control_stack:
+                      self._control_stack[-1][1].append(data)
+              def handle_endtag(self, tag):
+                  if self._control_stack and self._control_stack[-1][0] == tag:
+                      _, parts = self._control_stack.pop()
+                      label = " ".join(" ".join(parts).split())
+                      if label:
+                          self.controls.append(label)
 
           # Each probe is tied to a route shape or an actual player/embed URL.
           # We deliberately do not count arbitrary words in the HTML body:
@@ -151,7 +167,9 @@ jobs:
               else:
                   probe = MarkupProbe()
                   probe.feed(body)
-                  values = probe.hrefs if mode == "href" else (probe.player_configs if mode == "player" else probe.embeds)
+                  values = (probe.hrefs if mode == "href" else
+                            probe.player_configs if mode == "player" else
+                            probe.controls if mode == "controls" else probe.embeds)
                   count = sum(1 for value in values if re.search(pattern, value, re.I))
 
               if count < minimum:
