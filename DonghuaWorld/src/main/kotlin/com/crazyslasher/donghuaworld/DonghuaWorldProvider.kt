@@ -30,9 +30,20 @@ class DonghuaWorldProvider : MainAPI() {
   if(v.isBlank()||v.startsWith("#")||v.startsWith("javascript:",true)||v.startsWith("data:",true)) return null
   return runCatching { URI(base).resolve(v).toString() }.getOrNull()?.takeIf { it.startsWith("http") }
  }
- private fun title(e:Element):String = e.selectFirst(".tt,.entry-title,.post-title,h2,h3")?.text()?.trim()?.takeIf { it.isNotBlank() }
-  ?: e.selectFirst("img")?.let { it.attr("alt").ifBlank { it.attr("title") } }?.takeIf { it.isNotBlank() }
-  ?: e.selectFirst("a[title]")?.attr("title")?.takeIf { it.isNotBlank() } ?: e.selectFirst("a")?.text()?.trim().orEmpty()
+ private fun cleanSeriesTitle(raw:String):String {
+  val value=raw.replace(Regex("""(?i)^\s*(?:anime\s*)?(?:ep(?:isode)?\.?\s*#?\s*\d+\s*)"""), "").trim()
+  return value.replace(
+   Regex("""(?i)\s*[-|:]?\s*(?:episode|ep\.?)\s*#?\s*\d+(?:\.\d+)?\s*$"""),
+   ""
+  ).trim().ifBlank { raw.trim() }
+ }
+ private fun title(e:Element):String {
+  val raw=e.selectFirst(".tt,.entry-title,.post-title,h2,h3")?.text()?.trim()?.takeIf { it.isNotBlank() }
+   ?: e.selectFirst("img")?.let { it.attr("alt").ifBlank { it.attr("title") } }?.takeIf { it.isNotBlank() }
+   ?: e.selectFirst("a[title]")?.attr("title")?.takeIf { it.isNotBlank() }
+   ?: e.selectFirst("a")?.text()?.trim().orEmpty()
+  return cleanSeriesTitle(raw)
+ }
  private fun poster(e:Element,b:String):String? {
   val i=e.select("img").firstOrNull { !it.isCommunityElement() }?:return null
   return abs(listOf("data-src","data-lazy-src","data-original","src").map { i.attr(it) }.firstOrNull { it.isNotBlank() }.orEmpty(),b)
@@ -102,9 +113,11 @@ class DonghuaWorldProvider : MainAPI() {
     .find(label+" "+path)
     ?: Regex("""(?i)(?:-episode-|/episode/)(\d+(?:\.\d+)?)""").find(path)
    val number=numberMatch?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
+    ?: listOf("data-num","data-episode","data-ep","data-index").asSequence()
+     .mapNotNull { attr -> a.attr(attr).toDoubleOrNull()?.toInt() }.firstOrNull()
     ?: return@mapNotNull null
    val episodeName=label.replace(Regex("(?i)^"+Regex.escape(t)+"\\s*[-|:]?\\s*"), "").trim()
-   val displayName=episodeName.takeIf { it.isNotBlank() && !it.equals(t,true) }
+   val displayName=episodeName.takeIf { it.isNotBlank() && !it.equals(t,true) && !it.matches(Regex("""(?i)\d+(?:\.\d+)?""")) }
     ?.takeIf { it.length<=120 } ?: "Episode $number"
    newEpisode(href){name=displayName;episode=number;posterUrl=p}
   }.distinctBy { it.data }
