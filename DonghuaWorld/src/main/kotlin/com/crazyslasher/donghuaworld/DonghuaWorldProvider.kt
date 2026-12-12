@@ -110,10 +110,14 @@ class DonghuaWorldProvider : MainAPI() {
     .find(label+" "+path)
     ?: Regex("""(?i)(?:-episode-|/episode/)(\d+(?:\.\d+)?)""").find(path)
    val number=numberMatch?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
-    ?: listOf("data-num","data-episode","data-ep","data-index").asSequence()
+    ?: listOf("data-num","data-episode","data-ep").asSequence()
      .mapNotNull { attr -> a.attr(attr).toDoubleOrNull()?.toInt() }.firstOrNull()
     ?: return@mapNotNull null
-   val episodeName=label.replace(Regex("(?i)^"+Regex.escape(t)+"\\s*[-|:]?\\s*"), "").trim()
+   val episodeName=label
+    .replace(Regex("(?i)^"+Regex.escape(t)+"\\s*[-|:]?\\s*"), "")
+    .replace(Regex("(?i)\\s*[-|:]?\\s*"+Regex.escape(t)+"$"), "")
+    .replace(Regex("""(?i)^ep(?:isode)?\.?\s*#?\s*\d+(?:\.\d+)?\s*[-|:]?\s*"""), "")
+    .trim()
    val displayName=episodeName.takeIf { it.isNotBlank() && !it.equals(t,true) && !it.matches(Regex("""(?i)\d+(?:\.\d+)?""")) }
     ?.takeIf { it.length<=120 } ?: "Episode $number"
    newEpisode(href){name=displayName;episode=number;posterUrl=p}
