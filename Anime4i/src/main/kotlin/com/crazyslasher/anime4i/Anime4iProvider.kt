@@ -22,6 +22,9 @@ class Anime4iProvider : MainAPI() {
     override var lang = "en"
     override val hasMainPage = true
     override val hasQuickSearch = true
+    override var sequentialMainPage = true
+    override var sequentialMainPageDelay = 250L
+    override var sequentialMainPageScrollDelay = 200L
     override val supportedTypes = setOf(TvType.Anime, TvType.AnimeMovie)
     override val mainPage = listOf(
         MainPageData("Latest Episodes", "latest", false),
