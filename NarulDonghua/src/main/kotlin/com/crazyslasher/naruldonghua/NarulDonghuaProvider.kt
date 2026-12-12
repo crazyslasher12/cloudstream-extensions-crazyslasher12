@@ -74,7 +74,7 @@ class NarulDonghuaProvider : MainAPI() {
    ?:d.selectFirst("meta[property=og:title]")?.attr("content")?.trim()?.takeIf { it.isNotBlank() }?:return null
   // Narul episode-post headings include the series name plus "Episode N ...".
   // Keep the series title clean while preserving the actual episode URLs and labels.
-  val t=rawTitle.replace(Regex("""(?i)\\s+(?:episode|ep\\.?)\\s*[-:#]?\\s*\\d+(?:\\s*[-–]\\s*\\d+)?(?:\\s+.*)?$"""), "").trim()
+  val t=rawTitle.replace(Regex("""(?i)\s+(?:episode|ep\.?)\s*[-:#]?\s*\d+(?:\s*[-–]\s*\d+)?(?:\s+.*)?$"""), "").trim()
    .ifBlank { rawTitle }
   val p=abs(d.selectFirst("meta[property=og:image]")?.attr("content").orEmpty(),u)
   val plot=d.selectFirst("meta[property=og:description]")?.attr("content")?:d.selectFirst(".entry-content,.description,.desc,.synopsis")?.text()
