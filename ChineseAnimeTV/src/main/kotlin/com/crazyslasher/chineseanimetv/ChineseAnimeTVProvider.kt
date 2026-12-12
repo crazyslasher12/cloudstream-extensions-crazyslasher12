@@ -75,7 +75,9 @@ class ChineseAnimeTVProvider : MainAPI() {
   val path=runCatching { URI(resolved).path.orEmpty().trimEnd('/') }.getOrDefault("")
   if(path.startsWith("/anime/")) return resolved.substringBefore("?").substringBefore("#").trimEnd('/')
   if(path.startsWith("/watch/")){
-   val slug=path.substringAfter("/watch/").substringAfterLast('/')
+   val segments=path.trim('/').split('/').filter { it.isNotBlank() }
+   val last=segments.lastOrNull().orEmpty()
+   val slug=if(Regex("""^\d+(?:\.\d+)?$""").matches(last)) segments.getOrNull(segments.lastIndex-1).orEmpty() else last
     .replace(Regex("""(?i)-episode-\d+(?:-.*)?$"""),"").trim('/')
    if(slug.isNotBlank()) return "$mainUrl/anime/$slug"
   }
@@ -114,6 +116,8 @@ class ChineseAnimeTVProvider : MainAPI() {
    ?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
    ?: Regex("""(?i)(?:-episode-|/episode/)(\d+(?:\.\d+)?)""").find(url)
     ?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
+   ?: Regex("""/(\d+(?:\.\d+)?)/?$""").find(runCatching { URI(url).path.orEmpty() }.getOrDefault(""))
+    ?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
    ?: Regex("""^\s*(\d+(?:\.\d+)?)\s*$""").find(label)
     ?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
  override suspend fun getMainPage(page:Int,request:MainPageRequest):HomePageResponse{
@@ -150,14 +154,25 @@ class ChineseAnimeTVProvider : MainAPI() {
   val plot=d.selectFirst("meta[property=og:description]")?.attr("content")?:d.selectFirst(".entry-content,.description,.desc,.synopsis")?.text()
   val episodeAnchors=d.select("a[href*='/watch/'],a[href*='-episode-'],a[href*='/episode/']")
    .filterNot { it.isCommunityElement() }
+  val pathSegments=runCatching { URI(u).path.orEmpty().trim('/').split('/').filter { it.isNotBlank() } }.getOrDefault(emptyList())
+  val lastSegment=pathSegments.lastOrNull().orEmpty()
+  val numericTail=Regex("""^\d+(?:\.\d+)?$""").matches(lastSegment)
+  val seriesSlug=if(numericTail) pathSegments.getOrNull(pathSegments.lastIndex-1).orEmpty() else lastSegment.substringBefore("-episode-")
+  fun belongsToSeries(href:String):Boolean {
+   val segments=runCatching { URI(href).path.orEmpty().trim('/').split('/').filter { it.isNotBlank() } }.getOrDefault(emptyList())
+   val last=segments.lastOrNull().orEmpty()
+   if(numericTail) return segments.size>=2 && segments[segments.lastIndex-1]==seriesSlug && Regex("""^\d+(?:\.\d+)?$""").matches(last)
+   return last.startsWith("$seriesSlug-episode-") || last.startsWith("$seriesSlug-ep-")
+  }
   val eps=episodeAnchors.mapNotNull { a ->
    val href=abs(a.attr("href"),u)?:return@mapNotNull null
+   if(!belongsToSeries(href)) return@mapNotNull null
    val host=runCatching { URI(href).host.orEmpty().lowercase() }.getOrDefault("")
    val own=runCatching { URI(mainUrl).host.orEmpty().lowercase() }.getOrDefault("")
    if(host.isNotBlank()&&own.isNotBlank()&&host.removePrefix("www.")!=own.removePrefix("www.")) return@mapNotNull null
    val label=a.attr("title").ifBlank { a.text() }.trim()
    val num=episodeNumber(href,label)?:return@mapNotNull null
-   newEpisode(href){name=label.ifBlank { "Episode $num" };episode=num;posterUrl=p}
+   newEpisode(href){name="Episode $num";episode=num;posterUrl=p}
   }.distinctBy { it.data }.sortedByDescending { it.episode?:-1 }
   if(eps.isNotEmpty())return newTvSeriesLoadResponse(t,u,TvType.Anime,eps.sortedByDescending { it.episode?:0 }){posterUrl=p;this.plot=plot}
   return newMovieLoadResponse(t,u,TvType.Movie,u){posterUrl=p;this.plot=plot}
