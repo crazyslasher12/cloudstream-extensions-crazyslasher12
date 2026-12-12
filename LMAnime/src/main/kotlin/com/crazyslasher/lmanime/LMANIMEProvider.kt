@@ -78,7 +78,7 @@ class LMANIMEProvider : MainAPI() {
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
         val target = when (request.data) {
-            "latest" -> if (page == 1) "$mainUrl/" else "$mainUrl/page/$page/"
+            "latest" -> if (page == 1) "$mainUrl/" else "$mainUrl/anime/?order=update&status=&type=&page=$page"
             else -> {
                 val path = request.data.trimStart('/')
                 if (path.contains("?")) {
