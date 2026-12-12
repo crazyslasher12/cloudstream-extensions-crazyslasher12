@@ -270,7 +270,6 @@ class DonghuaNationProvider : MainAPI() {
                 name = anchor.attr("data-title").trim().ifBlank { "Episode $number" }
                 episode = number
                 season = 1
-                posterUrl = imageUrl(anchor, pageUrl) ?: poster
             }
         }.distinctBy { it.data }
 
