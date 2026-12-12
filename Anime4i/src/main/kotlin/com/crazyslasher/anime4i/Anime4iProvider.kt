@@ -163,7 +163,7 @@ class Anime4iProvider : MainAPI() {
             if (episodePost) {
                 val number = episodeNumber(url, title(document))
                 listOf(newEpisode(url) {
-                    name = if (number != null) "Episode $number" else title(document)
+                    name = number?.let { "Episode $it" } ?: "Episode"
                     episode = number
                 })
             } else emptyList()
