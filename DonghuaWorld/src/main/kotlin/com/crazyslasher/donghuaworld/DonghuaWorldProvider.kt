@@ -161,7 +161,9 @@ class DonghuaWorldProvider : MainAPI() {
     .replace(Regex("""(?i)^ep(?:isode)?\.?\s*#?\s*\d+(?:\.\d+)?\s*[-|:]?\s*"""), "")
     .trim()
    val cleanEpisodeName=episodeName
-    .replace(Regex("""(?i)\s*\(\s*\d{3,4}p?\s*\)"""),"")
+    .replace(Regex("""(?i)^\s*(?:(?:donghua|anime)\s*)?(?:ep(?:isode)?\.?\s*#?\s*\d+(?:\.\d+)?|\d+(?:\.\d+)?)\s*[-|:]?\s*"""),"")
+    .replace(Regex("""(?i)^\s*(?:\(\s*(?:\d{3,4}p?|4k)\s*\)|4k)\s*"""),"")
+    .replace(Regex("""(?i)^\s*(?:multi-)?sub(?:titles?)?\s*[-|:]?\s*"""),"")
     .replace(Regex("""(?i)\s+multi-subtitles?\s*$"""),"")
     .trim()
    val displayName=cleanEpisodeName.takeIf {
