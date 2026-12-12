@@ -91,13 +91,13 @@ class DonghuaZoneProvider : MainAPI() {
             val card = anchor.parents().take(5).firstOrNull {
                 it.select("img").isNotEmpty() && it.text().length < 900
             } ?: anchor.parent() ?: anchor
-            val title = anchor.cardTitle().ifBlank {
+            val title = seriesTitle(anchor.cardTitle().ifBlank {
                 card.selectFirst("h2, h3, h4, .post-title, .entry-title")?.text().orEmpty()
             }.ifBlank {
                 card.selectFirst("img")?.attr("alt").orEmpty()
-            }
+            })
             if (title.isBlank() || title.length > 180) continue
-            results.putIfAbsent(href, newAnimeSearchResponse(title, href) {
+            results.putIfAbsent(normalize(title), newAnimeSearchResponse(title, href) {
                 posterUrl = anchor.posterUrl(pageUrl) ?: card.posterUrl(pageUrl)
                 addDubStatus(dubExist = false, subExist = true)
             })
@@ -107,13 +107,16 @@ class DonghuaZoneProvider : MainAPI() {
 
     private fun parseFeed(html: String, feedUrl: String): List<SearchResponse> {
         val feed = Jsoup.parse(html, feedUrl, Parser.xmlParser())
-        return feed.select("entry").mapNotNull { entry ->
+        val results = linkedMapOf<String, SearchResponse>()
+        for (entry in feed.select("entry")) {
             val href = entry.selectFirst("link[rel=alternate][href]")?.attr("href")
                 ?: entry.selectFirst("link[href]")?.attr("href")
-                ?: return@mapNotNull null
-            val url = postUrl(href, feedUrl) ?: return@mapNotNull null
-            val title = cleanTitle(entry.selectFirst("title")?.text().orEmpty())
-            if (title.isBlank() || title.length > 180) return@mapNotNull null
+                ?: continue
+            val url = postUrl(href, feedUrl) ?: continue
+            val title = seriesTitle(entry.selectFirst("title")?.text().orEmpty())
+            if (title.isBlank() || title.length > 180) continue
+            val key = normalize(title)
+            if (key.isBlank() || results.containsKey(key)) continue
             val imageHtml = entry.selectFirst("content")?.text().orEmpty()
             val image = Jsoup.parse(imageHtml, feedUrl).selectFirst("img")
             val poster = image?.let {
@@ -121,11 +124,12 @@ class DonghuaZoneProvider : MainAPI() {
             } ?: entry.selectFirst("media\\:thumbnail")?.attr("url")?.let {
                 absoluteUrl(it, feedUrl)
             }
-            newAnimeSearchResponse(title, url) {
+            results[key] = newAnimeSearchResponse(title, url) {
                 posterUrl = poster
                 addDubStatus(dubExist = false, subExist = true)
             }
-        }.distinctBy { it.url }
+        }
+        return results.values.toList()
     }
 
     private suspend fun searchFeed(query: String): List<SearchResponse> {
@@ -171,7 +175,7 @@ class DonghuaZoneProvider : MainAPI() {
     private fun seriesTitle(title: String): String =
         cleanTitle(title.replace(
             Regex("""(?i)\s*(?:episode|eps?\.?|ep\.?)\s*[-:#.]?\s*\d+.*$"""), ""
-        )).trim()
+        )).replace(Regex("""(?i)\s+(?:donghua|anime)\s*$"""), "").trim()
 
     private fun isSameSeries(candidate: String, series: String): Boolean {
         val wanted = normalize(series)
