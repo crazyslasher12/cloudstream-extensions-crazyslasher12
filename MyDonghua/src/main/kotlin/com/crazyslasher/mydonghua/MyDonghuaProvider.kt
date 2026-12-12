@@ -54,14 +54,15 @@ class MyDonghuaProvider : MainAPI() {
   // can turn comment authors, avatars, and sidebar links into fake anime results.
   val selectors=listOf(".listupd > article",".listupd article.bs",".listupd .bs",".listupd .bsx",".listupd .item",".anime-list article",".anime-card")
   val primary=selectors.firstNotNullOfOrNull { selector -> d.select(selector).takeIf { it.isNotEmpty() } }
-  val cards=primary?:d.select("a[href*='/donghua/']").filterNot { it.isCommunityElement() }
+  val cards=primary?:d.select("a[href*='/category/']").filterNot { it.isCommunityElement() }
    .map { it.closest("article")?:it.parent()?.parent()?:it.parent()?:it }.distinctBy { it.outerHtml() }
   for(e in cards){
    if(e.isCommunityElement()) continue
-   val a=if(e.tagName()=="a")e else e.selectFirst("a.tip[href],a.bsx[href],a[href]")?:continue
+   val a=if(e.tagName()=="a" && e.attr("href").contains("/category/")) e
+    else e.selectFirst("a[href*='/category/']") ?: e.selectFirst("a.tip[href],a.bsx[href],a[href]") ?: continue
    if(a.isCommunityElement()) continue
    val u=abs(a.attr("href"),page)?:continue
-   if(u==mainUrl||u.contains("/genre")||u.contains("/page/")||u.contains("/tag/")||u.contains("/author/")||u.contains("/category/")) continue
+   if(u==mainUrl||u.contains("/genre")||u.contains("/page/")||u.contains("/tag/")||u.contains("/author/")) continue
    val t=title(e).ifBlank { a.attr("title").ifBlank { a.text().trim() } }
    if(t.isBlank()||t.length>180) continue
    out.putIfAbsent(u,newAnimeSearchResponse(t,u){ posterUrl=poster(e,page); addDubStatus(dubExist=false,subExist=true) })
@@ -74,16 +75,16 @@ class MyDonghuaProvider : MainAPI() {
   var node:Element?=h
   var links:List<Element> = emptyList()
   while(node!=null){
-   val candidates=node.select("a[href*='/donghua/']").filterNot { it.isCommunityElement() }
+   val candidates=node.select("a[href*='/category/']").filterNot { it.isCommunityElement() }
    if(candidates.isNotEmpty()&&candidates.size<=80){links=candidates;break}
    node=node.parent()
   }
   val out=linkedMapOf<String,SearchResponse>()
   for(a in links){
    val u=abs(a.attr("href"),page)?:continue
-   if(!u.contains("/donghua/"))continue
+   if(!u.contains("/category/"))continue
    val card=a.closest("article")?:a.parent()?.parent()?:a.parent()?:a
-   val t=title(card).ifBlank { a.attr("title").ifBlank { a.text().trim() } }
+   val t=a.text().trim().ifBlank { a.attr("title").ifBlank { title(card) } }
    if(t.isBlank()||t.length>180)continue
    out.putIfAbsent(u,newAnimeSearchResponse(t,u){
     posterUrl=poster(card,page)
@@ -140,13 +141,18 @@ class MyDonghuaProvider : MainAPI() {
   val pageSlug=pathSegments.lastOrNull().orEmpty()
   // MyDonghua uses /watch/<series-slug>.html/<number> for episode posts.
   val numericTail=Regex("""^\d+(?:\.\d+)?$""").matches(pageSlug)
-  val seriesSlug=if(numericTail) pathSegments.getOrNull(pathSegments.lastIndex-1).orEmpty()
-   else pageSlug.substringBefore("-episode-").substringBefore("-ep-")
+  val seriesSlug=(if(numericTail) pathSegments.getOrNull(pathSegments.lastIndex-1).orEmpty()
+   else pageSlug.substringBefore("-episode-").substringBefore("-ep-")).substringBefore(".html")
   fun belongsToSeries(href:String):Boolean {
    if(seriesSlug.isBlank()) return true
    val segments=runCatching { URI(href).path.orEmpty().trim('/').split('/').filter { it.isNotBlank() } }.getOrDefault(emptyList())
    val slug=segments.lastOrNull().orEmpty()
-   if(numericTail) return segments.size>=2 && segments[segments.lastIndex-1]==seriesSlug &&
+   val watchIndex=segments.indexOf("watch")
+   if(watchIndex>=0 && watchIndex+2<segments.size) {
+    val watchSlug=segments[watchIndex+1].substringBefore(".html")
+    return watchSlug==seriesSlug && Regex("""^\d+(?:\.\d+)?$""").matches(slug)
+   }
+   if(numericTail) return segments.size>=2 && segments[segments.lastIndex-1].substringBefore(".html")==seriesSlug &&
     Regex("""^\d+(?:\.\d+)?$""").matches(slug)
    return slug.startsWith("$seriesSlug-episode-") || slug.startsWith("$seriesSlug-ep-")
   }
@@ -159,7 +165,24 @@ class MyDonghuaProvider : MainAPI() {
      ?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
     ?: Regex("""(?i)(?:^|[/_-])ep[-_ ]?(\d+(?:\.\d+)?)(?:[/_.-]|$)""").find(url)
      ?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
-  val rowNodes=d.select(".eplister li,.episodelist li,.episodes-list li,.episode-list li,.episodes li,.list-episode li,.ep-list li")
+  // MyDonghua paginates episode archives. CloudStream does not paginate a
+  // series episode list, so collect every archive page before building it.
+  val episodeDocs=mutableListOf(d)
+  val categoryPath=runCatching { URI(u).path.orEmpty() }.getOrDefault("")
+  if(categoryPath.contains("/category/")) {
+   val lastPage=d.select("a[href*='/page/']").mapNotNull { a ->
+    Regex("""/page/(\d+)""").find(a.attr("href"))?.groupValues?.getOrNull(1)?.toIntOrNull()
+   }.maxOrNull()?.coerceAtMost(30) ?: 1
+   for(pageNo in 2..lastPage) {
+    val pageUrl="$u/page/$pageNo"
+    val nextDoc=runCatching { app.get(pageUrl,referer=u).document }.getOrNull() ?: break
+    if(nextDoc.select("a[href*='/watch/']").isEmpty()) break
+    episodeDocs.add(nextDoc)
+   }
+  }
+  val rowNodes=episodeDocs.flatMap { doc ->
+   doc.select(".eplister li,.episodelist li,.episodes-list li,.episode-list li,.episodes li,.list-episode li,.ep-list li")
+  }
   val rowEpisodes=rowNodes.mapNotNull { row ->
    if(row.isCommunityElement()) return@mapNotNull null
    val a=row.selectFirst("a[href]")?:return@mapNotNull null
@@ -175,7 +198,9 @@ class MyDonghuaProvider : MainAPI() {
    // Episode anchors may contain synopsis text; keep the display label deterministic.
    newEpisode(href){name="Episode $number";episode=number;posterUrl=p}
   }
-  val fallbackEpisodes=d.select("a[href*='/watch/'],a[href*='-episode-'],a[href*='/episode/'],a[href*='/ep/']").mapNotNull { a ->
+  val fallbackEpisodes=episodeDocs.flatMap { doc ->
+   doc.select("a[href*='/watch/'],a[href*='-episode-'],a[href*='/episode/'],a[href*='/ep/']")
+  }.mapNotNull { a ->
    if(a.isCommunityElement()) return@mapNotNull null
    val href=abs(a.attr("href"),u)?:return@mapNotNull null
    if(!belongsToSeries(href)) return@mapNotNull null
