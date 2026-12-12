@@ -90,9 +90,11 @@ class DonghuaWorldProvider : MainAPI() {
   // Some theme templates append the newest episode number to the series heading.
   // Keep that marker out of the anime title shown in CloudStream.
   val isCategoryPage=runCatching { URI(u).path.orEmpty().contains("/category/") }.getOrDefault(false)
-  val seriesAnchor=if(isCategoryPage) null else d.select("a[href*='/category/']").firstOrNull { a ->
-   cleanSeriesTitle(a.text().trim()).equals(cleanSeriesTitle(rawTitle),true)
-  } ?: if(isCategoryPage) null else d.select("a[href*='/category/']").firstOrNull()
+  val seriesAnchor=if(isCategoryPage) null else {
+   d.select("a[href*='/category/']").firstOrNull { a ->
+    cleanSeriesTitle(a.text().trim()).equals(cleanSeriesTitle(rawTitle),true)
+   } ?: d.select("a[href*='/category/']").firstOrNull()
+  }
   val t=cleanSeriesTitle(seriesAnchor?.text()?.trim()?.takeIf { it.isNotBlank() } ?: rawTitle)
   val p=abs(d.selectFirst("meta[property=og:image]")?.attr("content").orEmpty(),u)
   val plot=d.selectFirst("meta[property=og:description]")?.attr("content")
@@ -127,9 +129,17 @@ class DonghuaWorldProvider : MainAPI() {
    )
   }
   val ownHost=runCatching { URI(u).host.orEmpty().lowercase().removePrefix("www.") }.getOrDefault("")
+  val categorySlug=if(categoryUrl.contains("/category/")) categoryUrl.substringAfterLast('/').lowercase() else ""
+  fun belongsToSeries(href:String):Boolean {
+   if(categorySlug.isBlank()) return true
+   val slug=runCatching { URI(href).path.orEmpty().substringAfterLast('/').lowercase() }.getOrDefault("")
+   return slug.startsWith("$categorySlug-") &&
+    Regex("""(?i)(?:episode|ep)[-_]?\d+""").containsMatchIn(slug)
+  }
   val eps=nodes.mapNotNull { a ->
    if(a.isCommunityElement()) return@mapNotNull null
    val href=abs(a.attr("href"),u)?:return@mapNotNull null
+   if(!belongsToSeries(href)) return@mapNotNull null
    val uri=runCatching { URI(href) }.getOrNull()?:return@mapNotNull null
    val host=uri.host.orEmpty().lowercase().removePrefix("www.")
    if(host.isNotBlank() && ownHost.isNotBlank() && host!=ownHost) return@mapNotNull null
