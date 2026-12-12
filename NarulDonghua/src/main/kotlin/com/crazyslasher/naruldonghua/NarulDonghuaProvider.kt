@@ -19,6 +19,9 @@ class NarulDonghuaProvider : MainAPI() {
  override var lang="en"
  override val hasMainPage=true
  override val hasQuickSearch=true
+ override var sequentialMainPage = true
+ override var sequentialMainPageDelay = 250L
+ override var sequentialMainPageScrollDelay = 200L
  override val supportedTypes=setOf(TvType.Anime,TvType.OVA,TvType.Movie)
  override val mainPage=mainPageOf(
         "" to "Latest Release",
