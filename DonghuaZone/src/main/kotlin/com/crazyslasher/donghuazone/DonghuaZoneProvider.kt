@@ -157,8 +157,9 @@ class DonghuaZoneProvider : MainAPI() {
         }
         val totalResults = feedDocument.getElementsByTag("openSearch:totalResults")
             .firstOrNull()?.text()?.toIntOrNull()
-        val hasNext = totalResults?.let { startIndex - 1 + results.size < it }
-            ?: (results.size >= pageSize)
+        val rawEntryCount = feedDocument.select("entry").size
+        val hasNext = totalResults?.let { startIndex - 1 + rawEntryCount < it }
+            ?: (rawEntryCount >= pageSize)
         return newHomePageResponse(request.name, results, hasNext = hasNext)
     }
 
