@@ -216,7 +216,7 @@ class MyDonghuaProvider : MainAPI() {
    if(href==u||href.contains("/genre")||href.contains("/page/"))return@mapNotNull null
    val label=a.attr("title").ifBlank { a.text() }.trim()
    val number=episodeNumber(href,label)?:return@mapNotNull null
-   newEpisode(href){name="Episode $number";episode=number;posterUrl=p}
+   newEpisode(href){name="Episode $number";episode=number}
   }
   val eps=(rowEpisodes+fallbackEpisodes).distinctBy { it.data }
    .sortedWith(compareByDescending<Episode> { it.episode?:-1 }.thenBy { it.name?: "" })
