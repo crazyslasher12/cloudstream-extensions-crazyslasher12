@@ -363,11 +363,20 @@ class DonghuaZoneProvider : MainAPI() {
                 "button, a[onclick], [role=tab]"
         )
         var foundLanguageChoices = false
+        var hasLanguageControls = false
         for (option in optionElements) {
             if (option.isPlayerNoise()) continue
             val label = option.text().ifBlank {
-                option.attr("title").ifBlank { option.attr("aria-label") }
+                option.attr("title").ifBlank {
+                    option.attr("aria-label").ifBlank {
+                        option.attr("data-language").ifBlank { option.attr("data-lang") }
+                    }
+                }
             }.trim()
+            if (label.contains("english", true) || label.contains("indo", true) ||
+                label.contains("multi", true) || label.contains("sub", true)) {
+                hasLanguageControls = true
+            }
             if (!isEnglishOrMulti(label)) continue
             foundLanguageChoices = true
 
@@ -395,26 +404,26 @@ class DonghuaZoneProvider : MainAPI() {
             }
         }
 
-        // Blogger's language selector can be present before its JavaScript player
-        // has populated the selected tab. Always inspect the actual player containers;
-        // this also handles the current "Select / Expand" layout where option values
-        // are identifiers rather than embed URLs.
-        doc.select(
-            "#player iframe[src], #player iframe[data-src], #player iframe[data-lazy-src], " +
-                ".player iframe[src], .player iframe[data-src], .player iframe[data-lazy-src], " +
-                ".post-body iframe[src], .post-body iframe[data-src], .post-body iframe[data-lazy-src], " +
-                ".entry-content iframe[src], .entry-content iframe[data-src], " +
-                ".entry-content iframe[data-lazy-src], .post-body video[src], " +
-                ".post-body video source[src], .entry-content video[src], .entry-content video source[src]"
-        ).filterNot { it.isPlayerNoise() }.forEach { frame ->
-            val raw = frame.attr("src").ifBlank { frame.attr("data-src") }
-                .ifBlank { frame.attr("data-lazy-src") }
-            absoluteUrl(raw, pageUrl)?.let { candidates.add(it) }
+        // Only use the generic player container when the page has no language controls.
+        // If language controls exist, never substitute an unidentified default player.
+        if (!hasLanguageControls) {
+            doc.select(
+                "#player iframe[src], #player iframe[data-src], #player iframe[data-lazy-src], " +
+                    ".player iframe[src], .player iframe[data-src], .player iframe[data-lazy-src], " +
+                    ".post-body iframe[src], .post-body iframe[data-src], .post-body iframe[data-lazy-src], " +
+                    ".entry-content iframe[src], .entry-content iframe[data-src], " +
+                    ".entry-content iframe[data-lazy-src], .post-body video[src], " +
+                    ".post-body video source[src], .entry-content video[src], .entry-content video source[src]"
+            ).filterNot { it.isPlayerNoise() }.forEach { frame ->
+                val raw = frame.attr("src").ifBlank { frame.attr("data-src") }
+                    .ifBlank { frame.attr("data-lazy-src") }
+                absoluteUrl(raw, pageUrl)?.let { candidates.add(it) }
+            }
         }
 
         // If language-specific controls yielded no usable embed, fall back to the
         // page's own player iframe rather than returning a false zero-link result.
-        if (candidates.isEmpty()) {
+        if (candidates.isEmpty() && !hasLanguageControls) {
             doc.select("iframe[src], iframe[data-src], iframe[data-lazy-src]").filterNot { it.isPlayerNoise() }.forEach { frame ->
                 val raw = frame.attr("src").ifBlank { frame.attr("data-src") }
                     .ifBlank { frame.attr("data-lazy-src") }
