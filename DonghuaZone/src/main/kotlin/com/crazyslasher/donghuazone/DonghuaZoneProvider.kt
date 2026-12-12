@@ -262,7 +262,6 @@ class DonghuaZoneProvider : MainAPI() {
                 name = number?.let { "Episode $it" } ?: episodeTitle
                 episode = number
                 season = 1
-                posterUrl = poster
             }
         }
         val isEpisode = episodeNumber(title) != null
