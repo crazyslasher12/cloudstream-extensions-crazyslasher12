@@ -85,18 +85,42 @@ class DonghuaWorldProvider : MainAPI() {
    ?:d.selectFirst("meta[property=og:title]")?.attr("content")?.trim()?.takeIf { it.isNotBlank() }?:return null
   // Some theme templates append the newest episode number to the series heading.
   // Keep that marker out of the anime title shown in CloudStream.
-  val t=cleanSeriesTitle(rawTitle)
+  val seriesAnchor=d.select("a[href*='/category/']").firstOrNull { a ->
+   cleanSeriesTitle(a.text().trim()).equals(cleanSeriesTitle(rawTitle),true)
+  } ?: d.select("a[href*='/category/']").firstOrNull()
+  val t=cleanSeriesTitle(seriesAnchor?.text()?.trim()?.takeIf { it.isNotBlank() } ?: rawTitle)
   val p=abs(d.selectFirst("meta[property=og:image]")?.attr("content").orEmpty(),u)
   val plot=d.selectFirst("meta[property=og:description]")?.attr("content")
    ?:d.selectFirst(".entry-content,.description,.desc,.synopsis")?.text()
   // Only episode-list entries and URLs with an explicit episode path are valid.
   // Never parse .listupd anime cards as episodes: they can contaminate or truncate
   // the actual episode list with unrelated catalogue titles.
-  val nodes=d.select(
-   ".eplister li a[href],.episodelist li a[href],.episodes-list li a[href]," +
-   ".episode-list a[href],.episodes a[href],.list-episode a[href],.ep-list a[href]," +
-   "a[href*='-episode-'],a[href*='/episode-'],a[href*='/episode/'],a[href*='/watch/']"
-  )
+  // DonghuaWorld stores the complete series archive under /category/<series>/.
+  // Episode posts link back to that archive; its pagination is separate from the
+  // post's short related-episode list. Follow every archive page so 52-episode
+  // series do not silently stop at the first 50 or at one archive page.
+  val currentPath=runCatching { URI(u).path.orEmpty() }.getOrDefault("")
+  val categoryUrl=if(currentPath.contains("/category/")) u.trimEnd('/')
+   else abs(seriesAnchor?.attr("href").orEmpty(),u)?.trimEnd('/') ?: u
+  val archiveDoc=if(categoryUrl==u.trimEnd('/')) d
+   else runCatching { app.get(categoryUrl,referer=u).document }.getOrNull() ?: d
+  val archivePageCount=archiveDoc.select("a[href*='/page/']").mapNotNull { a ->
+   Regex("""/page/(\\d+)""").find(a.attr("href"))?.groupValues?.getOrNull(1)?.toIntOrNull()
+  }.maxOrNull()?.coerceAtMost(30) ?: 1
+  val episodeDocs=mutableListOf(archiveDoc)
+  for(pageNo in 2..archivePageCount) {
+   val pageUrl="$categoryUrl/page/$pageNo/"
+   val pageDoc=runCatching { app.get(pageUrl,referer=categoryUrl).document }.getOrNull() ?: break
+   if(pageDoc.select("a[href*='-episode-'],a[href*='/episode/'],a[href*='/watch/']").isEmpty()) break
+   episodeDocs.add(pageDoc)
+  }
+  val nodes=episodeDocs.flatMap { doc ->
+   doc.select(
+    ".eplister li a[href],.episodelist li a[href],.episodes-list li a[href]," +
+    ".episode-list a[href],.episodes a[href],.list-episode a[href],.ep-list a[href]," +
+    "a[href*='-episode-'],a[href*='/episode-'],a[href*='/episode/'],a[href*='/watch/']"
+   )
+  }
   val ownHost=runCatching { URI(u).host.orEmpty().lowercase().removePrefix("www.") }.getOrDefault("")
   val eps=nodes.mapNotNull { a ->
    if(a.isCommunityElement()) return@mapNotNull null
