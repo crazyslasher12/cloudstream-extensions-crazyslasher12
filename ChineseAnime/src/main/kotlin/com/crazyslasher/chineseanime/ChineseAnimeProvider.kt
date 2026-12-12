@@ -143,7 +143,7 @@ class ChineseAnimeProvider : MainAPI() {
         val path = runCatching { java.net.URI(href).path.orEmpty() }.getOrDefault("")
         val haystack = "$label $path".lowercase()
         val matches = titleTokens.count { token ->
-            Regex("(^|[^a-z0-9])" + Regex.escape(token) + "([^a-z0-9]|$)").containsMatchIn(haystack)
+            Regex("(^|[^a-z0-9])" + Regex.escape(token) + "s?([^a-z0-9]|$)").containsMatchIn(haystack)
         }
         val required = if (titleTokens.size <= 2) titleTokens.size else
             kotlin.math.ceil(titleTokens.size * 0.6).toInt().coerceAtLeast(2)
@@ -169,7 +169,7 @@ class ChineseAnimeProvider : MainAPI() {
                 Regex("(?i)\\b(?:episode|ep)\\s*[-:#]?\\s*\\d+").containsMatchIn(label)
             val isDatePermalink = Regex("/20\\d{2}/\\d{1,2}/\\d{1,2}/").containsMatchIn(href)
             if (!looksLikeEpisode && !(isDatePermalink && label.isNotBlank())) return@mapNotNull null
-            if (isDatePermalink && !belongsToSeries(label, href, expectedSeriesTitle)) return@mapNotNull null
+            if (!belongsToSeries(label, href, expectedSeriesTitle)) return@mapNotNull null
             if (label.contains("Previous", true) || label.contains("Next", true)) return@mapNotNull null
             val numberText = anchor.selectFirst(".epl-num")?.text()?.trim()
             val number = numberText?.substringBefore(" ")?.toIntOrNull()
