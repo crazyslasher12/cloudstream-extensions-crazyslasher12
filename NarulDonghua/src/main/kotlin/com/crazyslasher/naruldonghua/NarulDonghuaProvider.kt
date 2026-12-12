@@ -144,7 +144,7 @@ class NarulDonghuaProvider : MainAPI() {
    if(seriesSlug.isNotBlank() && path.contains("-episode-") && !slug.startsWith("$seriesSlug-episode-")) return@mapNotNull null
    val label=a.attr("title").ifBlank { a.text() }.trim()
    val number=episodeNumber(href,label)?:return@mapNotNull null
-   newEpisode(href){name=label.ifBlank { "Episode $number" };episode=number;posterUrl=p}
+   newEpisode(href){name=label.ifBlank { "Episode $number" };episode=number}
   }
   val eps=(rowEpisodes+fallbackEpisodes).distinctBy { it.data }
    .sortedWith(compareByDescending<Episode> { it.episode?:-1 }.thenBy { it.name?: "" })
