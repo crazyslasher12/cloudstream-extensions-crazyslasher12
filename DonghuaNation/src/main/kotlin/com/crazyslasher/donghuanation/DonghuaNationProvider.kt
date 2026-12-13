@@ -2,7 +2,7 @@ package com.crazyslasher.donghuanation
 
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
-import withTimeoutOrNull
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
