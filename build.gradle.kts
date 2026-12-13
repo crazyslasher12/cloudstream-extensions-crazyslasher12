@@ -66,6 +66,7 @@ subprojects {
         implementation("com.fasterxml.jackson.module:jackson-module-kotlin:2.13.1")
         implementation("com.github.teamnewpipe:NewPipeExtractor:v0.25.2")
         implementation("org.jspecify:jspecify:1.0.0")
+        implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     }
 }
 
