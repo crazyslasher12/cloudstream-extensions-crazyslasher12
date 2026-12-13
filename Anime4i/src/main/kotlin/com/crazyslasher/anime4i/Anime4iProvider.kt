@@ -3,6 +3,7 @@ package com.crazyslasher.anime4i
 import android.util.Base64
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
+import withTimeoutOrNull
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
@@ -370,7 +371,7 @@ class Anime4iProvider : MainAPI() {
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         var emitted = false
-        kotlinx.coroutines.withTimeoutOrNull(10_000L) {
+        withTimeoutOrNull(10_000L) {
             loadExtractor(
                 url = url,
                 referer = referer,
