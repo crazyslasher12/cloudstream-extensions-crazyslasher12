@@ -1,4 +1,5 @@
 package com.crazyslasher.naruldonghua
+import com.lagradost.cloudstream3.extractors.ByseSX
 import android.util.Base64
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
@@ -223,7 +224,7 @@ class NarulDonghuaProvider : MainAPI() {
 
  override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(SubtitleFile)->Unit,callback:(ExtractorLink)->Unit):Boolean {
   val start = abs(data) ?: return false
-  val playerHosts = listOf("dailymotion.com","dai.ly","rumble.com","ok.ru","odnoklassniki","filemoon","hlswish","streamwish","streamplay","gdriveplayer","drive.google","vidhide","mp4upload","dood","doodstream","streamtape","mixdrop","vidmoly","filelions","streamsb","streamhub","voe.sx","googlevideo","mega.nz","mega.co.nz","vidplay","mycloud","vidguard","streamruby","uqload","streamup","streamvid","upstream")
+  val playerHosts = listOf("dailymotion.com","dai.ly","rumble.com","ok.ru","odnoklassniki","filemoon","hlswish","streamwish","streamplay","gdriveplayer","drive.google","vidhide","mp4upload","dood","doodstream","streamtape","mixdrop","vidmoly","filelions","streamsb","streamhub","voe.sx","googlevideo","mega.nz","mega.co.nz","vidplay","mycloud","vidguard","streamruby","uqload","streamup","streamvid","upstream","bysejikuar.com")
   fun isPlayer(raw:String):Boolean {
    val host = runCatching { URI(raw).host.orEmpty().lowercase() }.getOrDefault("")
    return raw.contains(".m3u8",true) || raw.contains(".mp4",true) || playerHosts.any { host.contains(it) || raw.contains(it,true) }
@@ -295,6 +296,20 @@ class NarulDonghuaProvider : MainAPI() {
     if (directType != null) {
      callback(newExtractorLink(name,name,embed,directType) { referer = start })
      found = true
+    } else if (lower.contains("bysejikuar.com")) {
+      // Narul's current English mirror is a Byse CDN host. CloudStream's
+      // ByseSX resolver supports the same API, but this domain is not in the
+      // core extractor registry, so invoke the native resolver directly.
+      val byse = object : ByseSX() {
+       override val name = "Byse Jikuar"
+       override val mainUrl = "https://bysejikuar.com"
+      }
+      var emitted = false
+      byse.getUrl(embed, start, subtitleCallback) {
+       emitted = true
+       callback(it)
+      }
+      if (emitted) found = true
     } else if (lower.contains("dailymotion.com") || lower.contains("dai.ly")) {
       val resolved=loadDailymotionLinks(embed,subtitleCallback,callback)
       if(resolved) found=true
