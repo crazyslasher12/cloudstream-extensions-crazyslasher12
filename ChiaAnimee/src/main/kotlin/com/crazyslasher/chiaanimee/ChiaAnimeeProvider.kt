@@ -156,7 +156,8 @@ class ChiaAnimeeProvider : MainAPI() {
     private fun episodeEntries(
         document: org.jsoup.nodes.Document,
         pageUrl: String,
-        seriesSlug: String
+        seriesSlug: String,
+        seriesTitle: String = seriesSlug
     ): List<Episode> {
         val candidates = document.select(
             ".episodelist a[href],.eplister a[href],.episode-list a[href]," +
@@ -169,10 +170,23 @@ class ChiaAnimeeProvider : MainAPI() {
             if (!href.startsWith(mainUrl, true) || href.trimEnd('/') == pageUrl.trimEnd('/')) continue
             val path = runCatching { URI(href).path.orEmpty() }.getOrDefault("")
             val slug = path.trimEnd('/').substringAfterLast('/').lowercase()
-            if (seriesSlug.isNotBlank() &&
-                !slug.startsWith("$seriesSlug-episode-") &&
-                !slug.startsWith("$seriesSlug-ep-")
-            ) continue
+            val titleSlug = seriesTitle.lowercase()
+                .replace(Regex("""[^a-z0-9]+"""), "-").trim('-')
+            val inEpisodeList = anchor.closest(
+                ".episodelist,.eplister,.episode-list,.episodes-list,.ep-list,.list-episode,.anime-episode,.episodes"
+            ) != null
+            val matchesSeriesSlug = seriesSlug.isNotBlank() && (
+                slug.startsWith("$seriesSlug-episode-") ||
+                    slug.startsWith("$seriesSlug-ep-") ||
+                    (titleSlug.isNotBlank() && (
+                        slug.startsWith("$titleSlug-episode-") ||
+                            slug.startsWith("$titleSlug-ep-")
+                    ))
+            )
+            // Episode-list containers belong to the current archive even when
+            // the site's post slug differs from its catalogue slug (e.g. title
+            // aliases, season suffixes, or legacy Beyblade episode permalinks).
+            if (seriesSlug.isNotBlank() && !inEpisodeList && !matchesSeriesSlug) continue
             val label = anchor.attr("title").ifBlank { anchor.text() }.trim()
             val number = episodeNumber(href, label) ?: continue
             if (number < 1) continue
@@ -244,11 +258,11 @@ class ChiaAnimeeProvider : MainAPI() {
                 .getOrDefault("")
             val seenPages = mutableSetOf(seriesUrl.trimEnd('/'), pageUrl.trimEnd('/'))
             val seenEpisodes = episodeDocuments.flatMap { (doc, source) ->
-                episodeEntries(doc, source, seriesSlug).map { it.data }
+                episodeEntries(doc, source, seriesSlug, seriesTitle).map { it.data }
             }.toMutableSet()
             var currentDocument = seriesDocument
             var currentUrl = seriesUrl
-            for (pageIndex in 2..30) {
+            for (pageIndex in 2..100) {
                 val explicitNext = currentDocument.select(
                     "a.next[href],a[rel=next][href],.pagination a[href],.nav-links a[href]"
                 ).asSequence()
@@ -270,7 +284,7 @@ class ChiaAnimeeProvider : MainAPI() {
                 val nextDocument = runCatching {
                     app.get(nextUrl, referer = currentUrl).document
                 }.getOrNull() ?: break
-                val newEntries = episodeEntries(nextDocument, nextUrl, seriesSlug)
+                val newEntries = episodeEntries(nextDocument, nextUrl, seriesSlug, seriesTitle)
                     .filter { seenEpisodes.add(it.data) }
                 if (newEntries.isEmpty()) break
                 episodeDocuments.add(nextDocument to nextUrl)
@@ -280,7 +294,7 @@ class ChiaAnimeeProvider : MainAPI() {
         }
 
         val episodes = episodeDocuments.flatMap { (episodeDocument, sourceUrl) ->
-            episodeEntries(episodeDocument, sourceUrl, seriesSlug)
+            episodeEntries(episodeDocument, sourceUrl, seriesSlug, seriesTitle)
         }.distinctBy { it.data }.sortedByDescending { it.episode ?: Int.MIN_VALUE }
             .ifEmpty {
                 if (episodePage) listOf(newEpisode(pageUrl) {
