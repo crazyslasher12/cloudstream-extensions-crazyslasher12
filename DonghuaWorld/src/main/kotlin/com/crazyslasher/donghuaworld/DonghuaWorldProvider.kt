@@ -5,6 +5,7 @@ import com.lagradost.cloudstream3.utils.*
 import org.jsoup.nodes.Element
 import org.json.JSONObject
 import java.net.URI
+import java.net.URLDecoder
 import java.net.URLEncoder
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -305,11 +306,25 @@ class DonghuaWorldProvider : MainAPI() {
    .trim('/')
   if(!claimPath.startsWith("@") || !claimPath.contains("/")) return false
   val claimUri="lbry://$claimPath"
+  // Odysee signs embedded player URLs. The signature and timestamp are
+  // required by the SDK proxy; dropping the iframe query makes get() return
+  // "missing required signature param" and leaves CloudStream with no links.
+  val queryParams=runCatching {
+   URI(candidate).rawQuery.orEmpty().split("&").mapNotNull { part ->
+    val key=part.substringBefore("=")
+    val value=part.substringAfter("=", "")
+    if(key.isBlank()) null else URLDecoder.decode(key,"UTF-8") to URLDecoder.decode(value,"UTF-8")
+   }.toMap()
+  }.getOrDefault(emptyMap())
+  val apiParams=JSONObject().put("uri",claimUri)
+  listOf("signature","signature_ts","r").forEach { key ->
+   queryParams[key]?.takeIf { it.isNotBlank() }?.let { apiParams.put(key,it) }
+  }
   val endpoint="https://api.na-backend.odysee.com/api/v1/proxy?m=get"
   val payload=JSONObject().apply {
    put("jsonrpc","2.0")
    put("method","get")
-   put("params",JSONObject().put("uri",claimUri))
+   put("params",apiParams)
    put("id",1)
   }.toString()
   val body=runCatching {
