@@ -530,8 +530,16 @@ class MisterDonghuaProvider : MainAPI() {
         for (playerUrl in playerUrls) {
             val loaded = runCatching {
                 when {
-                    playerUrl.contains("rumble.com/embed/", true) ->
-                        loadRumbleLinks(playerUrl, callback)
+                    playerUrl.contains("rumble.com/embed/", true) -> {
+                        val direct = loadRumbleLinks(playerUrl, callback)
+                        val native = loadExtractorWithEmission(
+                            playerUrl,
+                            referer = data,
+                            subtitleCallback,
+                            callback
+                        )
+                        direct || native
+                    }
                     playerUrl.contains("dailymotion.com", true) || playerUrl.contains("dai.ly", true) -> {
                         val resolved = loadDailymotionLinks(playerUrl, subtitleCallback, callback)
                         val native = loadExtractorWithEmission(
