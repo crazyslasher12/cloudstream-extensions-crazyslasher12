@@ -88,96 +88,96 @@ class DonghuaWorldProvider : MainAPI() {
  }
  override suspend fun quickSearch(query:String)=search(query)
  override suspend fun load(url:String):LoadResponse?{
-  val u=abs(url)?:return null; val d=app.get(u,referer=mainUrl).document
+  val u=abs(url)?:return null
+  val d=app.get(u,referer=mainUrl).document
   val rawTitle=d.selectFirst("h1.entry-title,h1.post-title,h1")?.text()?.trim()?.takeIf { it.isNotBlank() }
    ?:d.selectFirst("meta[property=og:title]")?.attr("content")?.trim()?.takeIf { it.isNotBlank() }?:return null
-  // Some theme templates append the newest episode number to the series heading.
-  // Keep that marker out of the anime title shown in CloudStream.
-  val isCategoryPage=runCatching { URI(u).path.orEmpty().contains("/series/") }.getOrDefault(false)
-  val seriesAnchor=if(isCategoryPage) null else {
-   d.select("a[href*='/series/']").firstOrNull { a ->
-    cleanSeriesTitle(a.text().trim()).equals(cleanSeriesTitle(rawTitle),true)
-   } ?: d.select("a[href*='/series/']").firstOrNull()
-  }
-  val t=cleanSeriesTitle(seriesAnchor?.text()?.trim()?.takeIf { it.isNotBlank() } ?: rawTitle)
-  val p=abs(d.selectFirst("meta[property=og:image]")?.attr("content").orEmpty(),u)
+  val currentPath=runCatching { URI(u).path.orEmpty() }.getOrDefault("")
+  val isSeriesPage=currentPath.contains("/series/",true)
+  val episodeNumber=Regex("""(?i)(?:-episode-|/episode/)(\\d+(?:\\.\\d+)?)""")
+   .find(currentPath)?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
+  val seriesAnchor=if(isSeriesPage) null else d.select("a[href*='/series/']").firstOrNull { a ->
+   val label=cleanSeriesTitle(a.text().trim())
+   label.isNotBlank() && (rawTitle.contains(label,true) || label.contains(cleanSeriesTitle(rawTitle),true))
+  } ?: d.select("a[href*='/series/']").firstOrNull()
+  val categoryUrl=if(isSeriesPage) u.trimEnd('/')
+   else abs(seriesAnchor?.attr("href").orEmpty(),u)?.trimEnd('/')
+  val seriesTitle=cleanSeriesTitle(
+   seriesAnchor?.text()?.trim()?.takeIf { it.isNotBlank() }
+    ?: rawTitle
+  )
+  val poster=abs(d.selectFirst("meta[property=og:image]")?.attr("content").orEmpty(),u)
   val plot=d.selectFirst("meta[property=og:description]")?.attr("content")
    ?:d.selectFirst(".entry-content,.description,.desc,.synopsis")?.text()
-  // Only episode-list entries and URLs with an explicit episode path are valid.
-  // Never parse .listupd anime cards as episodes: they can contaminate or truncate
-  // the actual episode list with unrelated catalogue titles.
-  // DonghuaWorld.live stores the series archive under /series/<series>/.
-  // Episode posts link back to that archive; its pagination is separate from the
-  // post's short related-episode list. Follow every archive page so 52-episode
-  // series do not silently stop at the first 50 or at one archive page.
-  val currentPath=runCatching { URI(u).path.orEmpty() }.getOrDefault("")
-  val categoryUrl=if(currentPath.contains("/series/")) u.trimEnd('/')
-   else abs(seriesAnchor?.attr("href").orEmpty(),u)?.trimEnd('/') ?: u
-  val archiveDoc=if(categoryUrl==u.trimEnd('/')) d
+  // The live theme exposes the full episode table on both the /series/ page
+  // and the episode page's "All Episodes" panel. Read both; do not depend on
+  // the short Prev/Next related-episode strip or a fixed 50-item limit.
+  val archiveDoc=if(categoryUrl.isNullOrBlank() || categoryUrl==u.trimEnd('/')) d
    else runCatching { app.get(categoryUrl,referer=u).document }.getOrNull() ?: d
-  val archivePageCount=archiveDoc.select("a[href*='/page/']").mapNotNull { a ->
-   Regex("""/page/(\d+)""").find(a.attr("href"))?.groupValues?.getOrNull(1)?.toIntOrNull()
-  }.maxOrNull()?.coerceAtMost(30) ?: 1
-  val episodeDocs=mutableListOf(archiveDoc)
-  for(pageNo in 2..archivePageCount) {
-   val pageUrl="$categoryUrl/page/$pageNo/"
-   val pageDoc=runCatching { app.get(pageUrl,referer=categoryUrl).document }.getOrNull() ?: break
-   if(pageDoc.select("a[href*='-episode-'],a[href*='/episode/'],a[href*='/watch/']").isEmpty()) break
-   episodeDocs.add(pageDoc)
-  }
-  val nodes=episodeDocs.flatMap { doc ->
-   doc.select(
-    ".eplister li a[href],.episodelist li a[href],.episodes-list li a[href]," +
-    ".episode-list a[href],.episodes a[href],.list-episode a[href],.ep-list a[href]," +
-    "a[href*='-episode-'],a[href*='/episode-'],a[href*='/episode/'],a[href*='/watch/']"
-   )
-  }
+  val episodeDocs=if(archiveDoc===d) listOf(d) else listOf(d,archiveDoc)
+  val categorySlug=categoryUrl?.substringAfterLast('/')?.lowercase().orEmpty()
+  val titleSlug=seriesTitle.lowercase()
+   .replace(Regex("""[^a-z0-9]+"""),"-").trim('-')
   val ownHost=runCatching { URI(u).host.orEmpty().lowercase().removePrefix("www.") }.getOrDefault("")
-  val categorySlug=if(categoryUrl.contains("/series/")) categoryUrl.substringAfterLast('/').lowercase() else ""
-  fun belongsToSeries(href:String):Boolean {
-   if(categorySlug.isBlank()) return true
-   val slug=runCatching { URI(href).path.orEmpty().substringAfterLast('/').lowercase() }.getOrDefault("")
-   return slug.startsWith("$categorySlug-") &&
-    Regex("""(?i)(?:episode|ep)[-_]?\d+""").containsMatchIn(slug)
+  val episodeMap=linkedMapOf<String,Episode>()
+  for(doc in episodeDocs){
+   val anchors=doc.select(
+    ".eplister a[href],.episodelist a[href],.episodes-list a[href],.episode-list a[href],"+
+    ".episodes a[href],.list-episode a[href],.ep-list a[href],"+
+    "a[href*='-episode-'],a[href*='/episode/']"
+   )
+   for(a in anchors){
+    if(a.isCommunityElement()) continue
+    val href=abs(a.attr("href"),u)?:continue
+    if(href==u || href.contains("/page/") || href.contains("/genre") ||
+       href.contains("/tag/") || href.contains("/author/") || href.contains("/category/")) continue
+    val uri=runCatching { URI(href) }.getOrNull()?:continue
+    val host=uri.host.orEmpty().lowercase().removePrefix("www.")
+    if(host.isNotBlank() && ownHost.isNotBlank() && host!=ownHost) continue
+    val path=uri.path.orEmpty().lowercase()
+    val slug=path.substringAfterLast('/')
+    val label=a.selectFirst(".epl-title,.ep-title,.title,h3,h4")?.text()?.trim()
+     ?.takeIf { it.isNotBlank() } ?: a.attr("title").ifBlank { a.text() }.trim()
+    val belongs=categorySlug.isBlank() ||
+     slug.startsWith("$categorySlug-") ||
+     slug.startsWith("$titleSlug-") ||
+     label.contains(seriesTitle,true)
+    if(!belongs) continue
+    val numberMatch=Regex("""(?i)(?:episode|ep\\.?)[^0-9]*(\\d+(?:\\.\\d+)?)""")
+     .find("$label $path")
+     ?:Regex("""(?i)(?:-episode-|/episode/)(\\d+(?:\\.\\d+)?)""").find(path)
+    val number=numberMatch?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
+     ?:listOf("data-num","data-episode","data-ep").asSequence()
+      .mapNotNull { a.attr(it).toDoubleOrNull()?.toInt() }.firstOrNull()
+     ?:continue
+    if(number<1) continue
+    episodeMap.putIfAbsent(href,newEpisode(href){
+     name="Episode $number"
+     episode=number
+     season=1
+    })
+   }
   }
-  val eps=nodes.mapNotNull { a ->
-   if(a.isCommunityElement()) return@mapNotNull null
-   val href=abs(a.attr("href"),u)?:return@mapNotNull null
-   if(!belongsToSeries(href)) return@mapNotNull null
-   val uri=runCatching { URI(href) }.getOrNull()?:return@mapNotNull null
-   val host=uri.host.orEmpty().lowercase().removePrefix("www.")
-   if(host.isNotBlank() && ownHost.isNotBlank() && host!=ownHost) return@mapNotNull null
-   if(href==u || href.contains("/genre") || href.contains("/page/") ||
-      href.contains("/tag/") || href.contains("/author/") || href.contains("/category/")) return@mapNotNull null
-   val path=uri.path.orEmpty()
-   val label=a.selectFirst(".epl-title,.ep-title,.title,h3,h4")?.text()?.trim()
-    ?.takeIf { it.isNotBlank() } ?: a.attr("title").ifBlank { a.text() }.trim()
-   val numberMatch=Regex("""(?i)(?:episode|ep\.?)[^0-9]*(\d+(?:\.\d+)?)""")
-    .find(label+" "+path)
-    ?: Regex("""(?i)(?:-episode-|/episode/)(\d+(?:\.\d+)?)""").find(path)
-   val number=numberMatch?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
-    ?: listOf("data-num","data-episode","data-ep").asSequence()
-     .mapNotNull { attr -> a.attr(attr).toDoubleOrNull()?.toInt() }.firstOrNull()
-    ?: return@mapNotNull null
-   val episodeName=label
-    .replace(Regex("(?i)^"+Regex.escape(t)+"\\s*[-|:]?\\s*"), "")
-    .replace(Regex("(?i)\\s*[-|:]?\\s*"+Regex.escape(t)+"$"), "")
-    .replace(Regex("""(?i)^ep(?:isode)?\.?\s*#?\s*\d+(?:\.\d+)?\s*[-|:]?\s*"""), "")
-    .trim()
-   val cleanEpisodeName=episodeName
-    .replace(Regex("""(?i)^\s*(?:(?:donghua|anime)\s*)?(?:ep(?:isode)?\.?\s*#?\s*\d+(?:\.\d+)?|\d+(?:\.\d+)?)\s*[-|:]?\s*"""),"")
-    .replace(Regex("""(?i)^\s*(?:\(\s*(?:\d{3,4}p?|4k)\s*\)|4k)\s*"""),"")
-    .replace(Regex("""(?i)^\s*(?:multi-)?sub(?:titles?)?\s*[-|:]?\s*"""),"")
-    .replace(Regex("""(?i)\s+multi-subtitles?\s*$"""),"")
-    .trim()
-   val displayName=cleanEpisodeName.takeIf {
-    it.isNotBlank() && !it.equals(t,true) && !it.contains(t,true) &&
-     !it.matches(Regex("""(?i)(?:\d+(?:\.\d+)?|4k|sub|multi-subtitles?)""")) && it.length<=120
-   } ?: "Episode $number"
-   newEpisode(href){name="Episode $number";episode=number}
-  }.distinctBy { it.data }
-  if(eps.isNotEmpty())return newTvSeriesLoadResponse(t,u,TvType.Anime,eps.sortedBy { it.episode ?: Int.MAX_VALUE }){posterUrl=p;this.plot=plot}
-  return newMovieLoadResponse(t,u,TvType.Movie,u){posterUrl=p;this.plot=plot}
+  // An episode post must never be exposed as a movie merely because the theme
+  // omitted its episode table in a particular response.
+  if(episodeMap.isEmpty() && episodeNumber!=null){
+   episodeMap[u]=newEpisode(u){name="Episode $episodeNumber";episode=episodeNumber;season=1}
+  }
+  val isExplicitMovie=Regex("""(?i)\\bmovie\\b""").containsMatchIn(
+   d.selectFirst(".type,.anime-type,.info")?.text().orEmpty()
+  ) && !isSeriesPage && episodeNumber==null
+  if(episodeMap.isNotEmpty() || isSeriesPage || episodeNumber!=null || categoryUrl!=null){
+   val responseUrl=categoryUrl?.takeIf { it.isNotBlank() } ?: u
+   return newTvSeriesLoadResponse(seriesTitle,responseUrl,TvType.Anime,
+    episodeMap.values.sortedBy { it.episode ?: Int.MAX_VALUE }
+   ){posterUrl=poster;this.plot=plot}
+  }
+  if(!isExplicitMovie){
+   return newTvSeriesLoadResponse(seriesTitle,u,TvType.Anime,emptyList()){
+    posterUrl=poster;this.plot=plot
+   }
+  }
+  return newMovieLoadResponse(seriesTitle,u,TvType.Movie,u){posterUrl=poster;this.plot=plot}
  }
  private fun findUrls(v:String,b:String):Set<String>{
   val o=linkedSetOf<String>();abs(v,b)?.let(o::add)
