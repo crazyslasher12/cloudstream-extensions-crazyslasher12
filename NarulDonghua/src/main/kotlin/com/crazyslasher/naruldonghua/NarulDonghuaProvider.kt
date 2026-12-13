@@ -218,7 +218,7 @@ class NarulDonghuaProvider : MainAPI() {
   }
   if(found) return true
   val canonicalUrl="https://www.dailymotion.com/video/$videoId"
-  return runCatching { loadExtractor(canonicalUrl,referer=playerReferer,subtitleCallback,callback) }.getOrDefault(false)
+  return runCatching { loadExtractorWithEmission(canonicalUrl,referer=playerReferer,subtitleCallback,callback) }.getOrDefault(false)
  }
 
  override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(SubtitleFile)->Unit,callback:(ExtractorLink)->Unit):Boolean {
@@ -298,12 +298,34 @@ class NarulDonghuaProvider : MainAPI() {
     } else if (lower.contains("dailymotion.com") || lower.contains("dai.ly")) {
       val resolved=loadDailymotionLinks(embed,subtitleCallback,callback)
       if(resolved) found=true
-      else if(loadExtractor(embed,referer=start,subtitleCallback,callback)) found=true
-     } else if (!lower.contains("youtube.com") && loadExtractor(embed,referer=start,subtitleCallback,callback)) {
+      else if(loadExtractorWithEmission(embed,referer=start,subtitleCallback,callback)) found=true
+     } else if (!lower.contains("youtube.com") && loadExtractorWithEmission(embed,referer=start,subtitleCallback,callback)) {
      found = true
     }
    } catch (_:Exception) { }
   }
   return found
 }
+    /**
+     * CloudStream's loadExtractor() may return true when a host is recognised
+     * even if it emits no playable ExtractorLink. Only count actual callbacks.
+     */
+    private suspend fun loadExtractorWithEmission(
+        url: String,
+        referer: String? = null,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit
+    ): Boolean {
+        var emitted = false
+        loadExtractor(
+            url = url,
+            referer = referer,
+            subtitleCallback = subtitleCallback
+        ) {
+            emitted = true
+            callback(it)
+        }
+        return emitted
+    }
+
 }
