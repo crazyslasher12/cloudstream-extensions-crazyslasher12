@@ -230,7 +230,7 @@ class NarulDonghuaProvider : MainAPI() {
   }
   fun urlsFrom(raw:String,base:String):Set<String> {
    val out = linkedSetOf<String>()
-   val decoded = runCatching { String(Base64.decode(raw,Base64.DEFAULT),Charsets.UTF_8) }.getOrNull().orEmpty()
+   val decoded = runCatching { String(Base64.decode(raw,Base64.DEFAULT),Charsets.UTF_8) }.getOrElse { runCatching { String(Base64.decode(raw,Base64.URL_SAFE or Base64.DEFAULT),Charsets.UTF_8) }.getOrDefault("") }
    for (value in listOf(raw,decoded).filter { it.isNotBlank() }) {
     val cleaned = value.trim().replace("\\/","/").replace("&amp;","&")
     val direct = abs(cleaned,base)
@@ -254,7 +254,7 @@ class NarulDonghuaProvider : MainAPI() {
    val doc = runCatching { app.get(page,referer=if(page==start) mainUrl else start).document }.getOrNull() ?: return out
    doc.select("iframe,video,source,embed,object,track,select option,[data-em],[data-embed],[data-url],[data-link],[data-server],[data-player],[data-iframe],[data-video],[data-embed-url],[data-host],[data-id],[data-index],[data-type],[data-post],[data-hash],[onclick],a[href],button,[role=tab]").forEach { el ->
     if(el.isPlayerNoise()) return@forEach
-    val attrs = listOf("src","data-src","data-lazy-src","data-url","data-embed","data-em","data-link","data-iframe","data-video","data-server","data-embed-url","data-player","data-host","value","href","onclick","content")
+    val attrs = (listOf("src","data-src","data-lazy-src","data-url","data-embed","data-em","data-link","data-iframe","data-video","data-server","data-embed-url","data-player","data-host","data-id","data-index","data-type","data-post","data-hash","data-content","value","href","onclick","content") + el.attributes().map { it.key }.filter { it.startsWith("data-") }).distinct()
     val playerContext = (listOf(el) + el.parents()).any { parent ->
      parent.id().lowercase() in setOf("player","embed","embed_holder","pembed") ||
       parent.classNames().any { it.lowercase() in setOf("player","player-embed","video-player","server","servers","mirror","player-list","mobius","embed") }
