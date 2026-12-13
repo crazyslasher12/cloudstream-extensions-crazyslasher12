@@ -243,8 +243,8 @@ jobs:
                               page_body = page_response.read().decode("utf-8", errors="replace")
                               page_probe = MarkupProbe()
                               page_probe.feed(page_body)
-                              page_eps = sorted(set(x for x in page_probe.hrefs if re.search(r"(?i)beyblade-x-episode-\\d+", urlsplit(x).path)))
-                              page_numbers = sorted({int(re.search(r"(?i)beyblade-x-episode-(\\d+)", urlsplit(x).path).group(1)) for x in page_eps})
+                              page_eps = sorted(set(x for x in page_probe.hrefs if re.search(r"(?i)beyblade-x-episode-\d+", urlsplit(x).path)))
+                              page_numbers = sorted({int(re.search(r"(?i)beyblade-x-episode-(\d+)", urlsplit(x).path).group(1)) for x in page_eps})
                               print("DIAG: ChiaAnimee archive page probe: " + repr((page_number,page_response.status,len(page_eps),(page_numbers[0],page_numbers[-1]) if page_numbers else None)))
                       except (HTTPError, URLError, TimeoutError) as page_error:
                           print("DIAG: ChiaAnimee archive page probe unavailable: " + repr((page_number,str(page_error))))
@@ -259,7 +259,7 @@ jobs:
                               api_body = api_response.read().decode("utf-8", errors="replace")
                               api_json = json.loads(api_body)
                               if isinstance(api_json, list):
-                                  summary = [(item.get("slug"),item.get("rest_base"),item.get("name")) for item in api_json[:30] if isinstance(item,dict)]
+                                  summary = [(item.get("id"),item.get("slug"),(item.get("title") or {}).get("rendered"),item.get("link"),len((item.get("content") or {}).get("rendered","")),sorted(set(int(m.group(1)) for m in re.finditer(r"(?i)beyblade-x-episode-(\d+)",(item.get("content") or {}).get("rendered",""))))) for item in api_json[:30] if isinstance(item,dict)]
                               else:
                                   summary = str(api_json)[:500]
                               print("DIAG: ChiaAnimee WordPress API probe: " + repr((api_path,api_response.status,len(api_body),summary)))
@@ -273,7 +273,7 @@ jobs:
                               page_body = page_response.read().decode("utf-8", errors="replace")
                               page_probe = MarkupProbe()
                               page_probe.feed(page_body)
-                              page_eps = sorted(set(x for x in page_probe.hrefs if re.search(r"-episode-\d+", urlsplit(x).path, re.I)))
+                              page_eps = sorted(set(x for x in page_probe.hrefs if re.search(r"(?i)beyblade-x-episode-\d+", urlsplit(x).path)))
                               print("DIAG: ChiaAnimee alternate archive route: " + repr((archive_page_url,page_response.status,len(page_eps),page_eps[:5])))
                       except HTTPError as page_error:
                           print("DIAG: ChiaAnimee alternate archive route: " + repr((archive_page_url,page_error.code,0)))
