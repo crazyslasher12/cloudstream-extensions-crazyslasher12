@@ -179,7 +179,7 @@ class ChineseAnimeProvider : MainAPI() {
                 episode = number
             }
         }.distinctBy { it.data }
-            .sortedByDescending { it.episode ?: Int.MIN_VALUE }
+            .sortedBy { it.episode ?: Int.MAX_VALUE }
     }
 
     private fun pageTitle(document: org.jsoup.nodes.Document): String =
