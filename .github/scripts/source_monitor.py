@@ -25,7 +25,7 @@ SOURCES = [
     {"name":"NarulDonghua","home":"https://naruldonghua.com/","sample":"https://naruldonghua.com/perfect-world/"},
 ]
 UA = "Mozilla/5.0 (compatible; CloudStreamSourceHealth/1.0; +https://github.com/crazyslasher12/cloudstream-extensions-crazyslasher12)"
-PLAYER = re.compile(r"dailymotion|rumble|youtube|ok\\.ru|vidhide|streamwish|mp4upload|streamtape|odysee|xianxia|myplayer|player-config|embed", re.I)
+PLAYER = re.compile(r"dailymotion|rumble|youtube|ok\.ru|vidhide|streamwish|mp4upload|streamtape|odysee|xianxia|myplayer|player-config|embed", re.I)
 
 class Probe(HTMLParser):
     def __init__(self):
@@ -112,6 +112,7 @@ def main():
                     changes.append(f'{p["name"]}: homepage changed from healthy to broken')
         except Exception as e: changes.append("Previous baseline could not be read: "+str(e))
     hard=[p for p in results if p["state"]=="BROKEN"]
+    review_changes=[x for x in changes if "redirect target changed" in x]
     lines=["# Autonomous source monitor", "",f'Checked: {snapshot["checked_at"]}',"",
            "This report checks website reachability, redirects, catalogue-link volume, and sample player-page embeds. It does not prove in-app playback/audio.",
            "", "| Provider | Home | Sample | Catalogue links | Player embeds | State |",
@@ -128,6 +129,6 @@ def main():
     with open("monitor-output/report.md","w") as f: f.write("\n".join(lines)+"\n")
     print("\n".join(lines))
     # 403/rate limiting/network timeouts are inconclusive, not proof of parser breakage.
-    sys.exit(1 if hard else 0)
+    sys.exit(1 if hard or review_changes else 0)
 
 if __name__=="__main__": main()
