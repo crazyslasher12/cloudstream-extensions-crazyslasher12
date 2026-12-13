@@ -208,8 +208,8 @@ class ChineseAnimeTVProvider : MainAPI() {
    val label=a.attr("title").ifBlank { a.text() }.trim()
    val num=episodeNumber(href,label)?:return@mapNotNull null
    newEpisode(href){name="Episode $num";episode=num}
-  }.distinctBy { it.data }.sortedBy { it.episode ?: Int.MAX_VALUE }
-  if(eps.isNotEmpty())return newTvSeriesLoadResponse(t,u,TvType.Anime,eps.sortedBy { it.episode ?: Int.MAX_VALUE }){posterUrl=p;this.plot=plot}
+  }.distinctBy { it.data }.sortedByDescending { it.episode ?: Int.MIN_VALUE }
+  if(eps.isNotEmpty())return newTvSeriesLoadResponse(t,u,TvType.Anime,eps.sortedByDescending { it.episode ?: Int.MIN_VALUE }){posterUrl=p;this.plot=plot}
   return newMovieLoadResponse(t,u,TvType.Movie,u){posterUrl=p;this.plot=plot}
  }
  private fun findUrls(v:String,b:String):Set<String>{
