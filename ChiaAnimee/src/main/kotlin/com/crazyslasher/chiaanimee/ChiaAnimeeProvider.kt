@@ -299,6 +299,88 @@ class ChiaAnimeeProvider : MainAPI() {
         return found
     }
 
+    private fun isLikelyPlayerUrl(url: String): Boolean {
+        val uri = runCatching { URI(url) }.getOrNull() ?: return false
+        val host = uri.host.orEmpty().lowercase()
+        val path = uri.path.orEmpty().lowercase()
+        val knownHosts = listOf(
+            "gogoanime", "megaplay", "dailymotion", "dai.ly", "rumble", "ok.ru",
+            "odnoklassniki", "mp4upload", "streamwish", "vidhide", "streamtape",
+            "vidmoly", "filemoon", "dood", "mixdrop", "voe", "streamsb",
+            "filelions", "uqload", "vidplay", "gdrive", "googlevideo", "vidguard",
+            "streamruby"
+        )
+        return knownHosts.any { host.contains(it) } ||
+            Regex("""(?i)\\.(?:m3u8|mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(url) ||
+            path.contains("/embed/") || path.contains("/player/") ||
+            path.contains("/stream/") || path.contains("/watch/")
+    }
+
+    private suspend fun resolvePlayerUrl(
+        candidate: String,
+        referer: String,
+        depth: Int,
+        visited: MutableSet<String>,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit
+    ): Boolean {
+        val url = absolute(candidate, referer) ?: return false
+        if (depth > 3 || !visited.add(url)) return false
+        val directType = when {
+            Regex("""(?i)\\.m3u8(?:$|[?#])""").containsMatchIn(url) -> ExtractorLinkType.M3U8
+            Regex("""(?i)\\.(?:mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(url) -> ExtractorLinkType.VIDEO
+            else -> null
+        }
+        if (directType != null) {
+            callback(newExtractorLink(name, "ChiaAnimee", url, directType) { this.referer = referer })
+            return true
+        }
+
+        var found = false
+        val extracted = runCatching {
+            loadExtractor(url, referer = referer, subtitleCallback = subtitleCallback) {
+                callback(it)
+                found = true
+            }
+        }.getOrDefault(false)
+        if (extracted || found) return true
+
+        val host = runCatching { URI(url).host.orEmpty().lowercase() }.getOrDefault("")
+        val path = runCatching { URI(url).path.orEmpty().lowercase() }.getOrDefault("")
+        val isPlayerWrapper = host.contains("gogoanime") || host.contains("megaplay") ||
+            path.contains("/embed/") || path.contains("/player/") || path.contains("/stream/")
+        if (!isPlayerWrapper) return false
+
+        val playerDocument = runCatching { app.get(url, referer = referer).document }.getOrNull()
+            ?: return false
+        val nested = linkedSetOf<String>()
+        val selectors = "iframe,video,source,embed,object,[data-src],[data-lazy-src]," +
+            "[data-url],[data-embed],[data-link],[data-video],[data-player],[data-iframe],[onclick]"
+        playerDocument.select(selectors).forEach { node ->
+            node.attributes().forEach { attribute ->
+                val key = attribute.key.lowercase()
+                if (key in setOf("src", "href", "value", "onclick") || key.startsWith("data-")) {
+                    urlsFrom(attribute.value, url).forEach { child ->
+                        val childHost = runCatching { URI(child).host.orEmpty().lowercase() }.getOrDefault("")
+                        if (childHost.isNotBlank() && childHost != host && isLikelyPlayerUrl(child)) {
+                            nested.add(child)
+                        }
+                    }
+                }
+            }
+        }
+        playerDocument.select("script").forEach { script ->
+            val source = script.data().ifBlank { script.html() }
+            urlsFrom(source, url).filterTo(nested) { isLikelyPlayerUrl(it) }
+        }
+        for (child in nested) {
+            found = resolvePlayerUrl(
+                child, url, depth + 1, visited, subtitleCallback, callback
+            ) || found
+        }
+        return found
+    }
+
     override suspend fun loadLinks(
         data: String,
         isCasting: Boolean,
@@ -316,36 +398,22 @@ class ChiaAnimeeProvider : MainAPI() {
             node.attributes().forEach { attribute ->
                 val key = attribute.key.lowercase()
                 if (key in setOf("src", "href", "value", "onclick") || key.startsWith("data-")) {
-                    candidates.addAll(urlsFrom(attribute.value, pageUrl))
+                    urlsFrom(attribute.value, pageUrl)
+                        .filterTo(candidates) { isLikelyPlayerUrl(it) }
                 }
             }
         }
         document.select("script").forEach { script ->
             val source = script.data().ifBlank { script.html() }
                 .replace("\\/", "/").replace("&amp;", "&")
-            candidates.addAll(urlsFrom(source, pageUrl))
+            urlsFrom(source, pageUrl).filterTo(candidates) { isLikelyPlayerUrl(it) }
         }
+        val visited = mutableSetOf<String>()
         var found = false
         for (embed in candidates) {
-            val host = runCatching { URI(embed).host.orEmpty().lowercase() }.getOrDefault("")
-            if (host.isBlank() || host.contains("chiaanimee.com")) continue
-            val directType = when {
-                Regex("""(?i)\.m3u8(?:$|[?#])""").containsMatchIn(embed) -> ExtractorLinkType.M3U8
-                Regex("""(?i)\.(?:mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(embed) -> ExtractorLinkType.VIDEO
-                else -> null
-            }
-            if (directType != null) {
-                callback(newExtractorLink(name, name, embed, directType) { referer = pageUrl })
-                found = true
-            } else {
-                val resolved = runCatching {
-                    loadExtractor(embed, referer = pageUrl, subtitleCallback = subtitleCallback) {
-                        callback(it)
-                        found = true
-                    }
-                }.getOrDefault(false)
-                found = resolved || found
-            }
+            found = resolvePlayerUrl(
+                embed, pageUrl, 0, visited, subtitleCallback, callback
+            ) || found
         }
         return found
     }
