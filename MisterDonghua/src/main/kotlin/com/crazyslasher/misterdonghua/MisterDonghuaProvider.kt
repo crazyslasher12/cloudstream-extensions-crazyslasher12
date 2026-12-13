@@ -135,6 +135,7 @@ class MisterDonghuaProvider : MainAPI() {
         val seriesSlug = currentSlug
             .replace(Regex("""(?i)-(?:episode|ep)-\d+.*$"""), "")
             .removePrefix("anime/")
+            .replace(Regex("""-\d{4}$"""), "")
             .trim('/')
         fun belongsToSeries(episodeUrl: String): Boolean {
             if (seriesSlug.isBlank()) return true
