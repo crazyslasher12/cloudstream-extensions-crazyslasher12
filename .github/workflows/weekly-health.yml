@@ -200,6 +200,9 @@ jobs:
                               if match:
                                   donghuazone_dailymotion_embed = match.group(0)
 
+              if count < minimum and label == "ChiaAnimee homepage":
+                  print("DEBUG ChiaAnimee homepage hrefs: " + repr(probe.hrefs[:100]))
+                  print("DEBUG ChiaAnimee homepage embeds: " + repr(probe.embeds[:40]))
               if count < minimum:
                   if mode == "optional_embed":
                       print(f"WARN: {label} currently exposes no recognized streaming embed; likely source-page/player omission, not a parser verdict")
