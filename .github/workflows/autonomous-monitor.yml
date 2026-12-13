@@ -38,6 +38,7 @@ jobs:
         env:
           PREVIOUS_SNAPSHOT: monitor-output/previous.json
         run: |
+          mkdir -p monitor-output
           python3 .github/scripts/source_monitor.py | tee monitor-output/console.txt
 
       - name: Prepare next baseline
@@ -77,7 +78,7 @@ jobs:
         if: always()
         run: |
           if [ "${{ steps.monitor.outcome }}" = "failure" ]; then
-            echo "::error::At least one provider homepage returned a confirmed hard failure. See the issue and artifact."
+            echo "::error::A confirmed outage or baseline redirect change needs review. See the issue and artifact."
           else
             echo "No confirmed homepage outage. Review artifact for redirects, degraded access, route drift, and structural changes."
           fi
