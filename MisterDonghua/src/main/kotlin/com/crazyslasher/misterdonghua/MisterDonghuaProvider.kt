@@ -113,7 +113,22 @@ class MisterDonghuaProvider : MainAPI() {
             .distinctBy { it.url }
     }
 
-    private fun parseEpisodes(document: org.jsoup.nodes.Document, currentUrl: String): List<Episode> {
+    private fun parseEpisodeNumber(numberText: String, label: String, episodeUrl: String): Int? {
+        // Prefer the explicit episode title. Mister Donghua's rows can also contain
+        // production IDs, quality labels and other numbers (for example [129] or 4K).
+        val explicit = Regex("""(?i)\\bepisode\\s*#?\\s*0*(\\d{1,4})\\b""")
+            .find(label)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            ?: Regex("""(?i)\\bep\\.?\\s*#?\\s*0*(\\d{1,4})\\b""")
+                .find(label)?.groupValues?.getOrNull(1)?.toIntOrNull()
+
+        val fromUrl = Regex("""(?i)(?:-episode-|/episode/)(0*\\d{1,4})(?:-|/|$)""")
+            .find(episodeUrl)?.groupValues?.getOrNull(1)?.toIntOrNull()
+        val numericBadge = numberText.toIntOrNull()
+        return listOfNotNull(explicit, fromUrl, numericBadge)
+            .firstOrNull { it in 1..5000 }
+    }
+
+        private fun parseEpisodes(document: org.jsoup.nodes.Document, currentUrl: String): List<Episode> {
         val currentSlug = runCatching {
             java.net.URI(currentUrl).path.orEmpty().trim('/').substringAfterLast('/')
         }.getOrDefault("")
@@ -160,12 +175,7 @@ class MisterDonghuaProvider : MainAPI() {
             ).firstOrNull { it.isNotBlank() }?.trim().orEmpty()
 
             val numberText = row.selectFirst(".epl-num")?.text().orEmpty().trim()
-            val episodeNumber = Regex("""(?i)(?:episode|ep)[^0-9]*(\d+)""")
-                .find("$numberText $label")?.groupValues?.getOrNull(1)?.toIntOrNull()
-                ?: numberText.toIntOrNull()
-                ?: Regex("""^\s*(\d+)\s*$""").find(label)?.groupValues?.getOrNull(1)?.toIntOrNull()
-                ?: Regex("""(?i)(?:-episode-|/episode/)(\d+)""")
-                    .find(episodeUrl)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            val episodeNumber = parseEpisodeNumber(numberText, label, episodeUrl)
 
             if (episodeNumber == null || episodeNumber < 1) return@mapNotNull null
             newEpisode(episodeUrl) {
@@ -189,12 +199,7 @@ class MisterDonghuaProvider : MainAPI() {
             ) return@mapNotNull null
             val label = anchor.attr("title").ifBlank { anchor.text() }.trim()
             val numberText = anchor.selectFirst(".epl-num")?.text().orEmpty().trim()
-            val episodeNumber = Regex("""(?i)(?:episode|ep)[^0-9]*(\d+)""")
-                .find("$numberText $label")?.groupValues?.getOrNull(1)?.toIntOrNull()
-                ?: numberText.toIntOrNull()
-                ?: Regex("""^\s*(\d+)\s*$""").find(label)?.groupValues?.getOrNull(1)?.toIntOrNull()
-                ?: Regex("""(?i)(?:-episode-|/episode/)(\d+)""")
-                    .find(episodeUrl)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            val episodeNumber = parseEpisodeNumber(numberText, label, episodeUrl)
             if (episodeNumber == null || episodeNumber < 1) return@mapNotNull null
             newEpisode(episodeUrl) {
                 name = "Episode $episodeNumber"
