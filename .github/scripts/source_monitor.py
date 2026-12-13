@@ -97,6 +97,8 @@ def url_host(url):
     return (urlparse(url).hostname or "").lower()
 
 def main():
+    if len(SOURCES) != 11 or len({source["name"] for source in SOURCES}) != len(SOURCES):
+        raise RuntimeError("Source monitor must cover all 11 umbrella providers exactly once; update SOURCES when providers are added or renamed.")
     os.makedirs("monitor-output",exist_ok=True)
     with ThreadPoolExecutor(max_workers=8) as pool:
         results=list(pool.map(inspect,SOURCES))
