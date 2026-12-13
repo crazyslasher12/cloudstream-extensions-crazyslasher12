@@ -1,4 +1,4 @@
-version = 10
+version = 11
 cloudstream {
     description = "English-subbed Chinese animation and donghua from LMANIME."
     authors = listOf("crazyslasher12")
