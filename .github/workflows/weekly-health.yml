@@ -252,6 +252,12 @@ jobs:
                   print("DIAG: ChiaAnimee Beyblade archive episode href sample: " + repr(episode_links[:8] + episode_links[-8:]))
                   print("DIAG: ChiaAnimee Beyblade archive pagination hrefs: " + repr(page_links[:30]))
               if label == "ChiaAnimee Beyblade X Episode 143 player page":
+                  player_urls = [x for x in probe.embeds if re.search(r"(?i)(megaplay|gogoanime|dailymotion|rumble|ok\\.ru|odysee|vidhide|streamwish)", x)]
+                  print("DIAG: ChiaAnimee episode player candidate embeds: " + repr(player_urls[:50]))
+                  player_attrs = [attrs for tag, attrs in probe.player_attrs if any(re.search(r"(?i)(megaplay|gogoanime|dailymotion|rumble|odysee)", str(value)) for value in attrs.values())]
+                  print("DIAG: ChiaAnimee episode player attributes: " + repr(player_attrs[:35]))
+                  script_hits = [script[:1200] for script in probe.scripts if re.search(r"(?i)(megaplay|gogoanime|dailymotion|rumble|odysee)", script)]
+                  print("DIAG: ChiaAnimee episode player script snippets: " + repr(script_hits[:8]))
                   print("DEBUG ChiaAnimee archive hrefs: " + repr([x for x in probe.hrefs if "/anime/" in x][:40]))
                   print("DEBUG ChiaAnimee player attrs: " + repr(probe.player_attrs[:100]))
                   print("DEBUG ChiaAnimee embeds: " + repr(probe.embeds[:100]))
