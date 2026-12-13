@@ -488,16 +488,16 @@ class ChineseAnimeProvider : MainAPI() {
                 when {
                     embed.contains("rumble.com/embed/", true) -> {
                         val direct = loadRumbleLinks(embed, callback)
-                        val native = loadExtractorWithEmission(embed, data, subtitleCallback) { link ->
+                        val native = if (!direct) loadExtractorWithEmission(embed, data, subtitleCallback) { link ->
                             found = true
                             callback(link)
-                        }
+                        } else false
                         found = direct || native || found
                     }
                     embed.contains("dailymotion.com", true) -> {
                         val resolved = loadDailymotionLinks(embed, subtitleCallback, callback)
                         found = resolved || found
-                        found = loadExtractorWithEmission(embed, data, subtitleCallback) { link ->
+                        if (!resolved) found = loadExtractorWithEmission(embed, data, subtitleCallback) { link ->
                             found = true
                             callback(link)
                         } || found
@@ -533,13 +533,15 @@ class ChineseAnimeProvider : MainAPI() {
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         var emitted = false
-        loadExtractor(
-            url = url,
-            referer = referer,
-            subtitleCallback = subtitleCallback
-        ) {
-            emitted = true
-            callback(it)
+        kotlinx.coroutines.withTimeoutOrNull(10_000L) {
+            loadExtractor(
+                url = url,
+                referer = referer,
+                subtitleCallback = subtitleCallback
+            ) {
+                emitted = true
+                callback(it)
+            }
         }
         return emitted
     }
