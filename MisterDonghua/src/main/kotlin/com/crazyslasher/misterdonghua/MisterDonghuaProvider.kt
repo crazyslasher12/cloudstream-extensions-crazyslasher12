@@ -113,7 +113,7 @@ class MisterDonghuaProvider : MainAPI() {
             .distinctBy { it.url }
     }
 
-    private fun parseEpisodeNumber(numberText: String, label: String, episodeUrl: String): Int? {
+    private fun parseEpisodeNumber(label: String, episodeUrl: String): Int? {
         // Prefer the explicit episode title. Mister Donghua's rows can also contain
         // production IDs, quality labels and other numbers (for example [129] or 4K).
         val explicit = Regex("""(?i)\bepisode\s*#?\s*0*(\d{1,4})\b""")
@@ -123,8 +123,11 @@ class MisterDonghuaProvider : MainAPI() {
 
         val fromUrl = Regex("""(?i)(?:-episode-|/episode/)(0*\d{1,4})(?:-|/|$)""")
             .find(episodeUrl)?.groupValues?.getOrNull(1)?.toIntOrNull()
-        val numericBadge = numberText.toIntOrNull()
-        return listOfNotNull(explicit, fromUrl, numericBadge)
+        // A bare number is accepted only when the complete visible label is numeric.
+        // Never trust the theme's .epl-num badge by itself; it can contain unrelated IDs.
+        val numericLabel = Regex("""^\s*0*(\d{1,4})\s*$""")
+            .find(label)?.groupValues?.getOrNull(1)?.toIntOrNull()
+        return listOfNotNull(explicit, fromUrl, numericLabel)
             .firstOrNull { it in 1..5000 }
     }
 
@@ -175,8 +178,7 @@ class MisterDonghuaProvider : MainAPI() {
                 anchor?.attr("title").orEmpty()
             ).filter { it.isNotBlank() }.joinToString(" ").trim()
 
-            val numberText = row.selectFirst(".epl-num")?.text().orEmpty().trim()
-            val episodeNumber = parseEpisodeNumber(numberText, label, episodeUrl)
+            val episodeNumber = parseEpisodeNumber(label, episodeUrl)
 
             if (episodeNumber == null || episodeNumber < 1) return@mapNotNull null
             newEpisode(episodeUrl) {
@@ -200,8 +202,7 @@ class MisterDonghuaProvider : MainAPI() {
             ) return@mapNotNull null
             val label = listOf(anchor.text(), anchor.attr("title"))
                 .filter { it.isNotBlank() }.joinToString(" ").trim()
-            val numberText = anchor.selectFirst(".epl-num")?.text().orEmpty().trim()
-            val episodeNumber = parseEpisodeNumber(numberText, label, episodeUrl)
+            val episodeNumber = parseEpisodeNumber(label, episodeUrl)
             if (episodeNumber == null || episodeNumber < 1) return@mapNotNull null
             newEpisode(episodeUrl) {
                 name = "Episode $episodeNumber"
