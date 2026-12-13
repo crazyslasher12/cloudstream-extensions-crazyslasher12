@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib, json, os, re, sys, time
 from datetime import datetime, timezone
 from html.parser import HTMLParser
+from concurrent.futures import ThreadPoolExecutor
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -96,7 +97,8 @@ def url_host(url):
 
 def main():
     os.makedirs("monitor-output",exist_ok=True)
-    results=[inspect(s) for s in SOURCES]
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results=list(pool.map(inspect,SOURCES))
     snapshot={"checked_at":datetime.now(timezone.utc).isoformat(),"providers":results}
     with open("monitor-output/current.json","w") as f: json.dump(snapshot,f,indent=2)
     previous=os.environ.get("PREVIOUS_SNAPSHOT","")
