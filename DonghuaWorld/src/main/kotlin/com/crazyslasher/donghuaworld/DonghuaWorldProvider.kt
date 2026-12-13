@@ -88,12 +88,6 @@ class DonghuaWorldProvider : MainAPI() {
     parent.select("h1,h2,h3,h4,h5,.section-title,.widget-title,.title").count {
      it.text().trim().equals(sectionName,true)
     }==1
-  } ?: heading.parent()
-  val wrapper=heading.parents().firstOrNull { parent ->
-   parent.select("a[href*='-episode-'],a[href*='/series/']").size>=2 &&
-    parent.select("h1,h2,h3,h4,h5,.section-title,.widget-title,.title").count {
-     it.text().trim().equals(sectionName,true)
-    }==1
   } ?: heading.parent() ?: heading
   val anchors=wrapper.select("a[href*='-episode-'],a[href*='/series/']")
   val out=linkedMapOf<String,SearchResponse>()
