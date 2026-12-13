@@ -209,6 +209,34 @@ class DonghuaWorldProvider : MainAPI() {
     })
    }
   }
+  // Some recent theme builds render the newest archive entry as a plain
+  // title/date anchor rather than inside the older episode-list selectors.
+  // Recover only links whose slug is an exact match for this series plus an
+  // explicit episode number; this avoids importing unrelated recommendations.
+  for(doc in episodeDocs){
+   for(a in doc.select("a[href]")){
+    if(a.isCommunityElement()) continue
+    val href=abs(a.attr("href"),u)?:continue
+    val uri=runCatching { URI(href) }.getOrNull()?:continue
+    val host=uri.host.orEmpty().lowercase().removePrefix("www.")
+    if(host.isNotBlank() && ownHost.isNotBlank() && host!=ownHost) continue
+    val slug=uri.path.orEmpty().substringAfterLast('/').lowercase()
+    val seriesPrefix=when {
+     categorySlug.isNotBlank() -> categorySlug
+     titleSlug.isNotBlank() -> titleSlug
+     else -> continue
+    }
+    if(!slug.startsWith("$seriesPrefix-episode-")) continue
+    val number=Regex("""-episode-(\\d+(?:\\.\\d+)?)$""")
+     .find(slug)?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt() ?: continue
+    if(number<1) continue
+    episodeMap.putIfAbsent(href,newEpisode(href){
+     name="Episode $number"
+     episode=number
+     season=1
+    })
+   }
+  }
   // An episode post must never be exposed as a movie merely because the theme
   // omitted its episode table in a particular response.
   if(episodeMap.isEmpty() && episodeNumber!=null){
