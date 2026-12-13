@@ -170,9 +170,9 @@ class MisterDonghuaProvider : MainAPI() {
             ) return@mapNotNull null
 
             val label = listOf(
-                anchor?.attr("title").orEmpty(),
                 anchor?.text().orEmpty(),
-                row.text()
+                row.text(),
+                anchor?.attr("title").orEmpty()
             ).filter { it.isNotBlank() }.joinToString(" ").trim()
 
             val numberText = row.selectFirst(".epl-num")?.text().orEmpty().trim()
@@ -198,7 +198,7 @@ class MisterDonghuaProvider : MainAPI() {
             if (parsedHost.isNotBlank() && mainHost.isNotBlank() &&
                 parsedHost.removePrefix("www.").equals(mainHost.removePrefix("www."), true).not()
             ) return@mapNotNull null
-            val label = listOf(anchor.attr("title"), anchor.text())
+            val label = listOf(anchor.text(), anchor.attr("title"))
                 .filter { it.isNotBlank() }.joinToString(" ").trim()
             val numberText = anchor.selectFirst(".epl-num")?.text().orEmpty().trim()
             val episodeNumber = parseEpisodeNumber(numberText, label, episodeUrl)
