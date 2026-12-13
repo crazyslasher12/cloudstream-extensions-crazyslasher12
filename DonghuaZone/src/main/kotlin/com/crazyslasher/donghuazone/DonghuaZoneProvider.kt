@@ -539,7 +539,7 @@ class DonghuaZoneProvider : MainAPI() {
                         embed.contains("dailymotion.com", true) || embed.contains("dai.ly", true)
                     ) loadDailymotionLinks(embed, subtitleCallback, callback) else false
                     found = directDailymotion || found
-                    if (!directDailymotion && loadExtractorWithEmission(embed, referer = pageUrl, subtitleCallback, callback)) {
+                    if (loadExtractorWithEmission(embed, referer = pageUrl, subtitleCallback, callback)) {
                         found = true
                     }
                 }
