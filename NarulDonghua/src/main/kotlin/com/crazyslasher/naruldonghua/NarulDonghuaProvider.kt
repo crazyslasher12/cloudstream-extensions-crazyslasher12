@@ -298,7 +298,7 @@ class NarulDonghuaProvider : MainAPI() {
     } else if (lower.contains("dailymotion.com") || lower.contains("dai.ly")) {
       val resolved=loadDailymotionLinks(embed,subtitleCallback,callback)
       if(resolved) found=true
-      else if(loadExtractorWithEmission(embed,referer=start,subtitleCallback,callback)) found=true
+      if(loadExtractorWithEmission(embed,referer=start,subtitleCallback,callback)) found=true
      } else if (!lower.contains("youtube.com") && loadExtractorWithEmission(embed,referer=start,subtitleCallback,callback)) {
      found = true
     }
