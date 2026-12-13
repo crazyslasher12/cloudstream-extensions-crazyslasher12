@@ -237,13 +237,14 @@ class DonghuaWorldProvider : MainAPI() {
     val numberMatch=Regex("""(?i)(?:episode|ep\.?)[^0-9]*(\d+(?:\.\d+)?)""")
      .find("$label $path")
      ?:Regex("""(?i)(?:-episode-|/episode/)(\d+(?:\.\d+)?)""").find(path)
-    val number=numberMatch?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
+    val numberText=numberMatch?.groupValues?.getOrNull(1)
      ?:listOf("data-num","data-episode","data-ep").asSequence()
-      .mapNotNull { a.attr(it).toDoubleOrNull()?.toInt() }.firstOrNull()
+      .mapNotNull { a.attr(it).takeIf { value -> value.isNotBlank() } }.firstOrNull()
      ?:continue
+    val number=numberText.toDoubleOrNull()?.toInt()?:continue
     if(number<1) continue
     episodeMap.putIfAbsent(href,newEpisode(href){
-     name="Episode $number"
+     name="Episode $numberText"
      episode=number
      season=1
     })
@@ -267,11 +268,12 @@ class DonghuaWorldProvider : MainAPI() {
      else -> continue
     }
     if(!slug.startsWith("$seriesPrefix-episode-")) continue
-    val number=Regex("""-episode-(\d+(?:\.\d+)?)$""")
-     .find(slug)?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt() ?: continue
+    val numberText=Regex("""-episode-(\d+(?:\.\d+)?)$""")
+     .find(slug)?.groupValues?.getOrNull(1) ?: continue
+    val number=numberText.toDoubleOrNull()?.toInt() ?: continue
     if(number<1) continue
     episodeMap.putIfAbsent(href,newEpisode(href){
-     name="Episode $number"
+     name="Episode $numberText"
      episode=number
      season=1
     })
