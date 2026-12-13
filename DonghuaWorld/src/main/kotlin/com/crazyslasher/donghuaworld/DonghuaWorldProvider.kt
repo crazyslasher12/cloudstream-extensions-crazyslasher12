@@ -6,6 +6,8 @@ import org.jsoup.nodes.Element
 import org.json.JSONObject
 import java.net.URI
 import java.net.URLEncoder
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 class DonghuaWorldProvider : MainAPI() {
  private fun Element.isCommunityElement():Boolean = closest(
   "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,img.avatar,img[class*='avatar'],img[id*='avatar'],img[class*='profile'],img[class*='author'],img[class*='user'],img[src*='gravatar'],img[data-src*='gravatar'],img[src*='avatar'],img[data-src*='avatar'],.sidebar,.widget_recent_comments,nav,footer"
@@ -291,6 +293,45 @@ class DonghuaWorldProvider : MainAPI() {
   Regex("""(?:https?:)?//[^\s"'<>]+""").findAll(dec).forEach { abs(it.value,b)?.let(o::add) }
   Regex("""https?://[^\s"'<>]+""").findAll(v).forEach { abs(it.value,b)?.let(o::add) };return o
  }
+ private suspend fun loadOdyseeLinks(
+  candidate:String,
+  pageUrl:String,
+  callback:(ExtractorLink)->Unit
+ ):Boolean {
+  val rawPath=runCatching { URI(candidate).rawPath.orEmpty() }.getOrDefault("")
+  val embedPath=rawPath.substringAfter("/embed/","")
+  if(embedPath.isBlank()) return false
+  val claimPath=runCatching { java.net.URLDecoder.decode(embedPath,"UTF-8") }.getOrDefault(embedPath)
+   .trim('/')
+  if(!claimPath.startsWith("@") || !claimPath.contains("/")) return false
+  val claimUri="lbry://$claimPath"
+  val endpoint="https://api.na-backend.odysee.com/api/v1/proxy?m=get"
+  val payload=JSONObject().apply {
+   put("jsonrpc","2.0")
+   put("method","get")
+   put("params",JSONObject().put("uri",claimUri))
+   put("id",1)
+  }.toString()
+  val body=runCatching {
+   app.post(
+    endpoint,
+    requestBody=payload.toRequestBody("application/json-rpc".toMediaType()),
+    headers=mapOf("Accept" to "application/json","Origin" to "https://odysee.com","Referer" to "https://odysee.com/")
+   ).text
+  }.getOrNull()?.takeIf { it.isNotBlank() } ?: return false
+  val json=runCatching { JSONObject(body) }.getOrNull() ?: return false
+  val result=json.optJSONObject("result") ?: return false
+  val stream=result.optString("streaming_url").takeIf {
+   it.startsWith("https://") || it.startsWith("http://")
+  } ?: return false
+  val type=if(stream.contains(".m3u8",true)) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
+  callback(newExtractorLink(name,"Odysee",stream,type) {
+   referer=candidate
+   headers=mapOf("Referer" to candidate,"Origin" to "https://odysee.com")
+   quality=Qualities.Unknown.value
+  })
+  return true
+ }
  private suspend fun loadDailymotionLinks(
   candidate:String,
   pageUrl:String,
@@ -422,7 +463,12 @@ class DonghuaWorldProvider : MainAPI() {
      found=true
     }else{
      val isDailymotion=m.contains("dailymotion.com",true)||m.contains("dai.ly",true)
-     val resolved=if(isDailymotion) loadDailymotionLinks(m,u,subtitleCallback,callback) else false
+     val isOdysee=m.contains("odysee.com",true)
+     val resolved=when {
+      isDailymotion -> loadDailymotionLinks(m,u,subtitleCallback,callback)
+      isOdysee -> loadOdyseeLinks(m,u,callback)
+      else -> false
+     }
      found=resolved||found
      if(!resolved && loadExtractor(m,referer=u,subtitleCallback,callback)) found=true
     }
