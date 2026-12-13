@@ -509,14 +509,14 @@ class MisterDonghuaProvider : MainAPI() {
                         loadRumbleLinks(playerUrl, callback)
                     playerUrl.contains("dailymotion.com", true) || playerUrl.contains("dai.ly", true) -> {
                         val resolved = loadDailymotionLinks(playerUrl, subtitleCallback, callback)
-                        resolved || loadExtractor(
+                        resolved || loadExtractorWithEmission(
                             playerUrl,
                             referer = data,
                             subtitleCallback,
                             callback
                         )
                     }
-                    else -> loadExtractor(
+                    else -> loadExtractorWithEmission(
                         playerUrl,
                         referer = data,
                         subtitleCallback,
@@ -528,4 +528,26 @@ class MisterDonghuaProvider : MainAPI() {
         }
         return loadedAny
     }
+    /**
+     * CloudStream's loadExtractor() may return true when a host is recognised
+     * even if it emits no playable ExtractorLink. Only count actual callbacks.
+     */
+    private suspend fun loadExtractorWithEmission(
+        url: String,
+        referer: String? = null,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit
+    ): Boolean {
+        var emitted = false
+        loadExtractor(
+            url = url,
+            referer = referer,
+            subtitleCallback = subtitleCallback
+        ) {
+            emitted = true
+            callback(it)
+        }
+        return emitted
+    }
+
 }
