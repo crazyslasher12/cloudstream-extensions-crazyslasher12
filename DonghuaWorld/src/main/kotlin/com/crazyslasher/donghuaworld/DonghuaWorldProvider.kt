@@ -24,8 +24,9 @@ class DonghuaWorldProvider : MainAPI() {
  override var sequentialMainPageScrollDelay = 200L
  override val supportedTypes=setOf(TvType.Anime,TvType.OVA,TvType.Movie)
  override val mainPage=mainPageOf(
-        "" to "Latest Release",
-        "anime/?order=update" to "All Donghua",
+        "__home_hot" to "Hot Series Update",
+        "__home_latest" to "Latest Release",
+        "__home_recommendation" to "Recommendation",
         "anime/?order=popular" to "Popular"
  )
  private fun abs(raw:String,base:String=mainUrl):String? {
@@ -74,10 +75,36 @@ class DonghuaWorldProvider : MainAPI() {
   }
   return out.values.toList()
  }
+ private fun homepageSectionCards(d:org.jsoup.nodes.Document,sectionName:String,pageUrl:String):List<SearchResponse>{
+  val heading=d.select("h1,h2,h3,h4,h5,.section-title,.widget-title,.title").firstOrNull {
+   it.text().trim().equals(sectionName,true)
+  } ?: return emptyList()
+  val wrapper=heading.parents().firstOrNull { parent ->
+   parent.select("a[href*='-episode-'],a[href*='/series/']").size>=2 &&
+    parent.select("h1,h2,h3,h4,h5,.section-title,.widget-title").count {
+     it.text().trim().equals(sectionName,true)
+    }==1
+  } ?: heading.parent()
+  return cards(wrapper?.outerHtml().orEmpty(),pageUrl)
+ }
  override suspend fun getMainPage(page:Int,request:MainPageRequest):HomePageResponse{
-  val p=request.data.trim('/'); val u=when {page<=1&&p.isBlank()->"$mainUrl/";page<=1->"$mainUrl/$p";p.isBlank()->"$mainUrl/page/$page/";else->"$mainUrl/$p/page/$page/"}
-  val d=app.get(u,referer=mainUrl).document; val items=cards(d.toString(),u)
-  return newHomePageResponse(request.name,items,d.selectFirst("a.next,a[rel=next],.pagination a")!=null||items.size>=12)
+  val p=request.data.trim('/')
+  val section=p.startsWith("__home_")
+  val u=if(section) "$mainUrl/" else when {
+   page<=1&&p.isBlank()->"$mainUrl/"
+   page<=1->"$mainUrl/$p"
+   p.isBlank()->"$mainUrl/page/$page/"
+   else->"$mainUrl/$p/page/$page/"
+  }
+  val d=app.get(u,referer=mainUrl).document
+  val items=when(p){
+   "__home_hot"->homepageSectionCards(d,"Hot Series Update",u)
+   "__home_latest"->homepageSectionCards(d,"Latest Release",u)
+   "__home_recommendation"->homepageSectionCards(d,"Recommendation",u)
+   else->cards(d.toString(),u)
+  }
+  val hasNext=if(section) false else d.selectFirst("a.next,a[rel=next],.pagination a")!=null||items.size>=12
+  return newHomePageResponse(request.name,items,hasNext)
  }
  override suspend fun search(query:String):List<SearchResponse>{
   if(query.isBlank())return emptyList(); val q=URLEncoder.encode(query.trim(),"UTF-8")
