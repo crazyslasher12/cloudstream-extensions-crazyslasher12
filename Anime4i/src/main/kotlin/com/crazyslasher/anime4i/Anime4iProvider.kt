@@ -270,8 +270,14 @@ class Anime4iProvider : MainAPI() {
                 val metadataLoaded = runCatching {
                     val response = app.get(
                         "https://www.dailymotion.com/player/metadata/video/$videoId",
-                        headers = mapOf("Accept" to "application/json"),
-                        referer = mainUrl
+                        headers = mapOf(
+                            "Accept" to "application/json",
+                            "Origin" to "https://geo.dailymotion.com"
+                        ),
+                        // Geo players validate the embedding page as the referrer.
+                        // Sending the provider homepage here can return empty/blocked
+                        // metadata even though the episode page exposes a valid player.
+                        referer = playerReferer
                     )
                     val metadata = JSONObject(response.text)
                     val qualities = metadata.optJSONObject("qualities")
