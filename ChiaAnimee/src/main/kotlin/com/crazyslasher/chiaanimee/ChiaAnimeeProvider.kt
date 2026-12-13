@@ -322,7 +322,8 @@ class ChiaAnimeeProvider : MainAPI() {
         if (value.isNotBlank()) variants.add(value)
         runCatching { URLDecoder.decode(value, "UTF-8") }.getOrNull()?.let(variants::add)
         runCatching { String(Base64.decode(value, Base64.DEFAULT), Charsets.UTF_8) }
-            .getOrNull()?.takeIf { it.isNotBlank() }?.let(variants::add)
+            .getOrElse { runCatching { String(Base64.decode(value, Base64.URL_SAFE or Base64.DEFAULT), Charsets.UTF_8) }.getOrDefault("") }
+            .takeIf { it.isNotBlank() }?.let(variants::add)
         val found = linkedSetOf<String>()
         for (variant in variants) {
             absolute(variant.trim().trim('"', '\'', '(', ')', '[', ']'), base)?.let(found::add)
