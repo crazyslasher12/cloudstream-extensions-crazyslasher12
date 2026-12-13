@@ -43,17 +43,17 @@ jobs:
         run: gradle make makePluginsJson --warning-mode=all
       - name: Verify native provider packages and repository index
         run: |
-          modules="Anime4i ChineseAnime ChineseAnimeTV DonghuaNation DonghuaWorld DonghuaZone LMAnime MisterDonghua MyDonghua NarulDonghua"
+          modules="Anime4i ChiaAnimee ChineseAnime ChineseAnimeTV DonghuaNation DonghuaWorld DonghuaZone LMAnime MisterDonghua MyDonghua NarulDonghua"
           for module in $modules; do
             package="$(find "$module/build" -type f -name '*.cs3' -print -quit)"
             test -n "$package" || { echo "Missing $module .cs3 package"; exit 1; }
             test -s "$package" || { echo "Empty $module .cs3 package"; exit 1; }
           done
           package_count="$(find . -path '*/build/*' -type f -name '*.cs3' | wc -l | tr -d ' ')"
-          test "$package_count" -eq 10 || { echo "Expected exactly 10 provider packages, found $package_count"; exit 1; }
+          test "$package_count" -eq 11 || { echo "Expected exactly 11 provider packages, found $package_count"; exit 1; }
           jq -e '
-            length == 10 and
-            ([.[].internalName] | sort == ["Anime4i","ChineseAnime","ChineseAnimeTV","DonghuaNation","DonghuaWorld","DonghuaZone","LMAnime","MisterDonghua","MyDonghua","NarulDonghua"]) and
+            length == 11 and
+            ([.[].internalName] | sort == ["Anime4i","ChiaAnimee","ChineseAnime","ChineseAnimeTV","DonghuaNation","DonghuaWorld","DonghuaZone","LMAnime","MisterDonghua","MyDonghua","NarulDonghua"]) and
             all(.[]; .status == 1 and .apiVersion == 1 and .fileSize > 0 and (.fileHash | startswith("sha256-")) and (.url | contains("/builds/")))
           ' build/plugins.json
           # CloudStream update detection depends on the generated plugin version.
@@ -83,6 +83,7 @@ jobs:
           test -s /tmp/cs-build/ChineseAnimeTV.cs3
           test -s /tmp/cs-build/MyDonghua.cs3
           test -s /tmp/cs-build/Anime4i.cs3
+          test -s /tmp/cs-build/ChiaAnimee.cs3
           ls -la /tmp/cs-build
       - name: Publish builds branch
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
