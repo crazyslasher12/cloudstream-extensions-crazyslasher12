@@ -17,6 +17,7 @@ SOURCES = [
     {"name":"Anime4i","home":"https://anime4i.com/","sample":"https://anime4i.com/martial-universe-season-7-episode-5-english-subtitles"},
     {"name":"ChineseAnime","home":"https://chineseanime.in/","sample":"https://chineseanime.in/2026/12/10/jade-dynasty-season-4-episode-19-multiple-subtitle/"},
     {"name":"ChineseAnimeTV","home":"https://chineseanimetv.com/","sample":"https://chineseanimetv.com/watch/a-good-day-to-ascend-episode-24"},
+    {"name":"ChiaAnimee","home":"https://chiaanimee.com/","sample":"https://chiaanimee.com/beyblade-x-episode-143/"},
     {"name":"DonghuaNation","home":"https://donghuanation.com/","sample":"https://donghuanation.com/watch/martial-universe-season-7-episode-5"},
     {"name":"DonghuaWorld","home":"https://donghuaworld.live/","sample":"https://donghuaworld.live/beyond-times-gaze-episode-52/"},
     {"name":"DonghuaZone","home":"https://www.donghuazone.com/","sample":"https://www.donghuazone.com/2026/09/battle-through-heavens-season-5-episode_0199801964.html"},
@@ -26,7 +27,7 @@ SOURCES = [
     {"name":"NarulDonghua","home":"https://naruldonghua.com/","sample":"https://naruldonghua.com/perfect-world/"},
 ]
 UA = "Mozilla/5.0 (compatible; CloudStreamSourceHealth/1.0; +https://github.com/crazyslasher12/cloudstream-extensions-crazyslasher12)"
-PLAYER = re.compile(r"dailymotion|rumble|youtube|ok\.ru|vidhide|streamwish|mp4upload|streamtape|odysee|xianxia|myplayer|player-config|embed", re.I)
+PLAYER = re.compile(r"dailymotion|rumble|youtube|ok\.ru|vidhide|streamwish|mp4upload|streamtape|odysee|xianxia|myplayer|player-config|megaplay|gogoanime|gogoplay|gogo|embed", re.I)
 CATALOGUE = re.compile(r"/(?:anime|watch|category|series|donghua)/|episode[-_/]?\d+|/20\d{2}/\d{1,2}/", re.I)
 
 class Probe(HTMLParser):
