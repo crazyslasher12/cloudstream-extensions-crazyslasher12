@@ -7,6 +7,7 @@ import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import java.net.URI
 import java.net.URLEncoder
+import kotlinx.coroutines.withTimeoutOrNull
 
 class XiaoBhaiProvider : MainAPI() {
     override var mainUrl = "https://xiaobhaidonghua.com"
@@ -58,12 +59,27 @@ class XiaoBhaiProvider : MainAPI() {
     }
 
     private fun Element.posterUrl(base: String): String? {
-        val image = select("img").firstOrNull() ?: return null
+        val image = select("img").firstOrNull { img ->
+            !img.isCommunityElement() &&
+                (listOf("data-src", "data-lazy-src", "data-original", "data-thumb", "src")
+                    .any { key ->
+                        val value = img.attr(key).trim().lowercase()
+                        value.startsWith("http://") || value.startsWith("https://") ||
+                            value.startsWith("//") || value.startsWith("/")
+                    })
+        } ?: return null
         val raw = listOf("data-src", "data-lazy-src", "data-original", "data-thumb", "src")
             .firstNotNullOfOrNull { key ->
-                image.attr(key).trim().takeIf { it.isNotBlank() && !it.startsWith("data:") }
+                image.attr(key).trim().takeIf {
+                    it.isNotBlank() && !it.startsWith("data:") &&
+                        !it.contains("placeholder", true) && !it.contains("blank", true)
+                }
             } ?: return null
-        return absoluteUrl(raw, base)
+        val resolved = absoluteUrl(raw, base) ?: return null
+        val path = runCatching { URI(resolved).path.orEmpty().lowercase() }.getOrDefault("")
+        return resolved.takeIf {
+            !path.endsWith(".svg") && !path.contains("spacer") && !path.contains("blank")
+        }
     }
 
     private fun cardTitle(anchor: Element, card: Element): String =
@@ -120,9 +136,10 @@ class XiaoBhaiProvider : MainAPI() {
         for (anchor in root.select("a[href]")) {
             val url = absoluteUrl(anchor.attr("href"), base) ?: continue
             if (!isEpisodeUrl(url)) continue
-            val rawTitle = cardTitle(anchor, anchor.parents().firstOrNull {
+            val card = anchor.parents().firstOrNull {
                 it.select("img").isNotEmpty() && it.select("a[href]").size <= 3 && it.text().length < 700
-            } ?: anchor.parent() ?: anchor)
+            } ?: anchor.parent() ?: anchor
+            val rawTitle = cardTitle(anchor, card)
             val number = episodeNumber(rawTitle) ?: episodeNumber(url) ?: continue
             val imageTitle = anchor.selectFirst("img[alt]")?.attr("alt")?.trim().orEmpty()
             val title = cleanTitle(imageTitle).takeIf { it.isNotBlank() }
@@ -130,7 +147,7 @@ class XiaoBhaiProvider : MainAPI() {
             if (title.length > 180) continue
             val key = "$url|$number"
             results.putIfAbsent(key, newAnimeSearchResponse("$title - Episode $number", url, TvType.Anime) {
-                posterUrl = anchor.posterUrl(base)
+                posterUrl = anchor.posterUrl(base) ?: card.posterUrl(base)
                 addDubStatus(dubExist = false, subExist = true)
             })
         }
@@ -340,7 +357,7 @@ class XiaoBhaiProvider : MainAPI() {
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         val pageUrl = absoluteUrl(data) ?: return false
-        val doc = app.get(pageUrl, referer = mainUrl).document
+        val doc = app.get(pageUrl, referer = mainUrl, timeout = 10).document
         val candidates = linkedSetOf<String>()
         var hasLanguageControls = false
 
@@ -444,9 +461,11 @@ class XiaoBhaiProvider : MainAPI() {
             }
             var emitted = false
             runCatching {
-                loadExtractor(candidate, referer = pageUrl, subtitleCallback = subtitleCallback) {
-                    emitted = true
-                    callback(it)
+                withTimeoutOrNull(10_000L) {
+                    loadExtractor(candidate, referer = pageUrl, subtitleCallback = subtitleCallback) {
+                        emitted = true
+                        callback(it)
+                    }
                 }
             }
             if (emitted) found = true
