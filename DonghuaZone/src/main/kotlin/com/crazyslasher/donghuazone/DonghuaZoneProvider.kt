@@ -441,10 +441,11 @@ class DonghuaZoneProvider : MainAPI() {
             if (!isEnglishOrMulti(label)) continue
             foundLanguageChoices = true
 
-            val payloads = listOf(
+            val payloads = (listOf(
                 "value", "data-src", "data-url", "data-embed", "data-player",
                 "data-content", "data-id", "data-target", "data-bs-target", "aria-controls", "href", "onclick"
-            ).map { option.attr(it).trim() }.filter { it.isNotBlank() }
+            ) + option.attributes().map { it.key }.filter { it.startsWith("data-") })
+                .distinct().map { option.attr(it).trim() }.filter { it.isNotBlank() }
 
             for (payload in payloads) {
                 extractFrameUrls(payload, pageUrl).forEach { candidates.add(it) }
