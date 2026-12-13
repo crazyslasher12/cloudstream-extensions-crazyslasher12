@@ -1,6 +1,6 @@
-version = 1
+version = 2
 cloudstream {
-    description = "XiaoBhai Donghua catalogue with English and Multi Sub episodes."
+    description = "XiaoBhai Donghua catalogue with English and Multi Sub episode players."
     authors = listOf("crazyslasher12")
     status = 1
     tvTypes = listOf("Anime", "AnimeMovie", "Movie")
