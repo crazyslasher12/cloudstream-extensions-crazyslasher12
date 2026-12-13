@@ -89,17 +89,23 @@ class DonghuaWorldProvider : MainAPI() {
      it.text().trim().equals(sectionName,true)
     }==1
   } ?: heading.parent()
+  val wrapper=heading.parents().firstOrNull { parent ->
+   parent.select("a[href*='-episode-'],a[href*='/series/']").size>=2 &&
+    parent.select("h1,h2,h3,h4,h5,.section-title,.widget-title,.title").count {
+     it.text().trim().equals(sectionName,true)
+    }==1
+  } ?: heading.parent() ?: heading
   val anchors=wrapper.select("a[href*='-episode-'],a[href*='/series/']")
   val out=linkedMapOf<String,SearchResponse>()
   for(a in anchors){
    if(a.isCommunityElement()) continue
    val u=abs(a.attr("href"),pageUrl)?:continue
    val path=runCatching { URI(u).path.orEmpty() }.getOrDefault("")
-   if(!path.contains("/series/") && !Regex("""-episode-\\d+/?$""").containsMatchIn(path)) continue
+   if(!path.contains("/series/") && !Regex("""-episode-\d+/?$""").containsMatchIn(path)) continue
    val card=a.parents().firstOrNull { parent ->
-    parent.matches("article,.bs,.bsx,.item,li,.anime-card,.anime-list-item") &&
+    (parent.tagName()=="article" || listOf("bs","bsx","item","anime-card","anime-list-item").any { parent.hasClass(it) }) &&
      parent.select("a[href*='-episode-'],a[href*='/series/']").isNotEmpty()
-   } ?: a.parent()
+   } ?: a.parent() ?: a
    if(card.isCommunityElement()) continue
    val raw=title(card).ifBlank { a.attr("title").ifBlank { a.text().trim() } }
    val clean=cleanSeriesTitle(raw)
