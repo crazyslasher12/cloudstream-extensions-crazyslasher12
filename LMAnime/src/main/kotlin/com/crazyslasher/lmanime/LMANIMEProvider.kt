@@ -257,8 +257,13 @@ class LMANIMEProvider : MainAPI() {
                 it.startsWith("https://") || it.startsWith("http://")
             } ?: continue
             if (!streamUrl.contains(".m3u8", true)) continue
+            val streamHeaders = linkedMapOf("Referer" to embedUrl)
+            Regex("""[?&]dmV1st=([^&]+)""").find(streamUrl)
+                ?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
+                ?.let { streamHeaders["Cookie"] = "v1st=$it" }
             callback(newExtractorLink(name, "Dailymotion", streamUrl, ExtractorLinkType.M3U8) {
                 referer = embedUrl
+                this.headers = streamHeaders
                 quality = Qualities.Unknown.value
             })
             found = true
