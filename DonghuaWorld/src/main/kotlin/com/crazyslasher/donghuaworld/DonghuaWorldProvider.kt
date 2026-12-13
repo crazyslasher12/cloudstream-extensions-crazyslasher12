@@ -178,8 +178,9 @@ class DonghuaWorldProvider : MainAPI() {
    ?:d.selectFirst("meta[property=og:title]")?.attr("content")?.trim()?.takeIf { it.isNotBlank() }?:return null
   val currentPath=runCatching { URI(u).path.orEmpty() }.getOrDefault("")
   val isSeriesPage=currentPath.contains("/series/",true)
-  val episodeNumber=Regex("""(?i)(?:-episode-|/episode/)(\d+(?:\.\d+)?)""")
-   .find(currentPath)?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
+  val episodeNumberText=Regex("""(?i)(?:-episode-|/episode/)(\d+(?:\.\d+)?)""")
+   .find(currentPath)?.groupValues?.getOrNull(1)
+  val episodeNumber=episodeNumberText?.toDoubleOrNull()?.toInt()
   val seriesAnchor=if(isSeriesPage) null else d.select("a[href*='/series/']").firstOrNull { a ->
    val label=cleanSeriesTitle(a.text().trim())
    label.isNotBlank() && (rawTitle.contains(label,true) || label.contains(cleanSeriesTitle(rawTitle),true))
