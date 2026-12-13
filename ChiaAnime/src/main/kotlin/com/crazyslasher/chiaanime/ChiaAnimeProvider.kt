@@ -35,9 +35,10 @@ class ChiaAnimeProvider : MainAPI() {
         val doc = org.jsoup.Jsoup.parse(html, pageUrl)
         val results = linkedMapOf<String, SearchResponse>()
         // Chia Anime uses /anime/<slug>/ for series and episode-specific routes separately.
-        for (a in doc.select("a[href*='/anime/']")) {
+        for (a in doc.select("a[href*='/anime/'],a[href*='-episode-']")) {
             val href = abs(a.attr("href"), pageUrl) ?: continue
-            if (!Regex("""/anime/[^/?#]+/?$""").containsMatchIn(URI(href).path.orEmpty())) continue
+            val path = URI(href).path.orEmpty()
+            if (!Regex("""/anime/[^/?#]+/?$""").containsMatchIn(path) && !Regex("""[^/]+-episode-\\d+/?$""").containsMatchIn(path)) continue
             val card = a.closest("article,li,.item,.anime-item,.bs,.anime-card,.list-item") ?: a.parent() ?: a
             val rawTitle = a.attr("title").ifBlank {
                 card.selectFirst("h2,h3,.title,.name")?.text()?.trim().orEmpty().ifBlank { a.text().trim() }
