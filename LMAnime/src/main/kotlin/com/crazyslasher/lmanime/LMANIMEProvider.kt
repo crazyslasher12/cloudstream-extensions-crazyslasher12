@@ -325,7 +325,7 @@ class LMANIMEProvider : MainAPI() {
 
             val embed = runCatching {
                 val mirrorDocument = if (encoded.startsWith("http", true)) {
-                    app.get(encoded, referer = data).document
+                    app.get(encoded, referer = data, timeout = 8).document
                 } else {
                     val html = String(Base64.decode(encoded, Base64.DEFAULT), Charsets.UTF_8)
                     Jsoup.parse(html, mainUrl)
@@ -346,9 +346,11 @@ class LMANIMEProvider : MainAPI() {
                     embed.contains("dailymotion.com", true) || embed.contains("dai.ly", true)
                 ) loadDailymotionLinks(embed, subtitleCallback, callback) else false
                 found = directDailymotion || found
-                if (!directDailymotion) loadExtractor(embed, data, subtitleCallback) { link ->
-                    found = true
-                    callback(link)
+                if (!directDailymotion) kotlinx.coroutines.withTimeoutOrNull(10_000L) {
+                    loadExtractor(embed, data, subtitleCallback) { link ->
+                        found = true
+                        callback(link)
+                    }
                 }
             }
         }
