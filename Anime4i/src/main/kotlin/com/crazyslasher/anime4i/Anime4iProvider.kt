@@ -105,8 +105,9 @@ class Anime4iProvider : MainAPI() {
     }
 
     private fun episodeNumber(url: String, label: String): Int? =
-        Regex("(?i)episode[-\\s]*(\\d+)").find("$url $label")?.groupValues?.get(1)?.toIntOrNull()
+        Regex("(?i)(?:episode|ep)[-\\s/]*(\\d+)").find("$url $label")?.groupValues?.get(1)?.toIntOrNull()
             ?: Regex("(?i)(?:^|\\s)Ep\\s*(\\d+)").find(label)?.groupValues?.get(1)?.toIntOrNull()
+            ?: Regex("^\\s*(\\d+)\\s*$").find(label)?.groupValues?.get(1)?.toIntOrNull()
 
     private fun parseEpisodes(document: Document, seriesUrl: String): List<Episode> {
         val seriesSlug = runCatching {
@@ -132,7 +133,9 @@ class Anime4iProvider : MainAPI() {
             if (usingFallback && !belongsToSeries(href)) return@mapNotNull null
             val label = a.attr("title").ifBlank { a.text() }.replace(Regex("\\s+"), " ").trim()
             val number = episodeNumber(href, label) ?: return@mapNotNull null
-            if (!href.contains("episode", true) && !label.contains("episode", true) && !label.startsWith("Ep ", true)) return@mapNotNull null
+            if (!href.contains("episode", true) && !label.contains("episode", true) &&
+                !label.startsWith("Ep ", true) && !Regex("^\\s*\\d+\\s*$").matches(label)
+            ) return@mapNotNull null
             newEpisode(href) {
                 name = "Episode $number"
                 episode = number
