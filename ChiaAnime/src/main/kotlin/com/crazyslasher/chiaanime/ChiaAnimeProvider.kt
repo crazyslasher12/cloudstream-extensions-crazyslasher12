@@ -38,7 +38,7 @@ class ChiaAnimeProvider : MainAPI() {
         for (a in doc.select("a[href*='/anime/']")) {
             val href = abs(a.attr("href"), pageUrl) ?: continue
             if (!Regex("""/anime/[^/?#]+/?$""").containsMatchIn(URI(href).path.orEmpty())) continue
-            val card = a.closest("article,li,.item,.anime-item,.bs,.anime-card,.list-item") ?: a.parent()
+            val card = a.closest("article,li,.item,.anime-item,.bs,.anime-card,.list-item") ?: a.parent() ?: a
             val rawTitle = a.attr("title").ifBlank {
                 card.selectFirst("h2,h3,.title,.name")?.text()?.trim().orEmpty().ifBlank { a.text().trim() }
             }
@@ -111,7 +111,6 @@ class ChiaAnimeProvider : MainAPI() {
         return newMovieLoadResponse(title, pageUrl, TvType.Anime, pageUrl) {
             this.posterUrl = posterUrl
             this.plot = plot
-            addDubStatus(dubExist = false, subExist = true)
         }
     }
 
