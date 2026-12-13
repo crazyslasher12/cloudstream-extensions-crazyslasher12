@@ -215,7 +215,7 @@ class Anime4iProvider : MainAPI() {
                         .map { node.attr(it) }.filter { it.isNotBlank() }
                         .mapNotNull { fixUrlNull(it) }.filter { isPlayer(it) }.forEach(candidates::add)
                 }
-                Regex("""(?i)(?:https?:)?//[^\\s"'<>]+""").findAll(cleaned).forEach { match ->
+                Regex("""(?i)(?:https?:)?//[^\s"'<>]+""").findAll(cleaned).forEach { match ->
                     fixUrlNull(match.value.trimEnd(')', ',', ';', '\\'))
                         ?.takeIf { isPlayer(it) }?.let(candidates::add)
                 }
@@ -246,7 +246,7 @@ class Anime4iProvider : MainAPI() {
         document.select("script").forEach { script ->
             collect(script.data().ifBlank { script.html() }.replace("\\/", "/"), pageUrl)
         }
-        Regex("""(?i)https?://[^\\s"'<>]+""").findAll(document.html()).forEach { match ->
+        Regex("""(?i)https?://[^\s"'<>]+""").findAll(document.html()).forEach { match ->
                     fixUrlNull(match.value.trimEnd(')', ',', ';', '\\'))
             if (isPlayer(candidate)) fixUrlNull(candidate)?.let(candidates::add)
         }
