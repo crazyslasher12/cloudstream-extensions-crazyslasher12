@@ -182,7 +182,7 @@ class ChiaAnimeeProvider : MainAPI() {
                 season = 1
             })
         }
-        return out.values.sortedBy { it.episode ?: Int.MAX_VALUE }
+        return out.values.sortedByDescending { it.episode ?: Int.MIN_VALUE }
     }
 
     override suspend fun load(url: String): LoadResponse {
@@ -281,7 +281,7 @@ class ChiaAnimeeProvider : MainAPI() {
 
         val episodes = episodeDocuments.flatMap { (episodeDocument, sourceUrl) ->
             episodeEntries(episodeDocument, sourceUrl, seriesSlug)
-        }.distinctBy { it.data }.sortedBy { it.episode ?: Int.MAX_VALUE }
+        }.distinctBy { it.data }.sortedByDescending { it.episode ?: Int.MIN_VALUE }
             .ifEmpty {
                 if (episodePage) listOf(newEpisode(pageUrl) {
                     val number = episodeNumber(pageUrl, rawTitle)
