@@ -365,7 +365,7 @@ class ChiaAnimeeProvider : MainAPI() {
                 if (key in setOf("src", "href", "value", "onclick") || key.startsWith("data-")) {
                     urlsFrom(attribute.value, url).forEach { child ->
                         val childHost = runCatching { URI(child).host.orEmpty().lowercase() }.getOrDefault("")
-                        if (childHost.isNotBlank() && childHost != host && isLikelyPlayerUrl(child)) {
+                        if (childHost.isNotBlank() && child != url && isLikelyPlayerUrl(child)) {
                             nested.add(child)
                         }
                     }
