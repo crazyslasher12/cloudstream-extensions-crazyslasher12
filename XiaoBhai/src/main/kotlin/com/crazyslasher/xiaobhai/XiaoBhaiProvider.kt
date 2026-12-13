@@ -60,7 +60,10 @@ class XiaoBhaiProvider : MainAPI() {
 
     private fun Element.posterUrl(base: String): String? {
         val image = select("img").firstOrNull { img ->
-            !img.isCommunityElement() &&
+            val description = listOf("alt", "title", "class", "id")
+                .joinToString(" ") { img.attr(it) }.lowercase()
+            !listOf("community", "placeholder", "blank", "no-image", "text-only")
+                .any { description.contains(it) } &&
                 (listOf("data-src", "data-lazy-src", "data-original", "data-thumb", "src")
                     .any { key ->
                         val value = img.attr(key).trim().lowercase()
