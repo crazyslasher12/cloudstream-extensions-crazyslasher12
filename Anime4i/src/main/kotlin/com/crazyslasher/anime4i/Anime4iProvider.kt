@@ -271,7 +271,9 @@ class Anime4iProvider : MainAPI() {
                     val response = app.get(
                         "https://www.dailymotion.com/player/metadata/video/$videoId",
                         headers = mapOf(
-                            "Accept" to "application/json",
+                            "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+                            "Accept" to "application/json, text/plain, */*",
+                            "Accept-Language" to "en-US,en;q=0.9",
                             "Origin" to "https://geo.dailymotion.com"
                         ),
                         // Geo players validate the embedding page as the referrer.
