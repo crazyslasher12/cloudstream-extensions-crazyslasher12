@@ -169,7 +169,10 @@ class MisterDonghuaProvider : MainAPI() {
                     row.selectFirst("div.playinfo") != null
                 ) currentUrl else return@mapNotNull null
             val episodeUrl = fixUrlNull(rawHref) ?: return@mapNotNull null
-            if (!belongsToSeries(episodeUrl)) return@mapNotNull null
+            // The dedicated episode-list rows are already scoped by the site's
+            // series page. Trust those explicit entries even when their URL slug
+            // omits the series name; keep slug matching for the global fallback.
+            if (episodeRows.isEmpty() && !belongsToSeries(episodeUrl)) return@mapNotNull null
             val parsedHost = runCatching { java.net.URI(episodeUrl).host.orEmpty() }.getOrDefault("")
             val mainHost = runCatching { java.net.URI(mainUrl).host.orEmpty() }.getOrDefault("")
             if (parsedHost.isNotBlank() && mainHost.isNotBlank() &&
