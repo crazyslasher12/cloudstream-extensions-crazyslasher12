@@ -241,7 +241,7 @@ class DonghuaZoneProvider : MainAPI() {
         // episodes), so it is never sufficient as the complete episode catalogue.
         // Merge the Blogger Atom feed on every load and page through older entries.
         // This is what lets long-running donghua expose episode 1 as well as latest.
-        for (startIndex in 1..501 step 100) {
+        for (startIndex in 1..2001 step 100) {
             val pageFeedUrl = feedUrl.substringBefore("&max-results=") +
                 "&max-results=100&start-index=$startIndex"
             val pageEntries = runCatching {
