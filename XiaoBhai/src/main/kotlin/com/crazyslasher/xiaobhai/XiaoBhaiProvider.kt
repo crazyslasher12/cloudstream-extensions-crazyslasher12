@@ -121,13 +121,13 @@ class XiaoBhaiProvider : MainAPI() {
             val url = absoluteUrl(anchor.attr("href"), base) ?: continue
             if (!isEpisodeUrl(url)) continue
             val rawTitle = cardTitle(anchor, anchor.parents().firstOrNull {
-                it.select("img").isNotEmpty() && it.text().length < 700
+                it.select("img").isNotEmpty() && it.select("a[href]").size <= 3 && it.text().length < 700
             } ?: anchor.parent() ?: anchor)
             val number = episodeNumber(rawTitle) ?: episodeNumber(url) ?: continue
             val title = seriesTitleFromEpisode(rawTitle).ifBlank { "Episode $number" }
             if (title.length > 180) continue
             val key = "$url|$number"
-            results.putIfAbsent(key, newAnimeSearchResponse(title, url, TvType.Anime) {
+            results.putIfAbsent(key, newAnimeSearchResponse("$title - Episode $number", url, TvType.Anime) {
                 posterUrl = anchor.posterUrl(base)
                 addDubStatus(dubExist = false, subExist = true)
             })
