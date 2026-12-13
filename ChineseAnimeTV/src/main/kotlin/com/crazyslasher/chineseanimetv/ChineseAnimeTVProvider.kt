@@ -385,7 +385,7 @@ class ChineseAnimeTVProvider : MainAPI() {
      val isDailymotion=lower.contains("dailymotion.com")||lower.contains("dai.ly")
      val resolved=if(isDailymotion) loadDailymotionLinks(embed,subtitleCallback,callback) else false
      found=resolved||found
-     if(!lower.contains("youtube.com") && loadExtractorWithEmission(embed,referer=start,subtitleCallback,callback)) {
+     if(!resolved && !lower.contains("youtube.com") && loadExtractorWithEmission(embed,referer=start,subtitleCallback,callback)) {
       found = true
      }
     }
@@ -404,13 +404,15 @@ class ChineseAnimeTVProvider : MainAPI() {
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         var emitted = false
-        loadExtractor(
-            url = url,
-            referer = referer,
-            subtitleCallback = subtitleCallback
-        ) {
-            emitted = true
-            callback(it)
+        kotlinx.coroutines.withTimeoutOrNull(10_000L) {
+            loadExtractor(
+                url = url,
+                referer = referer,
+                subtitleCallback = subtitleCallback
+            ) {
+                emitted = true
+                callback(it)
+            }
         }
         return emitted
     }
