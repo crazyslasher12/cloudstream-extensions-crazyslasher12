@@ -456,6 +456,7 @@ class ChiaAnimeeProvider : MainAPI() {
 
     private suspend fun resolveMegaPlay(
         embedUrl: String,
+        parentReferer: String,
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
@@ -469,7 +470,8 @@ class ChiaAnimeeProvider : MainAPI() {
         )
         var html = ""
         var dataId: String? = null
-        val pageReferers = listOf("https://anikoto.cz/", origin + "/")
+        val pageReferers = listOf(parentReferer, origin + "/", "https://anikoto.cz/")
+            .filter { it.startsWith("http", true) }.distinct()
         for (pageReferer in pageReferers) {
             html = runCatching {
                 app.get(embedUrl, referer = pageReferer, headers = pageHeaders).text
@@ -571,7 +573,9 @@ class ChiaAnimeeProvider : MainAPI() {
         val url = absolute(candidate, referer) ?: return false
         if (depth > 3 || !visited.add(url)) return false
         val host = runCatching { URI(url).host.orEmpty().lowercase() }.getOrDefault("")
-        if (host.contains("megaplay") && resolveMegaPlay(url, subtitleCallback, callback)) return true
+        if (host.contains("megaplay") &&
+            resolveMegaPlay(url, referer, subtitleCallback, callback)
+        ) return true
         val directType = when {
             Regex("""(?i)\.m3u8(?:$|[?#])""").containsMatchIn(url) -> ExtractorLinkType.M3U8
             Regex("""(?i)\.(?:mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(url) -> ExtractorLinkType.VIDEO
