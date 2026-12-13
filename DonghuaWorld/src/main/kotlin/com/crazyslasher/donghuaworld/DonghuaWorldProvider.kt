@@ -174,7 +174,7 @@ class DonghuaWorldProvider : MainAPI() {
   } ?: d.select("a[href*='/series/']").firstOrNull()
   // The episode page can omit its series anchor. Reconstruct the site's
   // canonical /series/ archive from its <series>-episode-<number> slug.
-  val episodeSlug=currentPath.substringAfterLast('/').lowercase()
+  val episodeSlug=currentPath.trimEnd('/').substringAfterLast('/').lowercase()
   val derivedSeriesSlug=Regex("""^(.*?)-episode-\d+(?:\.\d+)?$""")
    .find(episodeSlug)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
   val derivedSeriesUrl=derivedSeriesSlug?.let { abs("/series/$it/",u)?.trimEnd('/') }
@@ -213,7 +213,7 @@ class DonghuaWorldProvider : MainAPI() {
     val host=uri.host.orEmpty().lowercase().removePrefix("www.")
     if(host.isNotBlank() && ownHost.isNotBlank() && host!=ownHost) continue
     val path=uri.path.orEmpty().lowercase()
-    val slug=path.substringAfterLast('/')
+    val slug=path.trimEnd('/').substringAfterLast('/')
     val label=a.selectFirst(".epl-title,.ep-title,.title,h3,h4")?.text()?.trim()
      ?.takeIf { it.isNotBlank() } ?: a.attr("title").ifBlank { a.text() }.trim()
     val belongs=categorySlug.isBlank() ||
@@ -247,7 +247,7 @@ class DonghuaWorldProvider : MainAPI() {
     val uri=runCatching { URI(href) }.getOrNull()?:continue
     val host=uri.host.orEmpty().lowercase().removePrefix("www.")
     if(host.isNotBlank() && ownHost.isNotBlank() && host!=ownHost) continue
-    val slug=uri.path.orEmpty().substringAfterLast('/').lowercase()
+    val slug=uri.path.orEmpty().trimEnd('/').substringAfterLast('/').lowercase()
     val seriesPrefix=when {
      categorySlug.isNotBlank() -> categorySlug
      titleSlug.isNotBlank() -> titleSlug
