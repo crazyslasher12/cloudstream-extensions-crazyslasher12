@@ -279,7 +279,7 @@ class DonghuaWorldProvider : MainAPI() {
   if(episodeMap.isNotEmpty() || isSeriesPage || episodeNumber!=null || categoryUrl!=null){
    val responseUrl=categoryUrl?.takeIf { it.isNotBlank() } ?: u
    return newTvSeriesLoadResponse(seriesTitle,responseUrl,TvType.Anime,
-    episodeMap.values.sortedByDescending { it.episode ?: Int.MIN_VALUE }
+    episodeMap.values.sortedBy { it.episode ?: Int.MAX_VALUE }
    ){posterUrl=poster;this.plot=plot}
   }
   if(!isExplicitMovie){
