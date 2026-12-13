@@ -181,6 +181,39 @@ class XiaoBhaiProvider : MainAPI() {
         return results.values.toList()
     }
 
+    private fun posterFromSeriesPage(doc: org.jsoup.nodes.Document, base: String): String? {
+        val raw = doc.selectFirst("meta[property=og:image], meta[name=twitter:image]")?.attr("content")
+            ?.takeIf { it.isNotBlank() }
+            ?: doc.selectFirst(".bigcover img, .thumb img, .poster img, .anime-poster img, article img")?.let { image ->
+                image.attr("data-src").ifBlank { image.attr("data-lazy-src") }
+                    .ifBlank { image.attr("data-original") }.ifBlank { image.attr("src") }
+            }
+        return raw?.let { absoluteUrl(it, base) }
+            ?.takeIf { candidate ->
+                val path = runCatching { URI(candidate).path.orEmpty().lowercase() }.getOrDefault("")
+                !path.endsWith(".svg") && !path.contains("placeholder") && !path.contains("blank")
+            }
+    }
+
+    // Latest Release cards sometimes expose only a "Text Mode" link and omit
+    // their thumbnail. Resolve the linked episode's series page to recover its
+    // real poster, without changing the episode URL used for playback.
+    private suspend fun resolveEpisodePoster(episodeUrl: String): String? = withTimeoutOrNull(8_000L) {
+        val episodeDoc = app.get(episodeUrl, referer = mainUrl, timeout = 7).document
+        val seriesAnchor = episodeDoc.select("a[href*='/anime/']").firstOrNull { anchor ->
+            val target = absoluteUrl(anchor.attr("href"), episodeUrl) ?: return@firstOrNull false
+            val path = runCatching { URI(target).path.orEmpty().trim('/') }.getOrDefault("")
+            path.isNotBlank() && path != "anime"
+        } ?: return@withTimeoutOrNull posterFromSeriesPage(episodeDoc, episodeUrl)
+
+        val seriesUrl = absoluteUrl(seriesAnchor.attr("href"), episodeUrl)
+            ?: return@withTimeoutOrNull posterFromSeriesPage(episodeDoc, episodeUrl)
+        val seriesDoc = if (seriesUrl == episodeUrl) episodeDoc
+            else app.get(seriesUrl, referer = episodeUrl, timeout = 7).document
+        posterFromSeriesPage(seriesDoc, seriesUrl)
+            ?: posterFromSeriesPage(episodeDoc, episodeUrl)
+    }
+
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
         val pageUrl: String
         val doc: org.jsoup.nodes.Document
@@ -188,7 +221,32 @@ class XiaoBhaiProvider : MainAPI() {
         if (request.data == "latest" && page == 1) {
             pageUrl = "$mainUrl/"
             doc = app.get(pageUrl, referer = mainUrl).document
-            results = parseLatestEpisodes(doc, pageUrl).ifEmpty { parseCards(doc, pageUrl) }
+            val latest = parseLatestEpisodes(doc, pageUrl).ifEmpty { parseCards(doc, pageUrl) }
+            // First reuse artwork already present on the homepage (zero extra requests).
+            val posterBySeries = linkedMapOf<String, String>()
+            for (image in doc.select("img")) {
+                val poster = image.posterUrl(pageUrl) ?: continue
+                val label = image.attr("alt").ifBlank { image.attr("title") }
+                    .ifBlank { image.parent()?.text().orEmpty() }
+                val key = normalize(label)
+                if (key.length >= 3) posterBySeries.putIfAbsent(key, poster)
+            }
+            for (entry in latest) {
+                if (!entry.posterUrl.isNullOrBlank()) continue
+                val entryTitle = entry.name.orEmpty()
+                val seriesTitle = seriesTitleFromEpisode(entryTitle)
+                val key = normalize(seriesTitle)
+                val matched = posterBySeries.entries.firstOrNull { (candidate, _) ->
+                    candidate == key || candidate.contains(key) || key.contains(candidate)
+                }?.value
+                if (!matched.isNullOrBlank()) {
+                    entry.posterUrl = matched
+                } else {
+                    val recovered = resolveEpisodePoster(entry.url)
+                    if (!recovered.isNullOrBlank()) entry.posterUrl = recovered
+                }
+            }
+            results = latest
         } else {
             val data = if (request.data == "latest") "anime/?order=update&status=&type=" else request.data
             val separator = if (data.contains("?")) "&" else "?"
