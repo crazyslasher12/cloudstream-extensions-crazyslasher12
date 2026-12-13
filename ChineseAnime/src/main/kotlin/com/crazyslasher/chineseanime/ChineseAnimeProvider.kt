@@ -487,7 +487,12 @@ class ChineseAnimeProvider : MainAPI() {
             runCatching {
                 when {
                     embed.contains("rumble.com/embed/", true) -> {
-                        found = loadRumbleLinks(embed, callback) || found
+                        val direct = loadRumbleLinks(embed, callback)
+                        val native = loadExtractorWithEmission(embed, data, subtitleCallback) { link ->
+                            found = true
+                            callback(link)
+                        }
+                        found = direct || native || found
                     }
                     embed.contains("dailymotion.com", true) -> {
                         val resolved = loadDailymotionLinks(embed, subtitleCallback, callback)
