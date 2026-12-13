@@ -339,7 +339,7 @@ class DonghuaWorldProvider : MainAPI() {
   // supplied, otherwise use bounded exponential backoff instead of failing on
   // the first 429/temporary upstream error.
   var result:JSONObject?=null
-  repeat(4){ attempt ->
+  for(attempt in 0 until 4){
    val response=runCatching {
     app.post(
      endpoint,
@@ -352,7 +352,7 @@ class DonghuaWorldProvider : MainAPI() {
     val body=runCatching { response.text }.getOrDefault("")
     val parsed=runCatching { JSONObject(body) }.getOrNull()
     result=parsed?.optJSONObject("result") ?: parsed?.optJSONObject("data")
-    if(result!=null) return@repeat
+    if(result!=null) break
     val retryable=response.code==429 || response.code in 500..599
     if(!retryable) return false
     if(attempt<3){
