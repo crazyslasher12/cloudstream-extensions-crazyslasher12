@@ -252,6 +252,10 @@ jobs:
                       "/wp-json/wp/v2/types",
                       "/wp-json/wp/v2/search?search=Beyblade%20X&per_page=100",
                       "/wp-json/wp/v2/posts?search=Beyblade%20X&per_page=100",
+                      "/wp-json/wp/v2/posts?slug=beyblade-x-episode-143",
+                      "/wp-json/wp/v2/posts?search=beyblade-x-episode&per_page=100",
+                      "/wp-json/wp/v2/posts?search=143&per_page=100",
+                      "/wp-json/wp/v2/posts?per_page=100&page=1",
                   ):
                       try:
                           api_request = Request("https://chiaanimee.com" + api_path, headers={"User-Agent":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36","Accept":"application/json"})
@@ -261,6 +265,8 @@ jobs:
                               if isinstance(api_json, list):
                                   summary = [(item.get("id"),item.get("slug"),str(item.get("title"))[:100],item.get("link"),len(str(item.get("content",""))),sorted(set(int(m.group(1)) for m in re.finditer(r"(?i)beyblade-x-episode-(\d+)",str(item.get("content","")))))) for item in api_json[:30] if isinstance(item,dict)]
                               else:
+                              elif api_path.endswith("/types"):
+                                  summary = [(key,value.get("rest_base"),value.get("name")) for key,value in api_json.items() if isinstance(value,dict)]
                                   summary = str(api_json)[:500]
                               print("DIAG: ChiaAnimee WordPress API probe: " + repr((api_path,api_response.status,len(api_body),summary)))
                       except (HTTPError, URLError, TimeoutError, ValueError) as api_error:
