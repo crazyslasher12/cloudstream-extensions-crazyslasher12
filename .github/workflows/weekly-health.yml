@@ -52,9 +52,14 @@ jobs:
           from urllib.request import Request, urlopen
           from urllib.error import URLError, HTTPError
           from html.parser import HTMLParser
-          from urllib.parse import urlsplit, unquote, parse_qsl, urlencode
+          from urllib.parse import urlsplit, unquote, parse_qsl, urlencode, urljoin
           import re
           import json
+          import base64
+          import subprocess
+          import hmac
+          import hashlib
+          import time
 
           class MarkupProbe(HTMLParser):
               def __init__(self):
@@ -226,6 +231,12 @@ jobs:
                               if match:
                                   donghuazone_dailymotion_embed = match.group(0)
 
+              if label == "ChiaAnimee Beyblade X archive":
+                  episode_links = sorted(set(x for x in probe.hrefs if re.search(r"-episode-\\d+", urlsplit(x).path, re.I)))
+                  page_links = sorted(set(x for x in probe.hrefs if re.search(r"/page/\\d+/?$", urlsplit(x).path, re.I) or re.search(r"[?&](?:page|paged)=\\d+", x, re.I)))
+                  print("DIAG: ChiaAnimee Beyblade archive unique episode href count: " + str(len(episode_links)))
+                  print("DIAG: ChiaAnimee Beyblade archive episode href sample: " + repr(episode_links[:8] + episode_links[-8:]))
+                  print("DIAG: ChiaAnimee Beyblade archive pagination hrefs: " + repr(page_links[:30]))
               if label == "ChiaAnimee Beyblade X Episode 143 player page":
                   print("DEBUG ChiaAnimee archive hrefs: " + repr([x for x in probe.hrefs if "/anime/" in x][:40]))
                   print("DEBUG ChiaAnimee player attrs: " + repr(probe.player_attrs[:100]))
@@ -292,6 +303,23 @@ jobs:
                       print("DIAG: DonghuaWorld Odysee API error: " + repr(api_json.get("error"))[:700])
                   if not isinstance(api_result, dict) or not api_result.get("streaming_url"):
                       raise SystemExit("FAIL: DonghuaWorld signed Odysee embed did not return a streaming_url")
+                  stream_url = api_result["streaming_url"]
+                  stream_request = Request(stream_url, headers={
+                      "User-Agent":"Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36",
+                      "Referer":odysee_embed,"Origin":"https://odysee.com","Range":"bytes=0-1"
+                  })
+                  try:
+                      with urlopen(stream_request, timeout=30) as response:
+                          stream_status = response.status
+                          stream_type = response.headers.get("Content-Type", "")
+                          print("DIAG: DonghuaWorld Odysee stream probe status/type: " + repr((stream_status, stream_type)))
+                          if stream_status not in (200, 206):
+                              raise SystemExit("FAIL: DonghuaWorld Odysee stream URL returned HTTP " + str(stream_status))
+                  except HTTPError as stream_error:
+                      if stream_error.code in (403, 429, 503):
+                          print(f"WARN: DonghuaWorld Odysee stream temporarily blocked (HTTP {stream_error.code}); source API itself returned a streaming_url")
+                      else:
+                          raise SystemExit(f"FAIL: DonghuaWorld Odysee stream URL HTTP {stream_error.code}")
           except HTTPError as error:
               print(f"WARN: DonghuaWorld Odysee resolver diagnostic HTTP {error.code}")
           except (URLError, TimeoutError, ValueError, KeyError) as error:
@@ -332,6 +360,68 @@ jobs:
                   print("DIAG: MegaPlay direct source present: " + str(bool(source_obj) if source_obj else False))
                   if not (source_json.get("enc") or source_obj):
                       raise SystemExit("FAIL: MegaPlay source API returned neither enc nor sources")
+                  if source_json.get("enc"):
+                      script_match = re.search(r"""(?is)<script[^>]+src=["']([^"']*e1-player[^"']*)["']""", mega_html)
+                      if not script_match:
+                          raise SystemExit("FAIL: MegaPlay encrypted source had no e1-player script URL")
+                      script_url = urljoin(mega_url, script_match.group(1))
+                      script_request = Request(script_url, headers={"User-Agent":browser_ua,"Referer":mega_url})
+                      with urlopen(script_request, timeout=30) as response:
+                          player_js = response.read().decode("utf-8", errors="replace")
+                      crypto_pattern = re.compile(r"""\bconst\s+[\w$]+="((?:\\\\.|[^"\\\\])*)",[\w$]+="((?:\\\\.|[^"\\\\])*)",[\w$]+="((?:\\\\.|[^"\\\\])*)",[\w$]+=(\d+);function\s+[\w$]+\(""")
+                      crypto_match = next((m for m in crypto_pattern.finditer(player_js)
+                                           if "AES-CBC" in player_js[m.end():m.end()+2500]), None)
+                      if not crypto_match:
+                          raise SystemExit("FAIL: MegaPlay e1-player script crypto parameters were not recognized")
+                      key_text, iv_text, secret_text = [json.loads('"' + crypto_match.group(i) + '"') for i in (1,2,3)]
+                      ttl = int(crypto_match.group(4))
+                      key_bytes = key_text.encode()[:32].ljust(32, b"\\0")
+                      iv_bytes = iv_text.encode()[:16].ljust(16, b"\\0")
+                      enc_text = source_json["enc"]
+                      encrypted = base64.urlsafe_b64decode(enc_text + "=" * ((4-len(enc_text)%4)%4))
+                      decrypted_run = subprocess.run(
+                          ["openssl","enc","-d","-aes-256-cbc","-K",key_bytes.hex(),"-iv",iv_bytes.hex()],
+                          input=encrypted,stdout=subprocess.PIPE,stderr=subprocess.PIPE,check=True
+                      )
+                      decrypted_json = json.loads(decrypted_run.stdout.decode("utf-8"))
+                      media_urls = []
+                      def collect_media(value):
+                          if isinstance(value, dict):
+                              for key in ("file","url","src"):
+                                  item = value.get(key)
+                                  if isinstance(item,str) and item.startswith("http"):
+                                      media_urls.append(item)
+                              for child in value.values():
+                                  if isinstance(child,(dict,list)):
+                                      collect_media(child)
+                          elif isinstance(value,list):
+                              for child in value:
+                                  collect_media(child)
+                          elif isinstance(value,str) and value.startswith("http"):
+                              media_urls.append(value)
+                      collect_media(decrypted_json)
+                      media_urls = list(dict.fromkeys(media_urls))
+                      if not media_urls:
+                          raise SystemExit("FAIL: MegaPlay encrypted source decrypted but contained no media URLs")
+                      print("DIAG: MegaPlay decrypted media URL count: " + str(len(media_urls)))
+                      print("DIAG: MegaPlay subtitle track count: " + str(len(source_json.get("tracks") or [])))
+                      first_media = media_urls[0]
+                      path_match = re.search(r"/([a-f0-9]{32})/([a-f0-9]{32})/", urlsplit(first_media).path, re.I)
+                      if path_match and secret_text:
+                          expires = int(time.time()) + ttl
+                          message = f"{expires}|{path_match.group(1).lower()}/{path_match.group(2).lower()}"
+                          b64url = lambda data: base64.urlsafe_b64encode(data).decode().rstrip("=")
+                          token = b64url(message.encode()) + "." + b64url(hmac.new(secret_text.encode(),message.encode(),hashlib.sha256).digest())
+                          signed_media = first_media + ("&" if "?" in first_media else "?") + "token=" + token
+                          media_request = Request(signed_media, headers={"User-Agent":browser_ua,"Referer":"https://megaplay.buzz/","Range":"bytes=0-1"})
+                          try:
+                              with urlopen(media_request, timeout=30) as response:
+                                  print("DIAG: MegaPlay signed media probe status/type: " + repr((response.status,response.headers.get("Content-Type",""))))
+                          except HTTPError as media_error:
+                              if media_error.code in (403,429,503):
+                                  print(f"WARN: MegaPlay signed media temporarily blocked (HTTP {media_error.code}); decryption succeeded")
+                              else:
+                                  raise SystemExit(f"FAIL: MegaPlay signed media URL HTTP {media_error.code}")
               else:
                   print("DEBUG MegaPlay HTML without data-id: " + repr(mega_html[:3500]))
                   raise SystemExit("FAIL: MegaPlay embed page had no data-id")
