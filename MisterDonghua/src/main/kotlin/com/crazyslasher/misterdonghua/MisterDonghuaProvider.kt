@@ -365,6 +365,63 @@ class MisterDonghuaProvider : MainAPI() {
         return emitted
     }
 
+    // Dailymotion's geo player wrapper is not always recognized by the generic
+    // CloudStream extractor. Resolve its metadata endpoint directly, including
+    // the source's subtitle tracks, then retain the normal extractor as fallback.
+    private suspend fun loadDailymotionLinks(
+        candidate: String,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit
+    ): Boolean {
+        val videoId = Regex(
+            """(?i)(?:[?&]video=|/(?:video|embed/video|crawler/video)/)([kx][A-Za-z0-9]+)"""
+        ).find(candidate)?.groupValues?.getOrNull(1) ?: return false
+        val playerId = Regex(
+            """(?i)geo\.dailymotion\.com/player/([^/?#]+)"""
+        ).find(candidate)?.groupValues?.getOrNull(1)
+        val referer = if (playerId != null) {
+            "https://geo.dailymotion.com/player/$playerId.html?video=$videoId"
+        } else {
+            "https://www.dailymotion.com/embed/video/$videoId"
+        }
+        val metadataUrl = "https://www.dailymotion.com/player/metadata/video/$videoId"
+        val body = runCatching { app.get(metadataUrl, referer = referer).text }
+            .getOrNull()?.takeIf { it.isNotBlank() } ?: return false
+        val metadata = runCatching { JSONObject(body) }.getOrNull() ?: return false
+        val qualities = metadata.optJSONObject("qualities")?.optJSONArray("auto") ?: return false
+        var found = false
+        for (index in 0 until qualities.length()) {
+            val item = qualities.optJSONObject(index) ?: continue
+            val stream = item.optString("url").takeIf {
+                it.startsWith("https://") || it.startsWith("http://")
+            } ?: continue
+            if (!stream.contains(".m3u8", true)) continue
+            callback(newExtractorLink(name, "Dailymotion · Auto", stream, ExtractorLinkType.M3U8) {
+                this.referer = referer
+                quality = Qualities.Unknown.value
+            })
+            found = true
+        }
+        val subtitleData = metadata.optJSONObject("subtitles")?.optJSONObject("data")
+        if (subtitleData != null) {
+            val keys = subtitleData.keys()
+            while (keys.hasNext()) {
+                val language = keys.next()
+                val entry = subtitleData.optJSONObject(language) ?: continue
+                val urls = entry.optJSONArray("urls") ?: continue
+                for (index in 0 until urls.length()) {
+                    val subtitleUrl = urls.optString(index)
+                    if (subtitleUrl.startsWith("https://") || subtitleUrl.startsWith("http://")) {
+                        subtitleCallback(
+                            newSubtitleFile(entry.optString("label").ifBlank { language }, subtitleUrl)
+                        )
+                    }
+                }
+            }
+        }
+        return found
+    }
+
     override suspend fun loadLinks(
         data: String,
         isCasting: Boolean,
@@ -440,10 +497,19 @@ class MisterDonghuaProvider : MainAPI() {
         var loadedAny = false
         for (playerUrl in playerUrls) {
             val loaded = runCatching {
-                if (playerUrl.contains("rumble.com/embed/", true)) {
-                    loadRumbleLinks(playerUrl, callback)
-                } else {
-                    loadExtractor(
+                when {
+                    playerUrl.contains("rumble.com/embed/", true) ->
+                        loadRumbleLinks(playerUrl, callback)
+                    playerUrl.contains("dailymotion.com", true) || playerUrl.contains("dai.ly", true) -> {
+                        val resolved = loadDailymotionLinks(playerUrl, subtitleCallback, callback)
+                        resolved || loadExtractor(
+                            playerUrl,
+                            referer = data,
+                            subtitleCallback,
+                            callback
+                        )
+                    }
+                    else -> loadExtractor(
                         playerUrl,
                         referer = data,
                         subtitleCallback,
