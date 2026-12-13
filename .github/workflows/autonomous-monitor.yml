@@ -40,11 +40,15 @@ jobs:
         run: |
           python3 .github/scripts/source_monitor.py | tee monitor-output/console.txt
 
+      - name: Prepare next baseline
+        if: always()
+        run: cp monitor-output/current.json monitor-output/previous.json
+
       - name: Save latest health snapshot
         if: always()
         uses: actions/cache/save@v4
         with:
-          path: monitor-output/current.json
+          path: monitor-output/previous.json
           key: source-health-baseline-${{ runner.os }}-${{ github.run_id }}
 
       - name: Upload health report
@@ -61,12 +65,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          title="Autonomous source monitor: confirmed homepage outage"
+          title="Autonomous source monitor: source change needs review"
           existing="$(gh issue list --state open --search "$title in:title" --json number --jq '.[0].number // empty')"
           if [ -n "$existing" ]; then
             gh issue comment "$existing" --body-file monitor-output/report.md
           else
-            gh issue create --title "$title" --body-file monitor-output/report.md --label "bug"
+            gh issue create --title "$title" --body-file monitor-output/report.md
           fi
 
       - name: Report outcome
