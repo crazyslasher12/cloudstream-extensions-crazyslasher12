@@ -254,8 +254,13 @@ class MyDonghuaProvider : MainAPI() {
    val item=qualities.optJSONObject(index)?:continue
    val stream=item.optString("url").takeIf { it.startsWith("https://")||it.startsWith("http://") }?:continue
    if(!stream.contains(".m3u8",true)) continue
+   val streamHeaders=linkedMapOf("Referer" to referer)
+   Regex("""[?&]dmV1st=([^&]+)""").find(stream)
+    ?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
+    ?.let { streamHeaders["Cookie"]="v1st=$it" }
    callback(newExtractorLink(name,"Dailymotion · Auto",stream,ExtractorLinkType.M3U8){
     this.referer=referer
+    this.headers=streamHeaders
     quality=Qualities.Unknown.value
    })
    found=true
