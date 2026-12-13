@@ -275,7 +275,9 @@ class MisterDonghuaProvider : MainAPI() {
     private suspend fun resolveMirrorPage(rawValue: String, episodeUrl: String): List<String> {
         val value = rawValue.trim()
         if (value.isBlank()) return emptyList()
-        if (value.contains("rumble.com/embed/", true)) {
+        if (value.contains("rumble.com/embed/", true) ||
+            value.contains("dailymotion.com", true) || value.contains("dai.ly", true)
+        ) {
             return listOf(value.let { fixUrlNull(it) ?: it })
         }
 
