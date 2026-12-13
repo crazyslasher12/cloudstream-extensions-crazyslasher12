@@ -435,11 +435,11 @@ class DonghuaWorldProvider : MainAPI() {
    "iframe[src],iframe[data-src],video[src],source[src],a[href],button,select option,"+
     ".mirror a,.server a,.servers a,.player-list a,[data-em],[data-src],[data-url],"+
     "[data-embed],[data-hash],[data-link],[data-iframe],[data-video],[data-server],"+
-    "[data-embed-url],[data-player],[data-host],[onclick]"
+    "[data-embed-url],[data-player],[data-host],[data-id],[data-index],[data-post],[data-nume],[data-type],[data-hash],[data-content],[onclick],[role=tab]"
   ).filterNot { it.isPlayerNoise() }.forEach { e ->
    val label=(e.text()+" "+e.attr("title")+" "+e.attr("aria-label")).lowercase()
-   val playerAttrs=listOf("data-em","data-link","data-iframe","data-video","data-server","data-embed-url","data-player","data-host")
-   val inServerMenu=e.parents().any { parent ->
+   val playerAttrs=listOf("data-em","data-link","data-iframe","data-video","data-server","data-embed-url","data-player","data-host","data-id","data-index","data-post","data-nume","data-type","data-hash","data-content") + e.attributes().map { it.key }.filter { it.startsWith("data-") }
+   val inServerMenu=(listOf(e)+e.parents()).any { parent ->
     parent.hasClass("mirror") || parent.hasClass("server") || parent.hasClass("servers") || parent.hasClass("player-list")
    }
    val relevant=e.tagName() in listOf("iframe","video","source","option") || inServerMenu ||
