@@ -86,7 +86,7 @@ class XiaoBhaiProvider : MainAPI() {
             val path = runCatching { URI(url).path.orEmpty() }.getOrDefault("")
             if (!path.contains("/anime/") || path.trimEnd('/') == "/anime") continue
             val card = anchor.parents().firstOrNull {
-                it.select("img").isNotEmpty() && it.text().length in 2..900
+                it.select("img").isNotEmpty() && it.select("a[href]").size <= 3 && it.text().length in 2..900
             } ?: anchor.parent() ?: anchor
             val title = cardTitle(anchor, card)
             if (title.isBlank() || title.length > 180) continue
@@ -199,26 +199,36 @@ class XiaoBhaiProvider : MainAPI() {
             }
         }
 
+        if (heading == null && currentEpisodeUrl != null) {
+            val currentTitle = doc.selectFirst("h1")?.text().orEmpty()
+            val currentNumber = episodeNumber(currentTitle) ?: episodeNumber(currentEpisodeUrl)
+            return if (currentNumber == null) emptyList() else listOf(newEpisode(currentEpisodeUrl) {
+                name = "Episode $currentNumber"
+                episode = currentNumber
+                season = 1
+            })
+        }
+
         val root = section ?: doc
-        val found = linkedMapOf<String, Episode>()
+        val found = linkedMapOf<Int, Episode>()
         for (anchor in root.select("a[href]")) {
             val url = absoluteUrl(anchor.attr("href"), base) ?: continue
             if (!isEpisodeUrl(url)) continue
             val label = anchor.attr("title").ifBlank { anchor.text() }.trim()
             val number = episodeNumber(label) ?: episodeNumber(url) ?: continue
             if (number !in 1..5000) continue
-            found.putIfAbsent(url, newEpisode(url) {
+            found.putIfAbsent(number, newEpisode(url) {
                 name = "Episode $number"
                 episode = number
                 season = 1
             })
         }
 
-        if (currentEpisodeUrl != null && !found.containsKey(currentEpisodeUrl)) {
+        if (currentEpisodeUrl != null && found.values.none { it.data == currentEpisodeUrl }) {
             val currentDocTitle = doc.selectFirst("h1")?.text().orEmpty()
             val number = episodeNumber(currentDocTitle) ?: episodeNumber(currentEpisodeUrl)
             if (number != null) {
-                found[currentEpisodeUrl] = newEpisode(currentEpisodeUrl) {
+                found[number] = newEpisode(currentEpisodeUrl) {
                     name = "Episode $number"
                     episode = number
                     season = 1
@@ -357,6 +367,33 @@ class XiaoBhaiProvider : MainAPI() {
                 .distinct().map { control.attr(it).trim() }.filter { it.isNotBlank() }
             payloads.forEach { payload ->
                 extractFrameUrls(payload, pageUrl).forEach { candidates.add(it) }
+                val panelId = payload.trim().removePrefix("#").removePrefix(".")
+                if (panelId.matches(Regex("[A-Za-z0-9_-]{2,80}"))) {
+                    doc.getElementById(panelId)?.select(
+                        "iframe[src], iframe[data-src], iframe[data-lazy-src], video[src], video source[src], source[src]"
+                    )?.forEach { frame ->
+                        val frameUrl = frame.attr("src").ifBlank { frame.attr("data-src") }
+                            .ifBlank { frame.attr("data-lazy-src") }
+                        absoluteUrl(frameUrl, pageUrl)?.let { candidates.add(it) }
+                    }
+                }
+            }
+        }
+
+        if (hasLanguageControls && candidates.isEmpty()) {
+            doc.select(
+                "[id*=english i], [class*=english i], [id*=multi i], [class*=multi i], " +
+                    "[id*=player i], [class*=player i]"
+            ).forEach { panel ->
+                panel.select("iframe[src], iframe[data-src], iframe[data-lazy-src], video[src], video source[src], source[src]")
+                    .forEach { frame ->
+                        val raw = frame.attr("src").ifBlank { frame.attr("data-src") }
+                            .ifBlank { frame.attr("data-lazy-src") }
+                        absoluteUrl(raw, pageUrl)?.let { candidates.add(it) }
+                    }
+            }
+            if (candidates.isEmpty()) {
+                extractFrameUrls(doc.html(), pageUrl).forEach { candidates.add(it) }
             }
         }
 
