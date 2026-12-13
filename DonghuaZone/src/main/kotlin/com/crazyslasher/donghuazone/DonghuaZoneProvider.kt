@@ -539,7 +539,7 @@ class DonghuaZoneProvider : MainAPI() {
                         embed.contains("dailymotion.com", true) || embed.contains("dai.ly", true)
                     ) loadDailymotionLinks(embed, subtitleCallback, callback) else false
                     found = directDailymotion || found
-                    if (!directDailymotion && loadExtractor(embed, referer = pageUrl, subtitleCallback, callback)) {
+                    if (!directDailymotion && loadExtractorWithEmission(embed, referer = pageUrl, subtitleCallback, callback)) {
                         found = true
                     }
                 }
@@ -549,4 +549,26 @@ class DonghuaZoneProvider : MainAPI() {
         }
         return found
     }
+    /**
+     * CloudStream's loadExtractor() may return true when a host is recognised
+     * even if it emits no playable ExtractorLink. Only count actual callbacks.
+     */
+    private suspend fun loadExtractorWithEmission(
+        url: String,
+        referer: String? = null,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit
+    ): Boolean {
+        var emitted = false
+        loadExtractor(
+            url = url,
+            referer = referer,
+            subtitleCallback = subtitleCallback
+        ) {
+            emitted = true
+            callback(it)
+        }
+        return emitted
+    }
+
 }
