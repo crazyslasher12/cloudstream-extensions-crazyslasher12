@@ -53,7 +53,7 @@ jobs:
           package_count="$(find . -path '*/build/*' -type f -name '*.cs3' | wc -l | tr -d ' ')"
           test "$package_count" -eq 10 || { echo "Expected exactly 10 provider packages, found $package_count"; exit 1; }
           jq -e '
-            length == 11 and
+            length == 10 and
             ([.[].internalName] | sort == ["Anime4i","ChineseAnime","ChineseAnimeTV","DonghuaNation","DonghuaWorld","DonghuaZone","LMAnime","MisterDonghua","MyDonghua","NarulDonghua"]) and
             all(.[]; .status == 1 and .apiVersion == 1 and .fileSize > 0 and (.fileHash | startswith("sha256-")) and (.url | contains("/builds/")))
           ' build/plugins.json
