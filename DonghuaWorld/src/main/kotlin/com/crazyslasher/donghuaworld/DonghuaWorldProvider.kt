@@ -9,6 +9,7 @@ import java.net.URLDecoder
 import java.net.URLEncoder
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
+import kotlinx.coroutines.delay
 class DonghuaWorldProvider : MainAPI() {
  private fun Element.isCommunityElement():Boolean = closest(
   "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,img.avatar,img[class*='avatar'],img[id*='avatar'],img[class*='profile'],img[class*='author'],img[class*='user'],img[src*='gravatar'],img[data-src*='gravatar'],img[src*='avatar'],img[data-src*='avatar'],.sidebar,.widget_recent_comments,nav,footer"
@@ -334,16 +335,36 @@ class DonghuaWorldProvider : MainAPI() {
    "Referer" to "https://odysee.com/",
    "X-Requested-With" to "XMLHttpRequest"
   )
-  val body=runCatching {
-   app.post(
-    endpoint,
-    requestBody=payload.toRequestBody("application/json-rpc".toMediaType()),
-    headers=apiHeaders
-   ).text
-  }.getOrNull()?.takeIf { it.isNotBlank() } ?: return false
-  val json=runCatching { JSONObject(body) }.getOrNull() ?: return false
-  val result=json.optJSONObject("result") ?: json.optJSONObject("data") ?: return false
-  val stream=result.optString("streaming_url").takeIf {
+  // Odysee can throttle anonymous SDK-proxy calls. Respect Retry-After when
+  // supplied, otherwise use bounded exponential backoff instead of failing on
+  // the first 429/temporary upstream error.
+  var result:JSONObject?=null
+  repeat(4){ attempt ->
+   val response=runCatching {
+    app.post(
+     endpoint,
+     requestBody=payload.toRequestBody("application/json-rpc".toMediaType()),
+     headers=apiHeaders,
+     timeout=30
+    )
+   }.getOrNull()
+   if(response!=null){
+    val body=runCatching { response.text }.getOrDefault("")
+    val parsed=runCatching { JSONObject(body) }.getOrNull()
+    result=parsed?.optJSONObject("result") ?: parsed?.optJSONObject("data")
+    if(result!=null) return@repeat
+    val retryable=response.code==429 || response.code in 500..599
+    if(!retryable) return false
+    if(attempt<3){
+     val retryAfter=response.headers["Retry-After"]?.toLongOrNull()?.times(1000L)
+     delay((retryAfter ?: (750L shl attempt)).coerceIn(750L,12000L))
+    }
+   } else if(attempt<3){
+    delay(750L shl attempt)
+   }
+  }
+  val resolved=result ?: return false
+  val stream=resolved.optString("streaming_url").takeIf {
    (it.startsWith("https://") || it.startsWith("http://")) &&
     runCatching { URI(it).host.orEmpty().isNotBlank() }.getOrDefault(false)
   } ?: return false
