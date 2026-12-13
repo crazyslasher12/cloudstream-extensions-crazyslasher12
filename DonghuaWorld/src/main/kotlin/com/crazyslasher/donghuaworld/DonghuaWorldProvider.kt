@@ -371,7 +371,7 @@ class DonghuaWorldProvider : MainAPI() {
      val retryAfter=response.headers["Retry-After"]?.toLongOrNull()?.times(1000L)
      delay((retryAfter ?: (750L shl attempt)).coerceIn(500L,1500L))
     }
-   } else if(attempt<3){
+   } else if(attempt<1){
     delay(500L shl attempt)
    }
   }

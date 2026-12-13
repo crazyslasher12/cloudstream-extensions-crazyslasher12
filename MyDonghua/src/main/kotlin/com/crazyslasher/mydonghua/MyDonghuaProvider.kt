@@ -212,9 +212,10 @@ class MyDonghuaProvider : MainAPI() {
    if(host.isNotBlank()&&own.isNotBlank()&&host.removePrefix("www.")!=own.removePrefix("www.")) return@mapNotNull null
    val label=listOf(a.attr("title"),a.selectFirst(".ep-title,.episode-title,.title,.name")?.text().orEmpty(),a.text())
     .firstOrNull { it.isNotBlank() }?.trim().orEmpty()
-   val number=episodeNumber(href,label)?:return@mapNotNull null
+   val numberText=episodeNumberText(href,label)?:return@mapNotNull null
+    val number=numberText.toDoubleOrNull()?.toInt()?:return@mapNotNull null
    // Episode anchors may contain synopsis text; keep the display label deterministic.
-   newEpisode(href){name="Episode $number";episode=number}
+   newEpisode(href){name="Episode $numberText";episode=number}
   }
   val fallbackEpisodes=episodeDocs.flatMap { doc ->
    doc.select("a[href*='/watch/'],a[href*='-episode-'],a[href*='/episode/'],a[href*='/ep/']")
@@ -227,8 +228,9 @@ class MyDonghuaProvider : MainAPI() {
    if(host.isNotBlank()&&own.isNotBlank()&&host.removePrefix("www.")!=own.removePrefix("www.")) return@mapNotNull null
    if(href==u||href.contains("/genre")||href.contains("/page/"))return@mapNotNull null
    val label=a.attr("title").ifBlank { a.text() }.trim()
-   val number=episodeNumber(href,label)?:return@mapNotNull null
-   newEpisode(href){name="Episode $number";episode=number}
+   val numberText=episodeNumberText(href,label)?:return@mapNotNull null
+    val number=numberText.toDoubleOrNull()?.toInt()?:return@mapNotNull null
+   newEpisode(href){name="Episode $numberText";episode=number}
   }
   val eps=(rowEpisodes+fallbackEpisodes).distinctBy { it.data }
    .sortedWith(compareBy<Episode> { it.episode ?: Int.MAX_VALUE }.thenBy { it.name ?: "" })

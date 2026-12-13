@@ -135,8 +135,9 @@ class NarulDonghuaProvider : MainAPI() {
    if(!(path.contains("-episode-")||path.contains("/episode/")||path.contains("/watch/"))) return@mapNotNull null
    if(seriesSlug.isNotBlank() && path.contains("-episode-") && !path.trim('/').substringAfterLast('/').startsWith("$seriesSlug-episode-")) return@mapNotNull null
    val label=listOf(a.attr("title"),a.text(),row.text()).firstOrNull { it.isNotBlank() }?.trim().orEmpty()
-   val number=episodeNumber(href,label,row.selectFirst(".epl-num")?.text().orEmpty())?:return@mapNotNull null
-   newEpisode(href){name="Episode $number";episode=number}
+   val numberText=episodeNumberText(href,label,row.selectFirst(".epl-num")?.text().orEmpty())?:return@mapNotNull null
+    val number=numberText.toDoubleOrNull()?.toInt()?:return@mapNotNull null
+   newEpisode(href){name="Episode $numberText";episode=number}
   }
   val fallbackEpisodes=d.select("a[href*='-episode-'],a[href*='/episode/'],a[href*='/watch/']").mapNotNull { a ->
    if(isEpisodeNoise(a)) return@mapNotNull null
@@ -149,8 +150,9 @@ class NarulDonghuaProvider : MainAPI() {
    val slug=path.trim('/').substringAfterLast('/')
    if(seriesSlug.isNotBlank() && path.contains("-episode-") && !slug.startsWith("$seriesSlug-episode-")) return@mapNotNull null
    val label=a.attr("title").ifBlank { a.text() }.trim()
-   val number=episodeNumber(href,label)?:return@mapNotNull null
-   newEpisode(href){name="Episode $number";episode=number}
+   val numberText=episodeNumberText(href,label)?:return@mapNotNull null
+    val number=numberText.toDoubleOrNull()?.toInt()?:return@mapNotNull null
+   newEpisode(href){name="Episode $numberText";episode=number}
   }
   val eps=(rowEpisodes+fallbackEpisodes).distinctBy { it.data }
    .sortedWith(compareBy<Episode> { it.episode ?: Int.MAX_VALUE }.thenBy { it.name ?: "" })
