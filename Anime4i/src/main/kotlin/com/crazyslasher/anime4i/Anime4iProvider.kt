@@ -259,7 +259,7 @@ class Anime4iProvider : MainAPI() {
             // do not consistently recognise this player-wrapper URL, so resolve
             // its metadata endpoint directly before falling back to the extractor.
             val geoMatch = Regex(
-                """(?i)geo\\.dailymotion\\.com/player/([^/?#]+)\\.html\\?[^#]*[?&]video=([^&]+)"""
+                """(?i)geo\.dailymotion\.com/player/([^/?#]+)\.html\?[^#]*[?&]video=([^&]+)"""
             ).find(embed)
             if (geoMatch != null) {
                 val playerId = geoMatch.groupValues[1]
