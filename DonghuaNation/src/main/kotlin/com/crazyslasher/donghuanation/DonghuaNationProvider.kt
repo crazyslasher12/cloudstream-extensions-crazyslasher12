@@ -378,7 +378,7 @@ class DonghuaNationProvider : MainAPI() {
                 )
                 true
             } else {
-                loadExtractor(
+                loadExtractorWithEmission(
                     "https://www.dailymotion.com/video/$videoId",
                     referer = watchUrl,
                     subtitleCallback,
@@ -386,7 +386,7 @@ class DonghuaNationProvider : MainAPI() {
                 )
             }
         } catch (_: Exception) {
-            loadExtractor(
+            loadExtractorWithEmission(
                 "https://www.dailymotion.com/video/$videoId",
                 referer = watchUrl,
                 subtitleCallback,
@@ -513,7 +513,7 @@ class DonghuaNationProvider : MainAPI() {
                                 )
                             ) found = true
                         } else if (
-                            loadExtractor(embedUrl, referer = watchUrl, subtitleCallback, callback)
+                            loadExtractorWithEmission(embedUrl, referer = watchUrl, subtitleCallback, callback)
                         ) {
                             found = true
                         }
@@ -525,4 +525,26 @@ class DonghuaNationProvider : MainAPI() {
         }
         return found
     }
+    /**
+     * CloudStream's loadExtractor() may return true when a host is recognised
+     * even if it emits no playable ExtractorLink. Only count actual callbacks.
+     */
+    private suspend fun loadExtractorWithEmission(
+        url: String,
+        referer: String? = null,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit
+    ): Boolean {
+        var emitted = false
+        loadExtractor(
+            url = url,
+            referer = referer,
+            subtitleCallback = subtitleCallback
+        ) {
+            emitted = true
+            callback(it)
+        }
+        return emitted
+    }
+
 }
