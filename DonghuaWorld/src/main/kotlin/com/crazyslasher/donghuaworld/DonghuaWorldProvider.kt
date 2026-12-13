@@ -20,13 +20,21 @@ class DonghuaWorldProvider : MainAPI() {
     ) != null
 
  override var mainUrl="https://donghuaworld.live"
+ private var cachedHomeHtml:Pair<Long,String>?=null
+ private suspend fun getCachedHomeHtml():String {
+  val cached=cachedHomeHtml
+  if(cached!=null && System.currentTimeMillis()-cached.first<15_000L) return cached.second
+  val html=app.get("$mainUrl/",referer=mainUrl).text
+  cachedHomeHtml=System.currentTimeMillis() to html
+  return html
+ }
  override var name="DonghuaWorld"
  override var lang="en"
  override val hasMainPage=true
  override val hasQuickSearch=true
  override var sequentialMainPage = true
- override var sequentialMainPageDelay = 250L
- override var sequentialMainPageScrollDelay = 200L
+ override var sequentialMainPageDelay = 100L
+ override var sequentialMainPageScrollDelay = 100L
  override val supportedTypes=setOf(TvType.Anime,TvType.OVA,TvType.Movie)
  override val mainPage=mainPageOf(
         "__home_hot" to "Hot Series Update",
@@ -145,7 +153,7 @@ class DonghuaWorldProvider : MainAPI() {
     "$mainUrl/$path/page/$page/$query"
    }
   }
-  val d=app.get(u,referer=mainUrl).document
+  val d=if(section) org.jsoup.Jsoup.parse(getCachedHomeHtml(),u) else app.get(u,referer=mainUrl).document
   val items=when(p){
    "__home_hot"->homepageSectionCards(d,"Hot Series Update",u)
    "__home_latest"->homepageSectionCards(d,"Latest Release",u)
@@ -271,7 +279,7 @@ class DonghuaWorldProvider : MainAPI() {
   // An episode post must never be exposed as a movie merely because the theme
   // omitted its episode table in a particular response.
   if(episodeMap.isEmpty() && episodeNumber!=null){
-   episodeMap[u]=newEpisode(u){name="Episode $episodeNumber";episode=episodeNumber;season=1}
+   episodeMap[u]=newEpisode(u){name="Episode " + (episodeNumberText ?: episodeNumber);episode=episodeNumber;season=1}
   }
   val isExplicitMovie=Regex("""(?i)\bmovie\b""").containsMatchIn(
    d.selectFirst(".type,.anime-type,.info")?.text().orEmpty()
@@ -279,7 +287,10 @@ class DonghuaWorldProvider : MainAPI() {
   if(episodeMap.isNotEmpty() || isSeriesPage || episodeNumber!=null || categoryUrl!=null){
    val responseUrl=categoryUrl?.takeIf { it.isNotBlank() } ?: u
    return newTvSeriesLoadResponse(seriesTitle,responseUrl,TvType.Anime,
-    episodeMap.values.sortedBy { it.episode ?: Int.MAX_VALUE }
+    episodeMap.values.sortedBy {
+      Regex("""(?i)episode\s+(\d+(?:\.\d+)?)""").find(it.name.orEmpty())
+       ?.groupValues?.getOrNull(1)?.toDoubleOrNull() ?: it.episode?.toDouble() ?: Double.POSITIVE_INFINITY
+     }
    ){posterUrl=poster;this.plot=plot}
   }
   if(!isExplicitMovie){

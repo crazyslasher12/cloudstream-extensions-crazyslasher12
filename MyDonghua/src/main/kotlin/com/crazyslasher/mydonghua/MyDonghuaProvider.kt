@@ -16,13 +16,21 @@ class MyDonghuaProvider : MainAPI() {
         "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.comment-meta,.comment-content,.comment-form,.wpdiscuz,#wpdcom,.disqus,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,img.avatar,img[class*='avatar'],img[id*='avatar'],img[class*='profile'],img[class*='author'],img[class*='user'],img[src*='gravatar'],img[data-src*='gravatar'],img[src*='avatar'],img[data-src*='avatar'],.sidebar,.widget_recent_comments,footer"
     ) != null
  override var mainUrl="https://mydonghua.com"
+ private var cachedHomeHtml:Pair<Long,String>?=null
+ private suspend fun getCachedHomeHtml():String {
+  val cached=cachedHomeHtml
+  if(cached!=null && System.currentTimeMillis()-cached.first<15_000L) return cached.second
+  val html=app.get("$mainUrl/",referer=mainUrl).text
+  cachedHomeHtml=System.currentTimeMillis() to html
+  return html
+ }
  override var name="MyDonghua"
  override var lang="en"
  override val hasMainPage=true
  override val hasQuickSearch=true
  override var sequentialMainPage = true
- override var sequentialMainPageDelay = 250L
- override var sequentialMainPageScrollDelay = 200L
+ override var sequentialMainPageDelay = 100L
+ override var sequentialMainPageScrollDelay = 100L
  override val supportedTypes=setOf(TvType.Anime,TvType.OVA,TvType.Movie)
  override val mainPage=mainPageOf(
         "hot-anime" to "Hot Anime",
@@ -108,7 +116,7 @@ class MyDonghuaProvider : MainAPI() {
   val homeSections=setOf("hot-anime","latest-release","new-series","trending-series")
   if(data in homeSections){
    if(page>1)return newHomePageResponse(request.name,emptyList(),false)
-   val html=app.get("$mainUrl/",referer=mainUrl).text
+   val html=getCachedHomeHtml()
    val heading=when(data){
     "hot-anime"->"Hot Anime"
     "latest-release"->"Latest Release"
@@ -166,15 +174,15 @@ class MyDonghuaProvider : MainAPI() {
     Regex("""^\d+(?:\.\d+)?$""").matches(slug)
    return slug.startsWith("$seriesSlug-episode-") || slug.startsWith("$seriesSlug-ep-")
   }
-  fun episodeNumber(url:String,label:String):Int? =
-   Regex("""(?i)(?:episode|ep\.?)[^0-9]*(\d+(?:\.\d+)?)""").find(label)
-    ?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
-    ?: Regex("""(?i)(?:-episode-|/episode/|/ep/)(\d+(?:\.\d+)?)""").find(url)
-     ?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
-    ?: Regex("""/(\d+(?:\.\d+)?)/?$""").find(runCatching { URI(url).path.orEmpty() }.getOrDefault(""))
-     ?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
-    ?: Regex("""(?i)(?:^|[/_-])ep[-_ ]?(\d+(?:\.\d+)?)(?:[/_.-]|$)""").find(url)
-     ?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
+  fun episodeNumberText(url:String,label:String):String? =
+   Regex("""(?i)(?:episode|ep\.?)[^0-9]*(\d+(?:\.\d+)?)""").find(label)?.groupValues?.getOrNull(1)
+    ?: Regex("""(?i)(?:-episode-|/episode/|/ep/)(\d+(?:\.\d+)?)""").find(url)?.groupValues?.getOrNull(1)
+    ?: Regex("""/(\d+(?:\.\d+)?)/?$""").find(runCatching { URI(url).path.orEmpty() }.getOrDefault(""))?.groupValues?.getOrNull(1)
+    ?: Regex("""(?i)(?:^|[/_-])ep[-_ ]?(\d+(?:\.\d+)?)(?:[/_.-]|$)""").find(url)?.groupValues?.getOrNull(1)
+  fun episodeSortValue(episode:Episode):Double =
+   Regex("""(?i)episode\s+(\d+(?:\.\d+)?)""").find(episode.name.orEmpty())
+    ?.groupValues?.getOrNull(1)?.toDoubleOrNull()
+    ?: episode.episode?.toDouble() ?: Double.POSITIVE_INFINITY
   // MyDonghua paginates episode archives. CloudStream does not paginate a
   // series episode list, so collect every archive page before building it.
   val episodeDocs=mutableListOf(d)

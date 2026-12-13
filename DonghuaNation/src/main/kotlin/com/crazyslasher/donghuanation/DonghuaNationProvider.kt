@@ -24,8 +24,8 @@ class DonghuaNationProvider : MainAPI() {
     override val hasMainPage = true
     override val hasQuickSearch = true
     override var sequentialMainPage = true
-    override var sequentialMainPageDelay = 250L
-    override var sequentialMainPageScrollDelay = 200L
+    override var sequentialMainPageDelay = 100L
+    override var sequentialMainPageScrollDelay = 100L
     override val supportedTypes = setOf(TvType.Anime, TvType.OVA, TvType.Movie)
 
     // Mirror DonghuaNation's own homepage sections and their source ordering.

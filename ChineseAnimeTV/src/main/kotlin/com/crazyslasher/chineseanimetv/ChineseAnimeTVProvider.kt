@@ -16,13 +16,21 @@ class ChineseAnimeTVProvider : MainAPI() {
     ) != null
 
  override var mainUrl="https://chineseanimetv.com"
+ private var cachedHomeHtml:Pair<Long,String>?=null
+ private suspend fun getCachedHomeHtml():String {
+  val cached=cachedHomeHtml
+  if(cached!=null && System.currentTimeMillis()-cached.first<15_000L) return cached.second
+  val html=app.get("$mainUrl/",referer=mainUrl).text
+  cachedHomeHtml=System.currentTimeMillis() to html
+  return html
+ }
  override var name="ChineseAnimeTV"
  override var lang="en"
  override val hasMainPage=true
  override val hasQuickSearch=true
  override var sequentialMainPage = true
- override var sequentialMainPageDelay = 250L
- override var sequentialMainPageScrollDelay = 200L
+ override var sequentialMainPageDelay = 100L
+ override var sequentialMainPageScrollDelay = 100L
  override val supportedTypes=setOf(TvType.Anime,TvType.OVA,TvType.Movie)
  override val mainPage=mainPageOf(
         "latest-episodes" to "Latest Episodes",
@@ -161,8 +169,9 @@ class ChineseAnimeTVProvider : MainAPI() {
  override suspend fun getMainPage(page:Int,request:MainPageRequest):HomePageResponse{
   if(page>1) return newHomePageResponse(request.name,emptyList(),false)
   val homeUrl="$mainUrl/"
+  val homeHtml=if(request.data=="all-donghua") "" else getCachedHomeHtml()
   val results=when(request.data){
-   "latest-episodes" -> sectionCards(app.get(homeUrl,referer=mainUrl).text,homeUrl,"Latest Episodes")
+   "latest-episodes" -> sectionCards(homeHtml,homeUrl,"Latest Episodes")
    "popular-week" -> sectionCards(app.get(homeUrl,referer=mainUrl).text,homeUrl,"Popular This Week")
    "popular-series" -> sectionCards(app.get(homeUrl,referer=mainUrl).text,homeUrl,"Popular Series")
    "recently-added" -> sectionCards(app.get(homeUrl,referer=mainUrl).text,homeUrl,"Recently Added Donghua")

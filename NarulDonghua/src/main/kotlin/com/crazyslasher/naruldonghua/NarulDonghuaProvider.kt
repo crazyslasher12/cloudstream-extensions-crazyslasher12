@@ -22,8 +22,8 @@ class NarulDonghuaProvider : MainAPI() {
  override val hasMainPage=true
  override val hasQuickSearch=true
  override var sequentialMainPage = true
- override var sequentialMainPageDelay = 250L
- override var sequentialMainPageScrollDelay = 200L
+ override var sequentialMainPageDelay = 100L
+ override var sequentialMainPageScrollDelay = 100L
  override val supportedTypes=setOf(TvType.Anime,TvType.OVA,TvType.Movie)
  override val mainPage=mainPageOf(
         "" to "Latest Release",
@@ -105,15 +105,16 @@ class NarulDonghuaProvider : MainAPI() {
   val plot=d.selectFirst("meta[property=og:description]")?.attr("content")?:d.selectFirst(".entry-content,.description,.desc,.synopsis")?.text()
   // Parse actual episode rows, then use the URL-based fallback proven in MisterDonghua.
   // Narul slugs use hyphens after "episode"; some rows expose only a numeric label.
-  fun episodeNumber(url:String,label:String,rowNumber:String=""):Int? {
+  fun episodeNumberText(url:String,label:String,rowNumber:String=""):String? {
    val text=listOf(rowNumber,label).filter { it.isNotBlank() }.joinToString(" ")
-   return Regex("""(?i)(?:episode|ep\.?)[^0-9]*(\d+(?:\.\d+)?)""").find(text)
-    ?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
-    ?: Regex("""(?i)(?:-episode-|/episode/)(\d+(?:\.\d+)?)""").find(url)
-     ?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
-    ?: Regex("""^\s*(\d+(?:\.\d+)?)\s*$""").find(label)
-     ?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
+   return Regex("""(?i)(?:episode|ep\.?)[^0-9]*(\d+(?:\.\d+)?)""").find(text)?.groupValues?.getOrNull(1)
+    ?: Regex("""(?i)(?:-episode-|/episode/)(\d+(?:\.\d+)?)""").find(url)?.groupValues?.getOrNull(1)
+    ?: Regex("""^\s*(\d+(?:\.\d+)?)\s*$""").find(label)?.groupValues?.getOrNull(1)
   }
+  fun episodeSortValue(episode:Episode):Double =
+   Regex("""(?i)episode\s+(\d+(?:\.\d+)?)""").find(episode.name.orEmpty())
+    ?.groupValues?.getOrNull(1)?.toDoubleOrNull()
+    ?: episode.episode?.toDouble() ?: Double.POSITIVE_INFINITY
   // Do not reject a site episode list merely because its theme wraps it in <nav>.
   fun isEpisodeNoise(e:Element):Boolean = e.closest(
    "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.comment-meta,.comment-content,.comment-form,.wpdiscuz,#wpdcom,.disqus,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,img.avatar,img[class*='avatar'],img[id*='avatar'],img[class*='profile'],img[class*='author'],img[class*='user'],img[src*='gravatar'],img[data-src*='gravatar'],img[src*='avatar'],img[data-src*='avatar'],.sidebar,.widget_recent_comments,footer"
