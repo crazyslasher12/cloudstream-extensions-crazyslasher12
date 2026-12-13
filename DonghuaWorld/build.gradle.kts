@@ -1,8 +1,9 @@
-version = 7
+version = 8
 cloudstream {
- description = "DonghuaWorld catalogue and site-provided episode mirrors."
+ description = "DonghuaWorld.live catalogue and site-provided episode mirrors."
  authors = listOf("crazyslasher12")
  status = 1
  tvTypes = listOf("Anime")
  language = "en"
+ iconUrl = "https://www.google.com/s2/favicons?domain=donghuaworld.live&sz=%size%"
 }
