@@ -71,7 +71,7 @@ class XiaoBhaiProvider : MainAPI() {
         val keys = listOf("data-src", "data-lazy-src", "data-original", "data-thumb",
             "data-srcset", "data-lazy-srcset", "srcset", "src")
         val raw = keys.firstNotNullOfOrNull { key ->
-            img.attr(key).trim().takeIf { it.isNotBlank() }?.substringBefore(",")
+            image.attr(key).trim().takeIf { it.isNotBlank() }?.substringBefore(",")
                 ?.substringBefore(" ")?.takeIf {
                     !it.startsWith("data:") && !it.contains("placeholder", true) &&
                         !it.contains("blank", true) && !it.contains("no-image", true)
