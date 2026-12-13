@@ -286,7 +286,6 @@ class DonghuaZoneProvider : MainAPI() {
                 nextStart += starts.size * 100
             }
         }
-        }
 
         // Keep the current post even if the theme omits it from its related list.
         add(pageUrl, currentTitle)
