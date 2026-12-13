@@ -1,10 +1,12 @@
 package com.crazyslasher.chiaanimee
 
+import android.util.Base64
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import java.net.URI
+import java.net.URLDecoder
 import java.net.URLEncoder
 
 class ChiaAnimeeProvider : MainAPI() {
@@ -131,16 +133,26 @@ class ChiaAnimeeProvider : MainAPI() {
             ?: Regex("(?i)-(?:episode|ep)-(\\d+)").find(url)
                 ?.groupValues?.getOrNull(1)?.toIntOrNull()
 
-    private fun episodeEntries(document: org.jsoup.nodes.Document, pageUrl: String): List<Episode> {
+    private fun episodeEntries(
+        document: org.jsoup.nodes.Document,
+        pageUrl: String,
+        seriesSlug: String
+    ): List<Episode> {
         val candidates = document.select(
             ".episodelist a[href],.eplister a[href],.episode-list a[href]," +
                 ".episodes-list a[href],.ep-list a[href],.list-episode a[href]," +
                 ".anime-episode a[href],.episodes a[href],a[href*='-episode-'],a[href*='/episode/']"
-        ).ifEmpty { document.select("a[href]") }
+        )
         val out = linkedMapOf<String, Episode>()
         for (anchor in candidates) {
             val href = absolute(anchor.attr("href"), pageUrl) ?: continue
-            if (!href.startsWith(mainUrl, true) || href == pageUrl) continue
+            if (!href.startsWith(mainUrl, true) || href.trimEnd('/') == pageUrl.trimEnd('/')) continue
+            val path = runCatching { URI(href).path.orEmpty() }.getOrDefault("")
+            val slug = path.trimEnd('/').substringAfterLast('/').lowercase()
+            if (seriesSlug.isNotBlank() &&
+                !slug.startsWith("$seriesSlug-episode-") &&
+                !slug.startsWith("$seriesSlug-ep-")
+            ) continue
             val label = anchor.attr("title").ifBlank { anchor.text() }.trim()
             val number = episodeNumber(href, label) ?: continue
             if (number < 1) continue
@@ -160,22 +172,78 @@ class ChiaAnimeeProvider : MainAPI() {
             ?.text()?.trim()?.takeIf { it.isNotBlank() }
             ?: document.selectFirst("meta[property=og:title]")?.attr("content")?.trim()
             ?: pageUrl.substringAfterLast("/").replace("-", " ")
+        val pagePath = runCatching { URI(pageUrl).path.orEmpty() }.getOrDefault("")
+        val pageSlug = pagePath.trimEnd('/').substringAfterLast('/').lowercase()
         val episodePage = isEpisodeUrl(pageUrl) || episodeNumber(pageUrl, rawTitle) != null
+        val derivedSeriesSlug = Regex("""^(.*?)-(?:episode|ep)-\d+(?:\.\d+)?$""")
+            .find(pageSlug)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
+
+        // ChiaAnimee separates episode posts from show archives: episode links
+        // live at /<show>-episode-N/, while the actual catalogue is /anime/<show>/.
+        // Prefer the explicit breadcrumb/show link; never strip the episode slug
+        // into a non-existent root-level /<show>/ URL.
+        val archiveAnchor = if (episodePage) document.select("a[href*='/anime/']").firstOrNull { anchor ->
+            val href = absolute(anchor.attr("href"), pageUrl) ?: return@firstOrNull false
+            val slug = runCatching { URI(href).path.orEmpty() }.getOrDefault("")
+                .substringAfter("/anime/").trim('/').substringBefore("/")
+            val label = cleanTitle(anchor.text())
+            (derivedSeriesSlug != null && slug.equals(derivedSeriesSlug, true)) ||
+                (label.isNotBlank() && label.equals(cleanTitle(rawTitle), true))
+        } else null
+        val archiveHref = archiveAnchor?.let { absolute(it.attr("href"), pageUrl) }
+        val archiveSlug = archiveHref?.let {
+            runCatching { URI(it).path.orEmpty() }.getOrDefault("")
+                .substringAfter("/anime/").trim('/').substringBefore("/")
+        }?.takeIf { it.isNotBlank() } ?: derivedSeriesSlug
         val seriesUrl = if (episodePage) {
-            val stripped = pageUrl.replace(Regex("(?i)-episode-\\d+.*?(?=/|$)"), "")
-                .replace(Regex("(?i)-ep-\\d+.*?(?=/|$)"), "").trimEnd('/')
-            stripped.takeIf { it != pageUrl && it.startsWith(mainUrl) } ?: pageUrl
+            archiveHref ?: archiveSlug?.let { "$mainUrl/anime/$it/" } ?: pageUrl
         } else pageUrl
-        val seriesDocument = if (seriesUrl != pageUrl) {
+        val seriesDocument = if (seriesUrl.trimEnd('/') != pageUrl.trimEnd('/')) {
             runCatching { app.get(seriesUrl, referer = pageUrl).document }.getOrNull() ?: document
         } else document
+
         val seriesTitle = cleanTitle(
             seriesDocument.selectFirst("h1.entry-title,h1.post-title,h1")
-                ?.text()?.trim().orEmpty().ifBlank { rawTitle }
+                ?.text()?.trim().orEmpty().ifBlank {
+                    archiveAnchor?.text()?.trim().takeUnless { it.isNullOrBlank() } ?: rawTitle
+                }
         )
-        val episodes = (episodeEntries(seriesDocument, seriesUrl) +
-            if (seriesDocument !== document) episodeEntries(document, pageUrl) else emptyList())
-            .distinctBy { it.data }.sortedBy { it.episode ?: Int.MAX_VALUE }
+        val seriesSlug = archiveSlug ?: derivedSeriesSlug.orEmpty()
+        val episodeDocuments = mutableListOf<Pair<org.jsoup.nodes.Document, String>>()
+        episodeDocuments.add(seriesDocument to seriesUrl)
+        if (seriesDocument !== document) episodeDocuments.add(document to pageUrl)
+
+        // Some long-running shows paginate their archive. Follow only links
+        // inside this show's /anime/<slug>/ archive, with a bounded page count.
+        if (seriesSlug.isNotBlank()) {
+            val archivePath = runCatching { URI(seriesUrl).path.orEmpty().trimEnd('/') }
+                .getOrDefault("")
+            val seenPages = mutableSetOf(seriesUrl.trimEnd('/'), pageUrl.trimEnd('/'))
+            var currentDocument = seriesDocument
+            var currentUrl = seriesUrl
+            repeat(10) {
+                val nextUrl = currentDocument.select("a.next[href],a[rel=next][href],.pagination a[href],.nav-links a[href]")
+                    .asSequence()
+                    .mapNotNull { absolute(it.attr("href"), currentUrl) }
+                    .firstOrNull { candidate ->
+                        if (!candidate.startsWith(mainUrl, true)) return@firstOrNull false
+                        val uri = runCatching { URI(candidate) }.getOrNull() ?: return@firstOrNull false
+                        val path = uri.path.orEmpty().trimEnd('/')
+                        path.startsWith("$archivePath/page/") ||
+                            (path == archivePath && uri.rawQuery.orEmpty().contains(Regex("(?i)(?:paged|page)=\\d+")))
+                    } ?: return@repeat
+                if (!seenPages.add(nextUrl.trimEnd('/'))) return@repeat
+                val nextDocument = runCatching { app.get(nextUrl, referer = currentUrl).document }.getOrNull()
+                    ?: return@repeat
+                episodeDocuments.add(nextDocument to nextUrl)
+                currentDocument = nextDocument
+                currentUrl = nextUrl
+            }
+        }
+
+        val episodes = episodeDocuments.flatMap { (episodeDocument, sourceUrl) ->
+            episodeEntries(episodeDocument, sourceUrl, seriesSlug)
+        }.distinctBy { it.data }.sortedBy { it.episode ?: Int.MAX_VALUE }
             .ifEmpty {
                 if (episodePage) listOf(newEpisode(pageUrl) {
                     val number = episodeNumber(pageUrl, rawTitle)
@@ -191,16 +259,44 @@ class ChiaAnimeeProvider : MainAPI() {
             }
         val plot = seriesDocument.selectFirst(".entry-content,.description,.desc,.synopsis")
             ?.text()?.trim()
-        if (episodes.isNotEmpty()) return newTvSeriesLoadResponse(
+        if (episodes.isNotEmpty() || episodePage) return newTvSeriesLoadResponse(
             seriesTitle, seriesUrl, TvType.Anime, episodes
         ) {
             posterUrl = poster
             this.plot = plot
         }
-        return newMovieLoadResponse(seriesTitle, pageUrl, TvType.AnimeMovie, pageUrl) {
+        if (seriesDocument.selectFirst(".type,.anime-type")?.text()?.contains("movie", true) == true) {
+            return newMovieLoadResponse(seriesTitle, pageUrl, TvType.AnimeMovie, pageUrl) {
+                posterUrl = poster
+                this.plot = plot
+            }
+        }
+        return newTvSeriesLoadResponse(seriesTitle, seriesUrl, TvType.Anime, emptyList()) {
             posterUrl = poster
             this.plot = plot
         }
+    }
+
+    private fun urlsFrom(raw: String, base: String): Set<String> {
+        val variants = linkedSetOf<String>()
+        val value = raw.trim().replace("&amp;", "&").replace("\\/", "/")
+            .replace("\\u0026", "&").replace("\\u003a", ":")
+        if (value.isNotBlank()) variants.add(value)
+        runCatching { URLDecoder.decode(value, "UTF-8") }.getOrNull()?.let(variants::add)
+        runCatching { String(Base64.decode(value, Base64.DEFAULT), Charsets.UTF_8) }
+            .getOrNull()?.takeIf { it.isNotBlank() }?.let(variants::add)
+        val found = linkedSetOf<String>()
+        for (variant in variants) {
+            absolute(variant.trim().trim('"', '\'', '(', ')', '[', ']'), base)?.let(found::add)
+            Regex("""(?i)(?:https?:)?//[^\\s"'<>\\\\]+""").findAll(variant).forEach { match ->
+                absolute(match.value.trimEnd(')', ',', ';', '.', '\\'), base)?.let(found::add)
+            }
+            Regex("""(?i)(?:src|url|file|embed|link)\\s*[:=]\\s*['"]([^'"]+)['"]""")
+                .findAll(variant).forEach { match ->
+                    absolute(match.groupValues[1], base)?.let(found::add)
+                }
+        }
+        return found
     }
 
     override suspend fun loadLinks(
@@ -213,43 +309,42 @@ class ChiaAnimeeProvider : MainAPI() {
         val document = app.get(pageUrl, referer = mainUrl).document
         val candidates = linkedSetOf<String>()
         val playerSelectors = "iframe,video,source,embed,object,select option," +
-            "[data-src],[data-url],[data-embed],[data-link],[data-video],[data-server]," +
-            "[data-player],[data-iframe],[onclick]"
+            "[data-src],[data-lazy-src],[data-url],[data-embed],[data-link],[data-video]," +
+            "[data-server],[data-player],[data-iframe],[data-id],[data-type],[data-post]," +
+            "[data-nume],[onclick],.player,[id*=player],[class*=player]"
         document.select(playerSelectors).forEach { node ->
-            listOf(
-                "src", "data-src", "data-lazy-src", "data-url", "data-embed",
-                "data-link", "data-video", "data-server", "data-player",
-                "data-iframe", "value", "href", "onclick"
-            ).forEach { key ->
-                absolute(node.attr(key), pageUrl)?.let(candidates::add)
+            node.attributes().forEach { attribute ->
+                val key = attribute.key.lowercase()
+                if (key in setOf("src", "href", "value", "onclick") || key.startsWith("data-")) {
+                    candidates.addAll(urlsFrom(attribute.value, pageUrl))
+                }
             }
         }
         document.select("script").forEach { script ->
             val source = script.data().ifBlank { script.html() }
                 .replace("\\/", "/").replace("&amp;", "&")
-            Regex("""(?i)(?:https?:)?//[^\s"'<>]+""").findAll(source).forEach { match ->
-                absolute(match.value.trimEnd(')', ',', ';'), pageUrl)?.let(candidates::add)
-            }
+            candidates.addAll(urlsFrom(source, pageUrl))
         }
         var found = false
         for (embed in candidates) {
             val host = runCatching { URI(embed).host.orEmpty().lowercase() }.getOrDefault("")
             if (host.isBlank() || host.contains("chiaanimee.com")) continue
             val directType = when {
-                Regex("""(?i)\.m3u8(?:$|[?#])""").containsMatchIn(embed) -> ExtractorLinkType.M3U8
-                Regex("""(?i)\.(?:mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(embed) -> ExtractorLinkType.VIDEO
+                Regex("""(?i)\\.m3u8(?:$|[?#])""").containsMatchIn(embed) -> ExtractorLinkType.M3U8
+                Regex("""(?i)\\.(?:mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(embed) -> ExtractorLinkType.VIDEO
                 else -> null
             }
             if (directType != null) {
                 callback(newExtractorLink(name, name, embed, directType) { referer = pageUrl })
                 found = true
             } else {
-                found = runCatching {
+                val resolved = runCatching {
                     loadExtractor(embed, referer = pageUrl, subtitleCallback = subtitleCallback) {
                         callback(it)
                         found = true
                     }
-                }.getOrDefault(false) || found
+                }.getOrDefault(false)
+                found = resolved || found
             }
         }
         return found
