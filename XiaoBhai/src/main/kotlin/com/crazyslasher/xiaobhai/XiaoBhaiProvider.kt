@@ -18,10 +18,10 @@ class XiaoBhaiProvider : MainAPI() {
     override val supportedTypes = setOf(TvType.Anime, TvType.AnimeMovie, TvType.Movie)
 
     override val mainPage = listOf(
-        MainPageData("Latest Episodes", "latest", false),
-        MainPageData("Popular Today", "anime/?order=popular&status=&type=", false),
-        MainPageData("New Series", "anime/?order=added&status=&type=", false),
-        MainPageData("Movies", "anime/?order=added&status=&type=movie", false)
+        MainPageData("Latest Episodes", "latest", true),
+        MainPageData("Popular Today", "anime/?order=popular&status=&type=", true),
+        MainPageData("New Series", "anime/?order=added&status=&type=", true),
+        MainPageData("Movies", "anime/?order=added&status=&type=movie", true)
     )
 
     private fun absoluteUrl(raw: String, base: String = mainUrl): String? {
