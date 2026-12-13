@@ -116,19 +116,19 @@ class MisterDonghuaProvider : MainAPI() {
     private fun parseEpisodeNumber(numberText: String, label: String, episodeUrl: String): Int? {
         // Prefer the explicit episode title. Mister Donghua's rows can also contain
         // production IDs, quality labels and other numbers (for example [129] or 4K).
-        val explicit = Regex("""(?i)\\bepisode\\s*#?\\s*0*(\\d{1,4})\\b""")
+        val explicit = Regex("""(?i)\bepisode\\s*#?\\s*0*(\\d{1,4})\\b""")
             .find(label)?.groupValues?.getOrNull(1)?.toIntOrNull()
-            ?: Regex("""(?i)\\bep\\.?\\s*#?\\s*0*(\\d{1,4})\\b""")
+            ?: Regex("""(?i)\bep\\.?\\s*#?\\s*0*(\\d{1,4})\\b""")
                 .find(label)?.groupValues?.getOrNull(1)?.toIntOrNull()
 
-        val fromUrl = Regex("""(?i)(?:-episode-|/episode/)(0*\\d{1,4})(?:-|/|$)""")
+        val fromUrl = Regex("""(?i)(?:-episode-|/episode/)(0*\d{1,4})(?:-|/|$)""")
             .find(episodeUrl)?.groupValues?.getOrNull(1)?.toIntOrNull()
         val numericBadge = numberText.toIntOrNull()
         return listOfNotNull(explicit, fromUrl, numericBadge)
             .firstOrNull { it in 1..5000 }
     }
 
-        private fun parseEpisodes(document: org.jsoup.nodes.Document, currentUrl: String): List<Episode> {
+    private fun parseEpisodes(document: org.jsoup.nodes.Document, currentUrl: String): List<Episode> {
         val currentSlug = runCatching {
             java.net.URI(currentUrl).path.orEmpty().trim('/').substringAfterLast('/')
         }.getOrDefault("")
