@@ -559,12 +559,12 @@ class DonghuaNationProvider : MainAPI() {
                                     subtitleCallback,
                                     callback
                                 )
-                                val native = loadExtractorWithEmission(
+                                val native = if (!direct) loadExtractorWithEmission(
                                     embedUrl,
                                     referer = watchUrl,
                                     subtitleCallback,
                                     callback
-                                )
+                                ) else false
                                 if (direct || native) found = true
                             }
                             embedUrl.contains("rumble.com/embed/", true) -> {
@@ -605,13 +605,15 @@ class DonghuaNationProvider : MainAPI() {
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         var emitted = false
-        loadExtractor(
-            url = url,
-            referer = referer,
-            subtitleCallback = subtitleCallback
-        ) {
-            emitted = true
-            callback(it)
+        kotlinx.coroutines.withTimeoutOrNull(10_000L) {
+            loadExtractor(
+                url = url,
+                referer = referer,
+                subtitleCallback = subtitleCallback
+            ) {
+                emitted = true
+                callback(it)
+            }
         }
         return emitted
     }
