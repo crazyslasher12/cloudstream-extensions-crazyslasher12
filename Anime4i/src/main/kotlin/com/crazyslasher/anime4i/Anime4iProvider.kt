@@ -247,7 +247,7 @@ class Anime4iProvider : MainAPI() {
             collect(script.data().ifBlank { script.html() }.replace("\\/", "/"), pageUrl)
         }
         Regex("""(?i)https?://[^\s"'<>]+""").findAll(document.html()).forEach { match ->
-                    fixUrlNull(match.value.trimEnd(')', ',', ';', '\\'))
+            val candidate = match.value.trimEnd(')', ',', ';')
             if (isPlayer(candidate)) fixUrlNull(candidate)?.let(candidates::add)
         }
 
