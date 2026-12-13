@@ -237,17 +237,27 @@ class DonghuaZoneProvider : MainAPI() {
             "$mainUrl/feeds/posts/default?q=$encodedSeries&alt=atom&max-results=100"
         }
 
-        if (found.size < 2) {
-            runCatching {
-                val feed = Jsoup.parse(app.get(feedUrl, referer = pageUrl).text, feedUrl, Parser.xmlParser())
-                for (entry in feed.select("entry")) {
+        // The related-post panel is only a short window (often the latest few
+        // episodes), so it is never sufficient as the complete episode catalogue.
+        // Merge the Blogger Atom feed on every load and page through older entries.
+        // This is what lets long-running donghua expose episode 1 as well as latest.
+        for (startIndex in 1..501 step 100) {
+            val pageFeedUrl = feedUrl.substringBefore("&max-results=") +
+                "&max-results=100&start-index=$startIndex"
+            val pageEntries = runCatching {
+                val feedText = app.get(pageFeedUrl, referer = pageUrl).text
+                val feed = Jsoup.parse(feedText, pageFeedUrl, Parser.xmlParser())
+                feed.select("entry").mapNotNull { entry ->
                     val title = feedPostTitle(entry)
                     val href = entry.selectFirst("link[rel=alternate][href]")?.attr("href")
                         ?: entry.selectFirst("link[href]")?.attr("href")
-                        ?: continue
-                    add(href, title)
+                        ?: return@mapNotNull null
+                    href to title
                 }
-            }
+            }.getOrDefault(emptyList())
+            if (pageEntries.isEmpty()) break
+            pageEntries.forEach { (href, title) -> add(href, title) }
+            if (pageEntries.size < 100) break
         }
 
         // Keep the current post even if the theme omits it from its related list.
