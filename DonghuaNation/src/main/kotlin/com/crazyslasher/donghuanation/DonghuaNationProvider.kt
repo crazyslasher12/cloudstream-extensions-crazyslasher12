@@ -314,7 +314,7 @@ class DonghuaNationProvider : MainAPI() {
         candidate: String,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-        val embedId = Regex("""rumble\\.com/embed/(v[a-z0-9]+)""", RegexOption.IGNORE_CASE)
+        val embedId = Regex("""rumble\.com/embed/(v[a-z0-9]+)""", RegexOption.IGNORE_CASE)
             .find(candidate)?.groupValues?.getOrNull(1) ?: return false
         val requestUrl = "https://rumble.com/embedJS/u3/?request=video&ver=2&v=" +
             java.net.URLEncoder.encode(embedId, "UTF-8")
