@@ -514,10 +514,32 @@ class DonghuaWorldProvider : MainAPI() {
       else -> false
      }
      found=resolved||found
-     if(!resolved && loadExtractor(m,referer=u,subtitleCallback,callback)) found=true
+     if(!resolved && loadExtractorWithEmission(m,referer=u,subtitleCallback,callback)) found=true
     }
    }catch(_:Exception){}
   }
   return found
  }
+    /**
+     * CloudStream's loadExtractor() may return true when a host is recognised
+     * even if it emits no playable ExtractorLink. Only count actual callbacks.
+     */
+    private suspend fun loadExtractorWithEmission(
+        url: String,
+        referer: String? = null,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit
+    ): Boolean {
+        var emitted = false
+        loadExtractor(
+            url = url,
+            referer = referer,
+            subtitleCallback = subtitleCallback
+        ) {
+            emitted = true
+            callback(it)
+        }
+        return emitted
+    }
+
 }
