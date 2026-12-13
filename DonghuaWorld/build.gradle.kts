@@ -7,3 +7,7 @@ cloudstream {
  language = "en"
  iconUrl = "https://www.google.com/s2/favicons?domain=donghuaworld.live&sz=%size%"
 }
+
+dependencies {
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+}
