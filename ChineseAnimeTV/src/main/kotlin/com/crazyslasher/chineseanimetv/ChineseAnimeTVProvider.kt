@@ -358,7 +358,7 @@ class ChineseAnimeTVProvider : MainAPI() {
      val isDailymotion=lower.contains("dailymotion.com")||lower.contains("dai.ly")
      val resolved=if(isDailymotion) loadDailymotionLinks(embed,subtitleCallback,callback) else false
      found=resolved||found
-     if(!resolved && !lower.contains("youtube.com") && loadExtractorWithEmission(embed,referer=start,subtitleCallback,callback)) {
+     if(!lower.contains("youtube.com") && loadExtractorWithEmission(embed,referer=start,subtitleCallback,callback)) {
       found = true
      }
     }
