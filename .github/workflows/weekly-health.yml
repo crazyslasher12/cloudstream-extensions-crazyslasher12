@@ -173,16 +173,6 @@ jobs:
                "controls", r"(?:english|eng|multi).*sub", 1),
               ("DonghuaZone English/Multi player embed payload", "https://www.donghuazone.com/2026/09/battle-through-heavens-season-5-episode_0199801964.html",
                "control_embeds", r"(?:dailymotion|youtube|rumble|ok\\.ru|streamwish|vidhide)", 1),
-              ("ChiaAnimee homepage", "https://chiaanimee.com/",
-               "href", r"-episode-\d+", 2),
-              ("ChiaAnimee Beyblade X archive", "https://chiaanimee.com/anime/beyblade-x/",
-               "href", r"-episode-\d+", 20),
-              ("ChiaAnimee Beyblade X Episode 143 player page", "https://chiaanimee.com/beyblade-x-episode-143/",
-               "embed", r"https?://", 1),
-              ("ChiaAnimee GogoAnime player page", "https://gogoanime.me.uk/newplayer.php?mal_id=56566&ep=143&category=sub",
-               "optional_embed", r"https?://", 1),
-              ("ChiaAnimee MegaPlay player page", "https://megaplay.buzz/stream/mal/56566/143/sub?autostart=true",
-               "optional_embed", r"https?://", 1),
           ]
 
           donghuazone_dailymotion_embed = None
@@ -192,8 +182,6 @@ jobs:
                   "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
                   "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
               }
-              if label == "ChiaAnimee MegaPlay player page":
-                  request_headers["Referer"] = "https://anikoto.cz/"
               request = Request(url, headers=request_headers)
               try:
                   with urlopen(request, timeout=30) as response:
@@ -208,13 +196,6 @@ jobs:
                   print(f"WARN: {label} unavailable this run: {error}; no parser conclusion")
                   continue
 
-              if label == "ChiaAnimee GogoAnime player page":
-                  nested_player = re.search(r"""(?is)<iframe[^>]+src=["']([^"']+)""", body)
-                  nested_url = nested_player.group(1) if nested_player else ""
-                  if status != 200 or "megaplay.buzz/stream/mal/56566/143/sub" not in nested_url:
-                      raise SystemExit("FAIL: ChiaAnimee GogoAnime wrapper did not expose the expected MegaPlay iframe: " + repr((status,len(body),nested_url)))
-                  print("PASS: ChiaAnimee GogoAnime wrapper: HTTP 200, nested MegaPlay iframe discovered")
-                  continue
               if status != 200 or len(body) < 1000:
                   raise SystemExit(f"FAIL: {label} returned HTTP {status} with only {len(body)} bytes")
 
@@ -240,105 +221,6 @@ jobs:
                               if match:
                                   donghuazone_dailymotion_embed = match.group(0)
 
-              if label == "ChiaAnimee Beyblade X archive":
-                  for page_number in range(2, 6):
-                      archive_page_url = f"https://chiaanimee.com/anime/beyblade-x/page/{page_number}/"
-                      try:
-                          page_request = Request(archive_page_url, headers={"User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"})
-                          with urlopen(page_request, timeout=20) as page_response:
-                              page_body = page_response.read().decode("utf-8", errors="replace")
-                              page_probe = MarkupProbe()
-                              page_probe.feed(page_body)
-                              page_eps = sorted(set(x for x in page_probe.hrefs if re.search(r"(?i)beyblade-x-episode-\d+", urlsplit(x).path)))
-                              page_numbers = sorted({int(re.search(r"(?i)beyblade-x-episode-(\d+)", urlsplit(x).path).group(1)) for x in page_eps})
-                              print("DIAG: ChiaAnimee archive page probe: " + repr((page_number,page_response.status,len(page_eps),(page_numbers[0],page_numbers[-1]) if page_numbers else None)))
-                      except (HTTPError, URLError, TimeoutError) as page_error:
-                          print("DIAG: ChiaAnimee archive page probe unavailable: " + repr((page_number,str(page_error))))
-                  for api_path in (
-                      "/wp-json/wp/v2/types",
-                      "/wp-json/wp/v2/search?search=Beyblade%20X&per_page=100",
-                      "/wp-json/wp/v2/posts?search=Beyblade%20X&per_page=100",
-                      "/wp-json/wp/v2/posts?slug=beyblade-x-episode-143",
-                      "/wp-json/wp/v2/posts?slug=beyblade-x-episode-103",
-                      "/wp-json/wp/v2/posts?slug=beyblade-x-episode-100",
-                      "/wp-json/wp/v2/posts?slug=beyblade-x-episode-52",
-                      "/wp-json/wp/v2/posts?slug=beyblade-x-episode-1",
-                      "/wp-json/wp/v2/posts?search=Beyblade&per_page=100",
-                      "/wp-json/wp/v2/posts?search=143&per_page=100",
-                      "/wp-json/wp/v2/posts?per_page=100&page=1",
-                      "/wp-json/wp/v2/posts?per_page=100&page=2",
-                      "/wp-json/wp/v2/posts?per_page=100&page=3",
-                      "/wp-json/wp/v2/posts?per_page=100&page=4",
-                      "/wp-json/wp/v2/posts?categories=907&per_page=100&page=1",
-                      "/wp-json/wp/v2/posts?categories=907&per_page=100&page=2",
-                      "/wp-json/wp/v2/anime?slug=beyblade-x",
-                      "/wp-json/wp/v2/categories?search=Beyblade",
-                  ):
-                      try:
-                          api_request = Request("https://chiaanimee.com" + api_path, headers={"User-Agent":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36","Accept":"application/json"})
-                          with urlopen(api_request, timeout=20) as api_response:
-                              api_body = api_response.read().decode("utf-8", errors="replace")
-                              api_json = json.loads(api_body)
-                              if isinstance(api_json, list):
-                                  if api_path.endswith("/types"):
-                                      summary = [(key,value.get("rest_base"),value.get("name")) for key,value in api_json.items() if isinstance(value,dict)]
-                                  else:
-                                      records = [item for item in api_json if isinstance(item,dict)]
-                                      relevant = [item for item in records if "beyblade" in str(item.get("slug","")).lower() or "beyblade" in str(item.get("title","")).lower()]
-                                      sample = relevant[:40] if relevant else records[:8]
-                                      summary = [(item.get("id"),item.get("slug"),str(item.get("title"))[:100],item.get("link"),item.get("categories"),item.get("tags"),sorted((item.get("meta") or {}).keys()) if isinstance(item.get("meta"),dict) else []) for item in sample]
-                              elif isinstance(api_json, dict):
-                                  summary = [(key,value.get("rest_base"),value.get("name")) for key,value in api_json.items() if isinstance(value,dict)]
-                              else:
-                                  summary = str(api_json)[:500]
-                              print("DIAG: ChiaAnimee WordPress API probe: " + repr((api_path,api_response.status,len(api_body),summary)))
-                      except (HTTPError, URLError, TimeoutError, ValueError) as api_error:
-                          print("DIAG: ChiaAnimee WordPress API probe unavailable: " + repr((api_path,str(api_error))))
-                  for suffix in ("/page/2/", "/?paged=2", "/?page=2"):
-                      archive_page_url = "https://chiaanimee.com/anime/beyblade-x" + suffix
-                      try:
-                          page_request = Request(archive_page_url, headers={"User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"})
-                          with urlopen(page_request, timeout=20) as page_response:
-                              page_body = page_response.read().decode("utf-8", errors="replace")
-                              page_probe = MarkupProbe()
-                              page_probe.feed(page_body)
-                              page_eps = sorted(set(x for x in page_probe.hrefs if re.search(r"(?i)beyblade-x-episode-\d+", urlsplit(x).path)))
-                              print("DIAG: ChiaAnimee alternate archive route: " + repr((archive_page_url,page_response.status,len(page_eps),page_eps[:5])))
-                      except HTTPError as page_error:
-                          print("DIAG: ChiaAnimee alternate archive route: " + repr((archive_page_url,page_error.code,0)))
-                      except (URLError,TimeoutError) as page_error:
-                          print("WARN: ChiaAnimee alternate archive route unavailable: " + repr((archive_page_url,str(page_error))))
-                  episode_links = sorted(set(x for x in probe.hrefs if re.search(r"-episode-\d+", urlsplit(x).path, re.I)))
-                  page_links = sorted(set(x for x in probe.hrefs if re.search(r"/page/\d+/?$", urlsplit(x).path, re.I) or re.search(r"[?&](?:page|paged)=\d+", x, re.I)))
-                  print("DIAG: ChiaAnimee Beyblade archive unique episode href count: " + str(len(episode_links)))
-                  print("DIAG: ChiaAnimee Beyblade archive episode href sample: " + repr(episode_links[:8] + episode_links[-8:]))
-                  print("DIAG: ChiaAnimee Beyblade archive pagination hrefs: " + repr(page_links[:30]))
-              if label == "ChiaAnimee GogoAnime player page":
-                  print("DIAG: ChiaAnimee GogoAnime response body sample: " + repr(body[:1200]))
-                  print("DIAG: ChiaAnimee GogoAnime response title/canonical: " + repr((re.search(r"(?is)<title[^>]*>(.*?)</title>", body).group(1) if re.search(r"(?is)<title[^>]*>(.*?)</title>", body) else "", re.findall(r"""(?i)<link[^>]+rel=["']canonical["'][^>]+href=["']([^"']+)""", body)[:2])))
-              if label == "ChiaAnimee Beyblade X Episode 143 player page":
-                  player_urls = [x for x in probe.embeds if re.search(r"(?i)(megaplay|gogoanime|dailymotion|rumble|ok\\.ru|odysee|vidhide|streamwish)", x)]
-                  print("DIAG: ChiaAnimee episode player candidate embeds: " + repr(player_urls[:50]))
-                  player_attrs = [attrs for tag, attrs in probe.player_attrs if any(re.search(r"(?i)(megaplay|gogoanime|dailymotion|rumble|odysee)", str(value)) for value in attrs.values())]
-                  print("DIAG: ChiaAnimee episode player attributes: " + repr(player_attrs[:35]))
-                  script_hits = [script[:1200] for script in probe.scripts if re.search(r"(?i)(megaplay|gogoanime|dailymotion|rumble|odysee)", script)]
-                  print("DIAG: ChiaAnimee episode player script snippets: " + repr(script_hits[:8]))
-                  print("DEBUG ChiaAnimee archive hrefs: " + repr([x for x in probe.hrefs if "/anime/" in x][:40]))
-                  print("DEBUG ChiaAnimee player attrs: " + repr(probe.player_attrs[:100]))
-                  print("DEBUG ChiaAnimee embeds: " + repr(probe.embeds[:100]))
-                  print("DEBUG ChiaAnimee player scripts: " + repr([x[:1500] for x in probe.scripts if re.search(r"(?:iframe|player|video|server|dailymotion|ok\\.ru|mp4upload|streamwish|rumble|ajax)", x, re.I)][:20]))
-              if label == "ChiaAnimee GogoAnime player page":
-                  print("DEBUG GogoAnime player attrs: " + repr(probe.player_attrs[:100]))
-                  print("DEBUG GogoAnime player embeds: " + repr(probe.embeds[:100]))
-                  print("DEBUG GogoAnime player scripts: " + repr([x[:2000] for x in probe.scripts if re.search(r"(?:iframe|player|video|server|dailymotion|ok\\.ru|mp4upload|streamwish|rumble|ajax|source)", x, re.I)][:20]))
-              if label == "ChiaAnimee MegaPlay player page":
-                  print("DEBUG MegaPlay player attrs: " + repr(probe.player_attrs[:100]))
-                  print("DEBUG MegaPlay player embeds: " + repr(probe.embeds[:100]))
-                  print("DEBUG MegaPlay player scripts: " + repr([x[:2000] for x in probe.scripts if re.search(r"(?:iframe|player|video|server|dailymotion|ok\\.ru|mp4upload|streamwish|rumble|ajax|source|m3u8|mp4|e1-player)", x, re.I)][:20]))
-                  print("DEBUG MegaPlay player HTML: " + repr(body[:3500]))
-              if count < minimum and label == "ChiaAnimee homepage":
-                  print("DEBUG ChiaAnimee homepage hrefs: " + repr(probe.hrefs[:100]))
-                  print("DEBUG ChiaAnimee homepage embeds: " + repr(probe.embeds[:40]))
               if count < minimum:
                   if mode == "optional_embed":
                       print(f"WARN: {label} currently exposes no recognized streaming embed; likely source-page/player omission, not a parser verdict")
