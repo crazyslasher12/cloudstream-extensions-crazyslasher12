@@ -283,7 +283,7 @@ class DonghuaNationProvider : MainAPI() {
                 episode = number
                 season = 1
             }
-        }.distinctBy { it.data }.sortedByDescending { it.episode ?: Int.MIN_VALUE }
+        }.distinctBy { it.data }.sortedBy { it.episode ?: Int.MAX_VALUE }
 
         return newAnimeLoadResponse(title, pageUrl, TvType.Anime) {
             posterUrl = poster
