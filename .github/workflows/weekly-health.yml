@@ -306,7 +306,7 @@ jobs:
               mega_request = Request(mega_url, headers={
                   "User-Agent": browser_ua,
                   "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-                  "Referer": "https://anikoto.cz/"
+                  "Referer": "https://gogoanime.me.uk/newplayer.php?mal_id=56566&ep=143&category=sub"
               })
               with urlopen(mega_request, timeout=30) as response:
                   mega_html = response.read().decode("utf-8", errors="replace")
