@@ -3,6 +3,7 @@ import android.util.Base64
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
 import org.jsoup.nodes.Element
+import org.json.JSONObject
 import java.net.URI
 import java.net.URLEncoder
 class DonghuaWorldProvider : MainAPI() {
@@ -264,6 +265,51 @@ class DonghuaWorldProvider : MainAPI() {
   Regex("""(?:https?:)?//[^\s"'<>]+""").findAll(dec).forEach { abs(it.value,b)?.let(o::add) }
   Regex("""https?://[^\s"'<>]+""").findAll(v).forEach { abs(it.value,b)?.let(o::add) };return o
  }
+ private suspend fun loadDailymotionLinks(
+  candidate:String,
+  pageUrl:String,
+  subtitleCallback:(SubtitleFile)->Unit,
+  callback:(ExtractorLink)->Unit
+ ):Boolean {
+  val videoId=Regex("""(?i)(?:[?&]video=|/(?:video|embed/video|crawler/video)/)([kx][A-Za-z0-9]+)""")
+   .find(candidate)?.groupValues?.getOrNull(1)?:return false
+  val playerId=Regex("""(?i)geo\.dailymotion\.com/player/([^/?#]+)""")
+   .find(candidate)?.groupValues?.getOrNull(1)
+  val referer=if(playerId!=null) "https://geo.dailymotion.com/player/$playerId.html?video=$videoId"
+   else "https://www.dailymotion.com/embed/video/$videoId"
+  val metadataUrl="https://www.dailymotion.com/player/metadata/video/$videoId"
+  val body=runCatching { app.get(metadataUrl,referer=referer).text }.getOrNull()
+   ?.takeIf { it.isNotBlank() }?:return false
+  val metadata=runCatching { JSONObject(body) }.getOrNull()?:return false
+  val qualities=metadata.optJSONObject("qualities")?.optJSONArray("auto")?:return false
+  var found=false
+  for(index in 0 until qualities.length()){
+   val item=qualities.optJSONObject(index)?:continue
+   val stream=item.optString("url").takeIf { it.startsWith("https://")||it.startsWith("http://") }?:continue
+   if(!stream.contains(".m3u8",true)) continue
+   callback(newExtractorLink(name,"Dailymotion · Auto",stream,ExtractorLinkType.M3U8){
+    this.referer=referer
+    quality=Qualities.Unknown.value
+   })
+   found=true
+  }
+  val subtitleData=metadata.optJSONObject("subtitles")?.optJSONObject("data")
+  if(subtitleData!=null){
+   val keys=subtitleData.keys()
+   while(keys.hasNext()){
+    val language=keys.next()
+    val entry=subtitleData.optJSONObject(language)?:continue
+    val urls=entry.optJSONArray("urls")?:continue
+    for(index in 0 until urls.length()){
+     val subtitleUrl=urls.optString(index)
+     if(subtitleUrl.startsWith("https://")||subtitleUrl.startsWith("http://")){
+      subtitleCallback(newSubtitleFile(entry.optString("label").ifBlank { language },subtitleUrl))
+     }
+    }
+   }
+  }
+  return found
+ }
  override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(SubtitleFile)->Unit,callback:(ExtractorLink)->Unit):Boolean{
   val u=abs(data)?:return false;val d=app.get(u,referer=mainUrl).document;val mirrors=linkedSetOf<String>()
   // Donghua World exposes several independent server choices (DM Player,
@@ -332,10 +378,25 @@ class DonghuaWorldProvider : MainAPI() {
    }
   }
   var found=false
-  for(m in mirrors){if(m.contains("youtube.com")||m.contains("disqus.com"))continue
-   try{if(Regex("""\.(?:m3u8|mp4)(?:$|[?#])""",RegexOption.IGNORE_CASE).containsMatchIn(m)){
-    callback(newExtractorLink(name,name,m,if(m.contains(".m3u8"))ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO){referer=u});found=true
-   }else if(loadExtractor(m,referer=u,subtitleCallback,callback))found=true}catch(_:Exception){}
-  };return found
+  for(m in mirrors){
+   if(m.contains("youtube.com")||m.contains("disqus.com")) continue
+   try{
+    val directType=when{
+     Regex("""\\.(?:m3u8|mp4)(?:$|[?#])""",RegexOption.IGNORE_CASE).containsMatchIn(m) ->
+      if(m.contains(".m3u8",true)) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
+     else -> null
+    }
+    if(directType!=null){
+     callback(newExtractorLink(name,name,m,directType){referer=u})
+     found=true
+    }else{
+     val isDailymotion=m.contains("dailymotion.com",true)||m.contains("dai.ly",true)
+     val resolved=if(isDailymotion) loadDailymotionLinks(m,u,subtitleCallback,callback) else false
+     found=resolved||found
+     if(!resolved && loadExtractor(m,referer=u,subtitleCallback,callback)) found=true
+    }
+   }catch(_:Exception){}
+  }
+  return found
  }
 }
