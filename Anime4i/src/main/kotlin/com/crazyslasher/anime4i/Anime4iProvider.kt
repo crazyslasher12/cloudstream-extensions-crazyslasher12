@@ -202,23 +202,31 @@ class Anime4iProvider : MainAPI() {
             return value.contains(".m3u8", true) || value.contains(".mp4", true) ||
                 playerHosts.any { host.contains(it) || value.contains(it, true) }
         }
-        fun collect(raw: String, base: String) {
+        fun isSafeExternalPlayer(value: String): Boolean {
+            val host = runCatching { java.net.URI(value).host.orEmpty().lowercase() }.getOrDefault("")
+            val own = runCatching { java.net.URI(mainUrl).host.orEmpty().lowercase() }.getOrDefault("")
+            return host.isNotBlank() && host != own &&
+                listOf("doubleclick", "googlesyndication", "google-analytics", "facebook", "instagram",
+                    "twitter", "disqus", "gravatar", "adservice", "adsystem", "googleapis", "gstatic")
+                    .none { host.contains(it) }
+        }
+        fun collect(raw: String, base: String, allowExternal: Boolean = false) {
             if (raw.isBlank()) return
             val decoded = runCatching {
                 String(Base64.decode(raw, Base64.DEFAULT), Charsets.UTF_8)
             }.getOrNull().orEmpty()
             for (value in listOf(raw, decoded).filter { it.isNotBlank() }) {
                 val cleaned = value.trim().replace("\\/", "/").replace("&amp;", "&")
-                fixUrlNull(cleaned)?.takeIf { isPlayer(it) }?.let(candidates::add)
+                fixUrlNull(cleaned)?.takeIf { isPlayer(it) || (allowExternal && isSafeExternalPlayer(it)) }?.let(candidates::add)
                 val parsed = Jsoup.parse(cleaned, base)
                 parsed.select("iframe,video,source,embed,object,meta[itemprop=embedUrl]").forEach { node ->
                     listOf("src", "data-src", "data-lazy-src", "data-url", "data-embed", "content", "value")
                         .map { node.attr(it) }.filter { it.isNotBlank() }
-                        .mapNotNull { fixUrlNull(it) }.filter { isPlayer(it) }.forEach(candidates::add)
+                        .mapNotNull { fixUrlNull(it) }.filter { isPlayer(it) || (allowExternal && isSafeExternalPlayer(it)) }.forEach(candidates::add)
                 }
                 Regex("""(?i)(?:https?:)?//[^\s"'<>]+""").findAll(cleaned).forEach { match ->
                     fixUrlNull(match.value.trimEnd(')', ',', ';', '\\'))
-                        ?.takeIf { isPlayer(it) }?.let(candidates::add)
+                        ?.takeIf { isPlayer(it) || (allowExternal && isSafeExternalPlayer(it)) }?.let(candidates::add)
                 }
             }
         }
@@ -226,7 +234,7 @@ class Anime4iProvider : MainAPI() {
             "[data-em],[data-embed],[data-url],[data-link],[data-server],[data-player]," +
             "[data-iframe],[data-video],[onclick]"
         document.select(selectors).filterNot { it.isPlayerNoise() }.forEach { element ->
-            val inPlayer = element.parents().any { parent ->
+            val inPlayer = (listOf(element) + element.parents()).any { parent ->
                 parent.id().lowercase() in setOf("player", "embed", "embed_holder", "pembed") ||
                     parent.classNames().any { it.lowercase() in setOf(
                         "player", "player-embed", "video-player", "server", "servers",
@@ -240,7 +248,7 @@ class Anime4iProvider : MainAPI() {
                 listOf("src", "data-src", "data-lazy-src", "data-url", "data-embed", "data-em",
                     "data-link", "data-iframe", "data-video", "data-server", "data-player",
                     "value", "href", "onclick", "content").forEach { key ->
-                    collect(element.attr(key), pageUrl)
+                    collect(element.attr(key), pageUrl, allowExternal = true)
                 }
             }
         }
@@ -319,10 +327,9 @@ class Anime4iProvider : MainAPI() {
                         true
                     } else false
                 }.getOrDefault(false)
-                if (metadataLoaded) {
-                    found = true
-                    return@runCatching
-                }
+                if (metadataLoaded) found = true
+                // Try the native extractor too: the canonical Dailymotion URL can expose
+                // a more compatible stream when the geo HLS manifest buffers.
                 found = loadExtractorWithEmission(
                     canonicalUrl, referer = pageUrl,
                     subtitleCallback = subtitleCallback
