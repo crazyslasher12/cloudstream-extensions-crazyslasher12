@@ -3,6 +3,7 @@ import android.util.Base64
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
 import org.jsoup.nodes.Element
+import org.json.JSONObject
 import java.net.URI
 import java.net.URLEncoder
 class ChineseAnimeTVProvider : MainAPI() {
@@ -222,6 +223,50 @@ class ChineseAnimeTVProvider : MainAPI() {
   val own=runCatching { URI(mainUrl).host.orEmpty().lowercase() }.getOrDefault("")
   return host.isNotBlank() && host!=own && listOf("doubleclick","googlesyndication","google-analytics","facebook","instagram","twitter","disqus","gravatar","adservice","adsystem").none { host.contains(it) }
  }
+ private suspend fun loadDailymotionLinks(
+  candidate:String,
+  subtitleCallback:(SubtitleFile)->Unit,
+  callback:(ExtractorLink)->Unit
+ ):Boolean {
+  val videoId=Regex("""(?i)(?:[?&]video=|/(?:video|embed/video|crawler/video)/)([kx][A-Za-z0-9]+)""")
+   .find(candidate)?.groupValues?.getOrNull(1)?:return false
+  val playerId=Regex("""(?i)geo\.dailymotion\.com/player/([^/?#]+)""")
+   .find(candidate)?.groupValues?.getOrNull(1)
+  val referer=if(playerId!=null) "https://geo.dailymotion.com/player/$playerId.html?video=$videoId"
+   else "https://www.dailymotion.com/embed/video/$videoId"
+  val metadataUrl="https://www.dailymotion.com/player/metadata/video/$videoId"
+  val body=runCatching { app.get(metadataUrl,referer=referer).text }.getOrNull()
+   ?.takeIf { it.isNotBlank() }?:return false
+  val metadata=runCatching { JSONObject(body) }.getOrNull()?:return false
+  val qualities=metadata.optJSONObject("qualities")?.optJSONArray("auto")?:return false
+  var found=false
+  for(index in 0 until qualities.length()){
+   val item=qualities.optJSONObject(index)?:continue
+   val stream=item.optString("url").takeIf { it.startsWith("https://")||it.startsWith("http://") }?:continue
+   if(!stream.contains(".m3u8",true)) continue
+   callback(newExtractorLink(name,"Dailymotion · Auto",stream,ExtractorLinkType.M3U8){
+    this.referer=referer
+    quality=Qualities.Unknown.value
+   })
+   found=true
+  }
+  val subtitleData=metadata.optJSONObject("subtitles")?.optJSONObject("data")
+  if(subtitleData!=null){
+   val keys=subtitleData.keys()
+   while(keys.hasNext()){
+    val language=keys.next()
+    val entry=subtitleData.optJSONObject(language)?:continue
+    val urls=entry.optJSONArray("urls")?:continue
+    for(index in 0 until urls.length()){
+     val subtitleUrl=urls.optString(index)
+     if(subtitleUrl.startsWith("https://")||subtitleUrl.startsWith("http://")){
+      subtitleCallback(newSubtitleFile(entry.optString("label").ifBlank { language },subtitleUrl))
+     }
+    }
+   }
+  }
+  return found
+ }
  override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(SubtitleFile)->Unit,callback:(ExtractorLink)->Unit):Boolean {
   val start = abs(data) ?: return false
   val playerHosts = listOf("dailymotion.com","dai.ly","youtube.com","youtu.be","youtube-nocookie.com","rumble.com","ok.ru","odnoklassniki","filemoon","hlswish","streamwish","streamplay","gdriveplayer","drive.google","vidhide","mp4upload","dood","doodstream","streamtape","mixdrop","vidmoly","filelions","streamsb","streamhub","voe.sx","googlevideo","mega.nz","mega.co.nz","vidplay","mycloud","vidguard","streamruby","uqload","streamup","streamvid","upstream")
@@ -304,8 +349,13 @@ class ChineseAnimeTVProvider : MainAPI() {
     if (directType != null) {
      callback(newExtractorLink(name,name,embed,directType) { referer = start })
      found = true
-    } else if (!lower.contains("youtube.com") && loadExtractor(embed,referer=start,subtitleCallback,callback)) {
-     found = true
+    } else {
+     val isDailymotion=lower.contains("dailymotion.com")||lower.contains("dai.ly")
+     val resolved=if(isDailymotion) loadDailymotionLinks(embed,subtitleCallback,callback) else false
+     found=resolved||found
+     if(!resolved && !lower.contains("youtube.com") && loadExtractor(embed,referer=start,subtitleCallback,callback)) {
+      found = true
+     }
     }
    } catch (_:Exception) { }
   }
