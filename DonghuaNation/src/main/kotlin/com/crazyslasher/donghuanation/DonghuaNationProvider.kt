@@ -424,9 +424,13 @@ class DonghuaNationProvider : MainAPI() {
                 val source = sources.optJSONObject(i) ?: continue
                 val streamUrl = source.optString("src").trim()
                 val streamType = source.optString("type")
-                if (streamUrl.isBlank() ||
-                    !(streamType.contains("hls", true) || streamUrl.contains("kind=manifest", true))
-                ) continue
+                val directType = when {
+                    streamType.contains("hls", true) || streamUrl.contains(".m3u8", true) ||
+                        streamUrl.contains("kind=manifest", true) -> ExtractorLinkType.M3U8
+                    streamType.contains("mp4", true) || streamUrl.contains(".mp4", true) -> ExtractorLinkType.VIDEO
+                    else -> null
+                }
+                if (streamUrl.isBlank() || directType == null) continue
 
                 val qualityLabel = source.optString("label").ifBlank { "Auto" }
                 val displayName = if (qualityLabel.equals("Original", true)) {
@@ -440,7 +444,7 @@ class DonghuaNationProvider : MainAPI() {
                         source = name,
                         name = displayName,
                         url = streamUrl,
-                        type = ExtractorLinkType.M3U8
+                        type = directType
                     ) {
                         referer = embedUrl
                         this.headers = headers
