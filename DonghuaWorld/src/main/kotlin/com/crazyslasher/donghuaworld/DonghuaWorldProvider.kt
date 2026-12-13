@@ -94,7 +94,7 @@ class DonghuaWorldProvider : MainAPI() {
    ?:d.selectFirst("meta[property=og:title]")?.attr("content")?.trim()?.takeIf { it.isNotBlank() }?:return null
   val currentPath=runCatching { URI(u).path.orEmpty() }.getOrDefault("")
   val isSeriesPage=currentPath.contains("/series/",true)
-  val episodeNumber=Regex("""(?i)(?:-episode-|/episode/)(\\d+(?:\\.\\d+)?)""")
+  val episodeNumber=Regex("""(?i)(?:-episode-|/episode/)(\d+(?:\.\d+)?)""")
    .find(currentPath)?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
   val seriesAnchor=if(isSeriesPage) null else d.select("a[href*='/series/']").firstOrNull { a ->
    val label=cleanSeriesTitle(a.text().trim())
@@ -143,9 +143,9 @@ class DonghuaWorldProvider : MainAPI() {
      slug.startsWith("$titleSlug-") ||
      label.contains(seriesTitle,true)
     if(!belongs) continue
-    val numberMatch=Regex("""(?i)(?:episode|ep\\.?)[^0-9]*(\\d+(?:\\.\\d+)?)""")
+    val numberMatch=Regex("""(?i)(?:episode|ep\.?)[^0-9]*(\d+(?:\.\d+)?)""")
      .find("$label $path")
-     ?:Regex("""(?i)(?:-episode-|/episode/)(\\d+(?:\\.\\d+)?)""").find(path)
+     ?:Regex("""(?i)(?:-episode-|/episode/)(\d+(?:\.\d+)?)""").find(path)
     val number=numberMatch?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
      ?:listOf("data-num","data-episode","data-ep").asSequence()
       .mapNotNull { a.attr(it).toDoubleOrNull()?.toInt() }.firstOrNull()
@@ -163,7 +163,7 @@ class DonghuaWorldProvider : MainAPI() {
   if(episodeMap.isEmpty() && episodeNumber!=null){
    episodeMap[u]=newEpisode(u){name="Episode $episodeNumber";episode=episodeNumber;season=1}
   }
-  val isExplicitMovie=Regex("""(?i)\\bmovie\\b""").containsMatchIn(
+  val isExplicitMovie=Regex("""(?i)\bmovie\b""").containsMatchIn(
    d.selectFirst(".type,.anime-type,.info")?.text().orEmpty()
   ) && !isSeriesPage && episodeNumber==null
   if(episodeMap.isNotEmpty() || isSeriesPage || episodeNumber!=null || categoryUrl!=null){
