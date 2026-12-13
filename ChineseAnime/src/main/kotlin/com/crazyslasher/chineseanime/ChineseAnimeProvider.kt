@@ -3,7 +3,7 @@ package com.crazyslasher.chineseanime
 import android.util.Base64
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
-import withTimeoutOrNull
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import org.json.JSONObject
