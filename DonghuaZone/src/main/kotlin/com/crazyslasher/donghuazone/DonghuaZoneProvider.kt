@@ -9,6 +9,9 @@ import org.jsoup.nodes.Element
 import org.jsoup.parser.Parser
 import java.net.URI
 import java.net.URLEncoder
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 
 class DonghuaZoneProvider : MainAPI() {
  private fun Element.isCommunityElement():Boolean = closest(
@@ -241,10 +244,10 @@ class DonghuaZoneProvider : MainAPI() {
         // episodes), so it is never sufficient as the complete episode catalogue.
         // Merge the Blogger Atom feed on every load and page through older entries.
         // This is what lets long-running donghua expose episode 1 as well as latest.
-        for (startIndex in 1..2001 step 100) {
+         suspend fun fetchFeedPage(startIndex: Int): List<Pair<String, String>> {
             val pageFeedUrl = feedUrl.substringBefore("&max-results=") +
                 "&max-results=100&start-index=$startIndex"
-            val pageEntries = runCatching {
+            return runCatching {
                 val feedText = app.get(pageFeedUrl, referer = pageUrl).text
                 val feed = Jsoup.parse(feedText, pageFeedUrl, Parser.xmlParser())
                 feed.select("entry").mapNotNull { entry ->
@@ -255,9 +258,36 @@ class DonghuaZoneProvider : MainAPI() {
                     href to title
                 }
             }.getOrDefault(emptyList())
-            if (pageEntries.isEmpty()) break
-            pageEntries.forEach { (href, title) -> add(href, title) }
-            if (pageEntries.size < 100) break
+        }
+
+        // Fetch the first page immediately, then request older feed pages in
+        // small batches. This preserves the complete archive without waiting
+        // on up to 21 network round-trips one after another.
+        val firstPage = fetchFeedPage(1)
+        firstPage.forEach { (href, title) -> add(href, title) }
+        if (firstPage.size == 100) {
+            var nextStart = 101
+            while (nextStart <= 2001) {
+                val starts = (nextStart..minOf(nextStart + 200, 2001) step 100).toList()
+                val pages = coroutineScope {
+                    starts.map { start -> async { fetchFeedPage(start) } }.awaitAll()
+                }
+                var finished = false
+                for (pageEntries in pages) {
+                    if (pageEntries.isEmpty()) {
+                        finished = true
+                        break
+                    }
+                    pageEntries.forEach { (href, title) -> add(href, title) }
+                    if (pageEntries.size < 100) {
+                        finished = true
+                        break
+                    }
+                }
+                if (finished) break
+                nextStart += starts.size * 100
+            }
+        }
         }
 
         // Keep the current post even if the theme omits it from its related list.
