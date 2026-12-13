@@ -615,13 +615,16 @@ class ChiaAnimeeProvider : MainAPI() {
         }
 
         var found = false
-        val extracted = runCatching {
+        // Some CloudStream extractors return true when they recognize a
+        // wrapper even if they emit no ExtractorLink. Treat only an emitted
+        // link as resolved; otherwise keep walking the wrapper's nested iframe.
+        runCatching {
             loadExtractor(url, referer = referer, subtitleCallback = subtitleCallback) {
                 callback(it)
                 found = true
             }
-        }.getOrDefault(false)
-        if (extracted || found) return true
+        }
+        if (found) return true
 
         val path = runCatching { URI(url).path.orEmpty().lowercase() }.getOrDefault("")
         val isPlayerWrapper = host.contains("gogoanime") || host.contains("megaplay") ||
