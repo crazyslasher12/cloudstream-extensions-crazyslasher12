@@ -429,7 +429,7 @@ class ChiaAnimeeProvider : MainAPI() {
         }
     }
 
-    private fun emitMegaPlaySubtitles(
+    private suspend fun emitMegaPlaySubtitles(
         payload: JSONObject,
         subtitleCallback: (SubtitleFile) -> Unit
     ) {
