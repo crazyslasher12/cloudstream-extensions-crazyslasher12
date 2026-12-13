@@ -170,7 +170,17 @@ class ChineseAnimeProvider : MainAPI() {
                 Regex("(?i)\\b(?:episode|ep)\\s*[-:#]?\\s*\\d+").containsMatchIn(label)
             val isDatePermalink = Regex("/20\\d{2}/\\d{1,2}/\\d{1,2}/").containsMatchIn(href)
             if (!looksLikeEpisode && !(isDatePermalink && label.isNotBlank())) return@mapNotNull null
-            if (!belongsToSeries(label, href, expectedSeriesTitle)) return@mapNotNull null
+            // Trust explicit episode labels and episode-style URLs even when the
+            // site's post slug omits or abbreviates the series name. The strict
+            // identity check is retained for generic dated archive links, where
+            // it prevents unrelated posts from being added as episodes.
+            val explicitEpisodeLabel = Regex(
+                "(?i)\\b(?:episode|ep)\\s*[-:#]?\\s*\\d+"
+            ).containsMatchIn(label)
+            val explicitEpisodeUrl = href.contains("-episode-", true)
+            if (!explicitEpisodeLabel && !explicitEpisodeUrl &&
+                !belongsToSeries(label, href, expectedSeriesTitle)
+            ) return@mapNotNull null
             if (label.contains("Previous", true) || label.contains("Next", true)) return@mapNotNull null
             val numberText = anchor.selectFirst(".epl-num")?.text()?.trim()
             val number = numberText?.substringBefore(" ")?.toIntOrNull()
