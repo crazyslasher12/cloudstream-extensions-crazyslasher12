@@ -492,12 +492,10 @@ class ChineseAnimeProvider : MainAPI() {
                     embed.contains("dailymotion.com", true) -> {
                         val resolved = loadDailymotionLinks(embed, subtitleCallback, callback)
                         found = resolved || found
-                        if (!resolved) {
-                            found = loadExtractorWithEmission(embed, data, subtitleCallback) { link ->
-                                found = true
-                                callback(link)
-                            } || found
-                        }
+                        found = loadExtractorWithEmission(embed, data, subtitleCallback) { link ->
+                            found = true
+                            callback(link)
+                        } || found
                     }
                     else -> {
                         found = loadExtractorWithEmission(embed, data, subtitleCallback) { link ->
