@@ -509,12 +509,12 @@ class MisterDonghuaProvider : MainAPI() {
                         loadRumbleLinks(playerUrl, callback)
                     playerUrl.contains("dailymotion.com", true) || playerUrl.contains("dai.ly", true) -> {
                         val resolved = loadDailymotionLinks(playerUrl, subtitleCallback, callback)
-                        resolved || loadExtractorWithEmission(
+                        (loadExtractorWithEmission(
                             playerUrl,
                             referer = data,
                             subtitleCallback,
                             callback
-                        )
+                        ))
                     }
                     else -> loadExtractorWithEmission(
                         playerUrl,
