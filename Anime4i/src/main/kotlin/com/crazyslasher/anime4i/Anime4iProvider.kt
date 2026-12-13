@@ -215,7 +215,7 @@ class Anime4iProvider : MainAPI() {
                         .map { node.attr(it) }.filter { it.isNotBlank() }
                         .mapNotNull { fixUrlNull(it) }.filter { isPlayer(it) }.forEach(candidates::add)
                 }
-                Regex("""(?i)(?:https?:)?//[^\s"'<>\\\\]+""").findAll(cleaned).forEach { match ->
+                Regex("""(?i)(?:https?:)?//[^\s"'<>]+""").findAll(cleaned).forEach { match ->
                     fixUrlNull(match.value.trimEnd(')', ',', ';', '\\\\'))
                         ?.takeIf { isPlayer(it) }?.let(candidates::add)
                 }
