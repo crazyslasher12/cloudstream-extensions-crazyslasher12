@@ -288,10 +288,10 @@ class ChiaAnimeeProvider : MainAPI() {
         val found = linkedSetOf<String>()
         for (variant in variants) {
             absolute(variant.trim().trim('"', '\'', '(', ')', '[', ']'), base)?.let(found::add)
-            Regex("""(?i)(?:https?:)?//[^\\s"'<>\\\\]+""").findAll(variant).forEach { match ->
+            Regex("""(?i)(?:https?:)?//[^\s"'<>\\]+""").findAll(variant).forEach { match ->
                 absolute(match.value.trimEnd(')', ',', ';', '.', '\\'), base)?.let(found::add)
             }
-            Regex("""(?i)(?:src|url|file|embed|link)\\s*[:=]\\s*['"]([^'"]+)['"]""")
+            Regex("""(?i)(?:src|url|file|embed|link)\s*[:=]\s*['"]([^'"]+)['"]""")
                 .findAll(variant).forEach { match ->
                     absolute(match.groupValues[1], base)?.let(found::add)
                 }
@@ -330,8 +330,8 @@ class ChiaAnimeeProvider : MainAPI() {
             val host = runCatching { URI(embed).host.orEmpty().lowercase() }.getOrDefault("")
             if (host.isBlank() || host.contains("chiaanimee.com")) continue
             val directType = when {
-                Regex("""(?i)\\.m3u8(?:$|[?#])""").containsMatchIn(embed) -> ExtractorLinkType.M3U8
-                Regex("""(?i)\\.(?:mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(embed) -> ExtractorLinkType.VIDEO
+                Regex("""(?i)\.m3u8(?:$|[?#])""").containsMatchIn(embed) -> ExtractorLinkType.M3U8
+                Regex("""(?i)\.(?:mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(embed) -> ExtractorLinkType.VIDEO
                 else -> null
             }
             if (directType != null) {
