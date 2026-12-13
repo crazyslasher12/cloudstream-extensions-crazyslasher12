@@ -214,7 +214,7 @@ class ChineseAnimeTVProvider : MainAPI() {
  }
  private fun findUrls(v:String,b:String):Set<String>{
   val o=linkedSetOf<String>();abs(v,b)?.let(o::add)
-  val dec=runCatching { String(Base64.decode(v,Base64.DEFAULT)) }.getOrDefault("")
+  val dec=runCatching { String(Base64.decode(v,Base64.DEFAULT)) }.getOrElse { runCatching { String(Base64.decode(v,Base64.URL_SAFE or Base64.DEFAULT)) }.getOrDefault("") }
   Regex("""(?:https?:)?//[^\s"'<>]+""").findAll(dec).forEach { abs(it.value,b)?.let(o::add) }
   Regex("""https?://[^\s"'<>]+""").findAll(v).forEach { abs(it.value,b)?.let(o::add) };return o
  }
