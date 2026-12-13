@@ -186,47 +186,87 @@ class Anime4iProvider : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-        val document = app.get(data, referer = mainUrl).document
-        val embeds = linkedSetOf<String>()
-        document.select(
-            "iframe[src], iframe[data-src], video[src], video source[src], select option, " +
-                ".server a, .servers a, .mirror a, .player-list a, .player button, .server button, " +
-                ".servers button, .mirror button, .player-list button, .player-options button, " +
-                "[data-em], [data-embed], [data-url], [data-link], [data-src], " +
-                "[data-iframe], [data-video], [data-server], [data-player], [onclick]"
-        ).filterNot { it.isPlayerNoise() }.forEach { element ->
-            val raw = listOf("src", "data-src", "data-em", "data-embed", "data-url", "data-link", "data-iframe", "data-video", "data-server", "data-player", "value", "href", "onclick")
-                .firstNotNullOfOrNull { element.attr(it).trim().takeIf(String::isNotBlank) } ?: return@forEach
-            if (raw.startsWith("http", true) || raw.startsWith("//") || raw.startsWith("/")) {
-                fixUrlNull(raw)?.let { embeds.add(it) }
-            } else {
-                val decoded = runCatching { String(Base64.decode(raw, Base64.DEFAULT), Charsets.UTF_8) }.getOrNull().orEmpty()
-                listOf(decoded, raw).filter(String::isNotBlank).forEach { payload ->
-                    val parsed = Jsoup.parse(payload, data)
-                    parsed.select("iframe[src], iframe[data-src], video[src], video source[src]").forEach { frame ->
-                        val src = frame.attr("src").ifBlank { frame.attr("data-src") }
-                        if (src.isNotBlank()) fixUrlNull(src)?.let { embeds.add(it) }
-                    }
-                    Regex("""https?://[^\s"'<>]+""").findAll(payload).forEach { match ->
-                        val candidate = match.value.trimEnd(')', ';', ',')
-                        if (Regex("""(?i)(dailymotion\.com|dai\.ly|rumble\.com|ok\.ru|odnoklassniki|filemoon|streamwish|streamtape|vidhide|vidmoly|filelions|mp4upload|dood|mixdrop|voe\.sx|streamsb|streamhub|gdriveplayer|googlevideo|mega\.nz|uqload|vidplay|mycloud|vidguard|streamruby)""").containsMatchIn(candidate))
-                            fixUrlNull(candidate)?.let { embeds.add(it) }
-                    }
+        val pageUrl = fixUrlNull(data) ?: return false
+        val document = app.get(pageUrl, referer = mainUrl).document
+        val candidates = linkedSetOf<String>()
+        val playerHosts = listOf(
+            "dailymotion.com", "dai.ly", "ok.ru", "odnoklassniki", "rumble.com",
+            "filemoon", "streamwish", "streamtape", "vidhide", "vidmoly", "filelions",
+            "mp4upload", "dood", "mixdrop", "voe.sx", "streamsb", "streamhub",
+            "gdriveplayer", "googlevideo", "uqload", "vidplay", "mycloud", "vidguard",
+            "streamruby", "streamup", "streamvid", "upstream"
+        )
+        fun isPlayer(value: String): Boolean {
+            val host = runCatching { java.net.URI(value).host.orEmpty().lowercase() }.getOrDefault("")
+            return value.contains(".m3u8", true) || value.contains(".mp4", true) ||
+                playerHosts.any { host.contains(it) || value.contains(it, true) }
+        }
+        fun collect(raw: String, base: String) {
+            if (raw.isBlank()) return
+            val decoded = runCatching {
+                String(Base64.decode(raw, Base64.DEFAULT), Charsets.UTF_8)
+            }.getOrNull().orEmpty()
+            for (value in listOf(raw, decoded).filter { it.isNotBlank() }) {
+                val cleaned = value.trim().replace("\\/", "/").replace("&amp;", "&")
+                fixUrlNull(cleaned)?.takeIf { isPlayer(it) }?.let(candidates::add)
+                val parsed = Jsoup.parse(cleaned, base)
+                parsed.select("iframe,video,source,embed,object,meta[itemprop=embedUrl]").forEach { node ->
+                    listOf("src", "data-src", "data-lazy-src", "data-url", "data-embed", "content", "value")
+                        .map { node.attr(it) }.filter { it.isNotBlank() }
+                        .mapNotNull { fixUrlNull(it) }.filter { isPlayer(it) }.forEach(candidates::add)
+                }
+                Regex("""(?i)(?:https?:)?//[^\\s"'<>\\\\]+""").findAll(cleaned).forEach { match ->
+                    fixUrlNull(match.value.trimEnd(')', ',', ';', '\\\\'))
+                        ?.takeIf { isPlayer(it) }?.let(candidates::add)
                 }
             }
         }
-        Regex("""https?://[^\s"'<>]+""").findAll(document.html()).forEach { match ->
-            val candidate = match.value.trimEnd(')', ';', ',')
-            if (candidate.contains("dailymotion.com", true) || candidate.contains("geo.dailymotion.com", true) ||
-                candidate.contains("ok.ru", true) || candidate.contains("odnoklassniki.ru", true))
-                fixUrlNull(candidate)?.let { embeds.add(it) }
+        val selectors = "iframe,video,source,embed,object,select option,a[href],button," +
+            "[data-em],[data-embed],[data-url],[data-link],[data-server],[data-player]," +
+            "[data-iframe],[data-video],[onclick]"
+        document.select(selectors).filterNot { it.isPlayerNoise() }.forEach { element ->
+            val inPlayer = element.parents().any { parent ->
+                parent.id().lowercase() in setOf("player", "embed", "embed_holder", "pembed") ||
+                    parent.classNames().any { it.lowercase() in setOf(
+                        "player", "player-embed", "video-player", "server", "servers",
+                        "mirror", "player-list", "player-options", "server-tabs", "embed"
+                    ) }
+            }
+            val isFrame = element.tagName() in setOf("iframe", "video", "source", "embed", "object")
+            val isServerChoice = element.tagName() == "option" ||
+                (element.tagName() == "a" && inPlayer)
+            if (isFrame || isServerChoice || inPlayer) {
+                listOf("src", "data-src", "data-lazy-src", "data-url", "data-embed", "data-em",
+                    "data-link", "data-iframe", "data-video", "data-server", "data-player",
+                    "value", "href", "onclick", "content").forEach { key ->
+                    collect(element.attr(key), pageUrl)
+                }
+            }
         }
+        document.select("script").forEach { script ->
+            collect(script.data().ifBlank { script.html() }.replace("\\/", "/"), pageUrl)
+        }
+        Regex("""(?i)https?://[^\\s"'<>]+""").findAll(document.html()).forEach { match ->
+            val candidate = match.value.trimEnd(')', ',', ';')
+            if (isPlayer(candidate)) fixUrlNull(candidate)?.let(candidates::add)
+        }
+
         var found = false
-        for (embed in embeds) runCatching {
-            found = loadExtractor(embed, data, subtitleCallback) { link ->
+        for (embed in candidates) runCatching {
+            val directType = when {
+                Regex("""(?i)\\.m3u8(?:$|[?#])""").containsMatchIn(embed) -> ExtractorLinkType.M3U8
+                Regex("""(?i)\\.(?:mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(embed) -> ExtractorLinkType.VIDEO
+                else -> null
+            }
+            if (directType != null) {
+                callback(newExtractorLink(name, name, embed, directType) { referer = pageUrl })
                 found = true
-                callback(link)
-            } || found
+            } else {
+                found = loadExtractor(embed, referer = pageUrl, subtitleCallback = subtitleCallback) {
+                    found = true
+                    callback(it)
+                } || found
+            }
         }
         return found
     }
