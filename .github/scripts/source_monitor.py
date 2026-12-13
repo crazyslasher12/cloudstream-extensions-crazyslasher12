@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""Daily, conservative health monitor for the CloudStream source providers.
+
+This detects outages, redirects/rebrands, and catalogue/player-page structural
+changes. It deliberately does not rewrite provider code or publish a guessed
+base URL: a redirect can be temporary, regional, or anti-bot related.
+"""
+from __future__ import annotations
+import hashlib, json, os, re, sys, time
+from datetime import datetime, timezone
+from html.parser import HTMLParser
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+SOURCES = [
+    {"name":"Anime4i","home":"https://anime4i.com/","sample":"https://anime4i.com/martial-universe-season-7-episode-5-english-subtitles"},
+    {"name":"ChineseAnime","home":"https://chineseanime.in/","sample":"https://chineseanime.in/2026/12/10/jade-dynasty-season-4-episode-19-multiple-subtitle/"},
+    {"name":"ChineseAnimeTV","home":"https://chineseanimetv.com/","sample":"https://chineseanimetv.com/watch/a-good-day-to-ascend-episode-24"},
+    {"name":"DonghuaNation","home":"https://donghuanation.com/","sample":"https://donghuanation.com/watch/martial-universe-season-7-episode-5"},
+    {"name":"DonghuaWorld","home":"https://donghuaworld.live/","sample":"https://donghuaworld.live/beyond-times-gaze-episode-52/"},
+    {"name":"DonghuaZone","home":"https://www.donghuazone.com/","sample":"https://www.donghuazone.com/2026/09/battle-through-heavens-season-5-episode_0199801964.html"},
+    {"name":"LMAnime","home":"https://lmanime.com/","sample":"https://lmanime.com/jade-dynasty-episode-96/"},
+    {"name":"MisterDonghua","home":"https://misterdonghua.com/","sample":"https://misterdonghua.com/shrouding-the-heavens-episode-193-mister-donghua/"},
+    {"name":"MyDonghua","home":"https://mydonghua.com/","sample":"https://mydonghua.com/watch/a-record-of-a-mortals-journey-to-immortality.html/204"},
+    {"name":"NarulDonghua","home":"https://naruldonghua.com/","sample":"https://naruldonghua.com/perfect-world/"},
+]
+UA = "Mozilla/5.0 (compatible; CloudStreamSourceHealth/1.0; +https://github.com/crazyslasher12/cloudstream-extensions-crazyslasher12)"
+PLAYER = re.compile(r"dailymotion|rumble|youtube|ok\\.ru|vidhide|streamwish|mp4upload|streamtape|odysee|xianxia|myplayer|player-config|embed", re.I)
+
+class Probe(HTMLParser):
+    def __init__(self):
+        super().__init__(); self.hrefs=[]; self.embeds=[]; self.title=False; self.title_text=[]
+    def handle_starttag(self, tag, attrs):
+        a=dict(attrs)
+        if a.get("href"): self.hrefs.append(a["href"])
+        if tag in ("iframe","video","source") or any(k in a for k in ("data-src","data-url","data-embed")):
+            for k in ("src","data-src","data-url","data-embed"):
+                if a.get(k): self.embeds.append(a[k])
+        if tag=="title": self.title=True
+    def handle_endtag(self, tag):
+        if tag=="title": self.title=False
+    def handle_data(self, data):
+        if self.title: self.title_text.append(data.strip())
+
+def request(url):
+    req=Request(url, headers={"User-Agent":UA,"Accept":"text/html,application/xhtml+xml,*/*"})
+    try:
+        with urlopen(req, timeout=25) as r:
+            body=r.read(3_000_000).decode("utf-8","replace")
+            return {"status":r.status,"final_url":r.geturl(),"body":body,"error":None}
+    except HTTPError as e:
+        return {"status":e.code,"final_url":e.geturl(),"body":"","error":str(e)}
+    except (URLError,TimeoutError, OSError) as e:
+        return {"status":0,"final_url":url,"body":"","error":str(e)}
+
+def probe_url(url):
+    last=None
+    for attempt in range(3):
+        last=request(url)
+        if last["status"] in (200,403,429,503): break
+        if attempt<2: time.sleep(2*(attempt+1))
+    return last
+
+def inspect(source):
+    home=probe_url(source["home"]); sample=probe_url(source["sample"])
+    hp=Probe(); sp=Probe()
+    if home["body"]: hp.feed(home["body"])
+    if sample["body"]: sp.feed(sample["body"])
+    links=[x for x in hp.hrefs if x.startswith("/") or source["name"].lower() in x.lower()]
+    embeds=[x for x in sp.embeds if PLAYER.search(x)]
+    title=" ".join(hp.title_text)[:160]
+    canonical_home=re.sub(r"/+$","",home["final_url"].split("?")[0])
+    record={
+        "name":source["name"],"home_status":home["status"],"home_final":home["final_url"],
+        "sample_status":sample["status"],"sample_final":sample["final_url"],
+        "title":title,"catalogue_link_count":len(links),"player_embed_count":len(embeds),
+        "home_fingerprint":hashlib.sha256((title+"|"+str(len(links))).encode()).hexdigest()[:16],
+        "redirected":(url_host(source["home"]) != url_host(home["final_url"])),
+        "home_error":home["error"],"sample_error":sample["error"]
+    }
+    if home["status"]==200 and len(home["body"])>=1000:
+        record["state"]="HEALTHY"
+    elif home["status"] in (403,429,503) or home["status"]==0:
+        record["state"]="DEGRADED"
+    else:
+        record["state"]="BROKEN"
+    if sample["status"] in (403,429,503,0): record["sample_state"]="INCONCLUSIVE"
+    elif sample["status"]==200: record["sample_state"]="RESPONDING"
+    else: record["sample_state"]="ROUTE_CHANGED"
+    return record
+
+def url_host(url):
+    from urllib.parse import urlparse
+    return (urlparse(url).hostname or "").lower()
+
+def main():
+    os.makedirs("monitor-output",exist_ok=True)
+    results=[inspect(s) for s in SOURCES]
+    snapshot={"checked_at":datetime.now(timezone.utc).isoformat(),"providers":results}
+    with open("monitor-output/current.json","w") as f: json.dump(snapshot,f,indent=2)
+    previous=os.environ.get("PREVIOUS_SNAPSHOT","")
+    changes=[]
+    if previous and os.path.isfile(previous):
+        try:
+            old=json.load(open(previous))
+            oldmap={p["name"]:p for p in old.get("providers",[])}
+            for p in results:
+                q=oldmap.get(p["name"])
+                if q and q.get("home_final")!=p["home_final"]:
+                    changes.append(f'{p["name"]}: homepage redirect target changed from {q.get("home_final")} to {p["home_final"]}')
+                if q and q.get("state")=="HEALTHY" and p["state"]=="BROKEN":
+                    changes.append(f'{p["name"]}: homepage changed from healthy to broken')
+        except Exception as e: changes.append("Previous baseline could not be read: "+str(e))
+    hard=[p for p in results if p["state"]=="BROKEN"]
+    lines=["# Autonomous source monitor", "",f'Checked: {snapshot["checked_at"]}',"",
+           "This report checks website reachability, redirects, catalogue-link volume, and sample player-page embeds. It does not prove in-app playback/audio.",
+           "", "| Provider | Home | Sample | Catalogue links | Player embeds | State |",
+           "|---|---:|---:|---:|---:|---|"]
+    for p in results:
+        lines.append(f'| {p["name"]} | {p["home_status"]} | {p["sample_status"]} ({p["sample_state"]}) | {p["catalogue_link_count"]} | {p["player_embed_count"]} | {p["state"]} |')
+    lines += ["","## Redirect / baseline changes"]
+    lines += [f"- {x}" for x in changes] or ["- None detected."]
+    lines += ["","## Notes"]
+    for p in results:
+        if p["redirected"]: lines.append(f'- {p["name"]}: redirected to {p["home_final"]}; review before changing provider base URL.')
+        if p["state"]!="HEALTHY": lines.append(f'- {p["name"]}: {p["state"]}; HTTP {p["home_status"]}; {p["home_error"] or "inspect source manually"}.')
+        if p["sample_state"]=="ROUTE_CHANGED": lines.append(f'- {p["name"]}: sample route returned HTTP {p["sample_status"]}; sample route may have moved.')
+    with open("monitor-output/report.md","w") as f: f.write("\n".join(lines)+"\n")
+    print("\n".join(lines))
+    # 403/rate limiting/network timeouts are inconclusive, not proof of parser breakage.
+    sys.exit(1 if hard else 0)
+
+if __name__=="__main__": main()
