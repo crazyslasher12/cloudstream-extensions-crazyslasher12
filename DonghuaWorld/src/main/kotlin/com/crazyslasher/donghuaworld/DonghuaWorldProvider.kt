@@ -93,6 +93,8 @@ class DonghuaWorldProvider : MainAPI() {
   val anchors=wrapper.select("a[href*='-episode-'],a[href*='/series/']")
   val out=linkedMapOf<String,SearchResponse>()
   for(a in anchors){
+   // Exclude heading and "view all" anchors from catalogue cards.
+   if(a.closest("h1,h2,h3,h4,h5,.section-title,.widget-title,.title")!=null) continue
    if(a.isCommunityElement()) continue
    val u=abs(a.attr("href"),pageUrl)?:continue
    val path=runCatching { URI(u).path.orEmpty() }.getOrDefault("")
@@ -131,7 +133,13 @@ class DonghuaWorldProvider : MainAPI() {
    page<=1&&p.isBlank()->"$mainUrl/"
    page<=1->"$mainUrl/$p"
    p.isBlank()->"$mainUrl/page/$page/"
-   else->"$mainUrl/$p/page/$page/"
+   else->{
+    // Keep pagination in the path, ahead of query parameters.
+    val parts=p.split("?",limit=2)
+    val path=parts[0].trimEnd('/')
+    val query=parts.getOrNull(1)?.let { "?$it" }.orEmpty()
+    "$mainUrl/$path/page/$page/$query"
+   }
   }
   val d=app.get(u,referer=mainUrl).document
   val items=when(p){
@@ -164,8 +172,14 @@ class DonghuaWorldProvider : MainAPI() {
    val label=cleanSeriesTitle(a.text().trim())
    label.isNotBlank() && (rawTitle.contains(label,true) || label.contains(cleanSeriesTitle(rawTitle),true))
   } ?: d.select("a[href*='/series/']").firstOrNull()
+  // The episode page can omit its series anchor. Reconstruct the site's
+  // canonical /series/ archive from its <series>-episode-<number> slug.
+  val episodeSlug=currentPath.substringAfterLast('/').lowercase()
+  val derivedSeriesSlug=Regex("""^(.*?)-episode-\d+(?:\.\d+)?$""")
+   .find(episodeSlug)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
+  val derivedSeriesUrl=derivedSeriesSlug?.let { abs("/series/$it/",u)?.trimEnd('/') }
   val categoryUrl=if(isSeriesPage) u.trimEnd('/')
-   else abs(seriesAnchor?.attr("href").orEmpty(),u)?.trimEnd('/')
+   else abs(seriesAnchor?.attr("href").orEmpty(),u)?.trimEnd('/') ?: derivedSeriesUrl
   val seriesTitle=cleanSeriesTitle(
    seriesAnchor?.text()?.trim()?.takeIf { it.isNotBlank() }
     ?: rawTitle
