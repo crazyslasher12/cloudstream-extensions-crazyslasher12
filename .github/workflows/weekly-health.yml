@@ -266,6 +266,7 @@ jobs:
                                   summary = [(item.get("id"),item.get("slug"),str(item.get("title"))[:100],item.get("link"),len(str(item.get("content",""))),sorted(set(int(m.group(1)) for m in re.finditer(r"(?i)beyblade-x-episode-(\d+)",str(item.get("content","")))))) for item in api_json[:30] if isinstance(item,dict)]
                               elif api_path.endswith("/types"):
                                   summary = [(key,value.get("rest_base"),value.get("name")) for key,value in api_json.items() if isinstance(value,dict)]
+                              else:
                                   summary = str(api_json)[:500]
                               print("DIAG: ChiaAnimee WordPress API probe: " + repr((api_path,api_response.status,len(api_body),summary)))
                       except (HTTPError, URLError, TimeoutError, ValueError) as api_error:
