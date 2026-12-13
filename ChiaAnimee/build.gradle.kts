@@ -1,4 +1,4 @@
-version = 3
+version = 4
 cloudstream {
     description = "Japanese anime with English-subbed episodes from ChiaAnimee."
     authors = listOf("crazyslasher12")
