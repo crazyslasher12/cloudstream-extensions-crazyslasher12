@@ -368,15 +368,15 @@ jobs:
                       script_request = Request(script_url, headers={"User-Agent":browser_ua,"Referer":mega_url})
                       with urlopen(script_request, timeout=30) as response:
                           player_js = response.read().decode("utf-8", errors="replace")
-                      crypto_pattern = re.compile(r"""\bconst\s+[\w$]+="((?:\\.|[^"\\])*)",[\w$]+="((?:\\\\.|[^"\\\\])*)",[\w$]+="((?:\\\\.|[^"\\\\])*)",[\w$]+=(\d+);function\s+[\w$]+\(""")
+                      crypto_pattern = re.compile(r"""\bconst\s+[\w$]+="((?:\\.|[^"\\])*)",[\w$]+="((?:\\.|[^"\\])*)",[\w$]+="((?:\\.|[^"\\])*)",[\w$]+=(\d+);function\s+[\w$]+\(""")
                       crypto_match = next((m for m in crypto_pattern.finditer(player_js)
                                            if "AES-CBC" in player_js[m.end():m.end()+2500]), None)
                       if not crypto_match:
                           raise SystemExit("FAIL: MegaPlay e1-player script crypto parameters were not recognized")
                       key_text, iv_text, secret_text = [json.loads('"' + crypto_match.group(i) + '"') for i in (1,2,3)]
                       ttl = int(crypto_match.group(4))
-                      key_bytes = key_text.encode()[:32].ljust(32, b"\\0")
-                      iv_bytes = iv_text.encode()[:16].ljust(16, b"\\0")
+                      key_bytes = key_text.encode()[:32].ljust(32, b"\x00")
+                      iv_bytes = iv_text.encode()[:16].ljust(16, b"\x00")
                       enc_text = source_json["enc"]
                       encrypted = base64.urlsafe_b64decode(enc_text + "=" * ((4-len(enc_text)%4)%4))
                       decrypted_run = subprocess.run(
