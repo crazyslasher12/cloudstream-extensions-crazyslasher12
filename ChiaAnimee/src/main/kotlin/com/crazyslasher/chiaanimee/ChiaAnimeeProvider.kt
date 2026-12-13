@@ -311,7 +311,7 @@ class ChiaAnimeeProvider : MainAPI() {
             "streamruby"
         )
         return knownHosts.any { host.contains(it) } ||
-            Regex("""(?i)\\.(?:m3u8|mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(url) ||
+            Regex("""(?i)\.(?:m3u8|mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(url) ||
             path.contains("/embed/") || path.contains("/player/") ||
             path.contains("/stream/") || path.contains("/watch/")
     }
@@ -327,8 +327,8 @@ class ChiaAnimeeProvider : MainAPI() {
         val url = absolute(candidate, referer) ?: return false
         if (depth > 3 || !visited.add(url)) return false
         val directType = when {
-            Regex("""(?i)\\.m3u8(?:$|[?#])""").containsMatchIn(url) -> ExtractorLinkType.M3U8
-            Regex("""(?i)\\.(?:mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(url) -> ExtractorLinkType.VIDEO
+            Regex("""(?i)\.m3u8(?:$|[?#])""").containsMatchIn(url) -> ExtractorLinkType.M3U8
+            Regex("""(?i)\.(?:mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(url) -> ExtractorLinkType.VIDEO
             else -> null
         }
         if (directType != null) {
