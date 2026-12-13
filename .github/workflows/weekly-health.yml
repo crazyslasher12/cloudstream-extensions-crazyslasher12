@@ -259,7 +259,7 @@ jobs:
                               api_body = api_response.read().decode("utf-8", errors="replace")
                               api_json = json.loads(api_body)
                               if isinstance(api_json, list):
-                                  summary = [(item.get("id"),item.get("slug"),(item.get("title") or {}).get("rendered"),item.get("link"),len((item.get("content") or {}).get("rendered","")),sorted(set(int(m.group(1)) for m in re.finditer(r"(?i)beyblade-x-episode-(\d+)",(item.get("content") or {}).get("rendered",""))))) for item in api_json[:30] if isinstance(item,dict)]
+                                  summary = [(item.get("id"),item.get("slug"),str(item.get("title"))[:100],item.get("link"),len(str(item.get("content",""))),sorted(set(int(m.group(1)) for m in re.finditer(r"(?i)beyblade-x-episode-(\d+)",str(item.get("content","")))))) for item in api_json[:30] if isinstance(item,dict)]
                               else:
                                   summary = str(api_json)[:500]
                               print("DIAG: ChiaAnimee WordPress API probe: " + repr((api_path,api_response.status,len(api_body),summary)))
