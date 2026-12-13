@@ -316,7 +316,7 @@ class MyDonghuaProvider : MainAPI() {
      val isDailymotion=m.contains("dailymotion.com",true)||m.contains("dai.ly",true)
      val resolved=if(isDailymotion) loadDailymotionLinks(m,subtitleCallback,callback) else false
      found=resolved||found
-     if(!resolved && loadExtractorWithEmission(m,referer=u,subtitleCallback,callback)) found=true
+     if(loadExtractorWithEmission(m,referer=u,subtitleCallback,callback)) found=true
     }
    }catch(_:Exception){}
   }
