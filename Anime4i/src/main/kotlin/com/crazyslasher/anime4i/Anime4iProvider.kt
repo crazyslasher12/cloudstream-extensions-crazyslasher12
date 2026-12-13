@@ -46,11 +46,11 @@ class Anime4iProvider : MainAPI() {
         val anchor = if (tagName() == "a") this else selectFirst("a[href]") ?: return null
         val href = fixUrlNull(anchor.attr("href")) ?: return null
         if (!href.startsWith(mainUrl, true) || href.contains("/genre/") || href.contains("/tag/")) return null
-        val title = anchor.attr("title").ifBlank { anchor.text() }.replace(Regex("\s+"), " ").trim()
+        val title = anchor.attr("title").ifBlank { anchor.text() }.replace(Regex("\\s+"), " ").trim()
         if (title.isBlank() || title.length < 2) return null
         val cleanTitle = title
-            .replace(Regex("(?i)^((ONA|OVA|Completed)\s+)?Ep\s+\\d+\s+"), "")
-            .replace(Regex("(?i)\s+Episode\s+\\d+\s+English Subtitles$"), "").trim()
+            .replace(Regex("(?i)^((ONA|OVA|Completed)\\s+)?Ep\\s+\\d+\\s+"), "")
+            .replace(Regex("(?i)\\s+Episode\\s+\\d+\\s+English Subtitles$"), "").trim()
         if (cleanTitle.isBlank()) return null
         val isMovie = title.contains("Movie", true) ||
             anchor.closest("article")?.text()?.contains("Movie", true) == true
@@ -104,8 +104,8 @@ class Anime4iProvider : MainAPI() {
     }
 
     private fun episodeNumber(url: String, label: String): Int? =
-        Regex("(?i)episode[-\s]*(\\d+)").find("$url $label")?.groupValues?.get(1)?.toIntOrNull()
-            ?: Regex("(?i)(?:^|\s)Ep\s*(\\d+)").find(label)?.groupValues?.get(1)?.toIntOrNull()
+        Regex("(?i)episode[-\\s]*(\\d+)").find("$url $label")?.groupValues?.get(1)?.toIntOrNull()
+            ?: Regex("(?i)(?:^|\\s)Ep\\s*(\\d+)").find(label)?.groupValues?.get(1)?.toIntOrNull()
 
     private fun parseEpisodes(document: Document, seriesUrl: String): List<Episode> {
         val seriesSlug = runCatching {
@@ -129,7 +129,7 @@ class Anime4iProvider : MainAPI() {
             val href = fixUrlNull(a.attr("href")) ?: return@mapNotNull null
             if (!href.startsWith(mainUrl, true)) return@mapNotNull null
             if (usingFallback && !belongsToSeries(href)) return@mapNotNull null
-            val label = a.attr("title").ifBlank { a.text() }.replace(Regex("\s+"), " ").trim()
+            val label = a.attr("title").ifBlank { a.text() }.replace(Regex("\\s+"), " ").trim()
             val number = episodeNumber(href, label) ?: return@mapNotNull null
             if (!href.contains("episode", true) && !label.contains("episode", true) && !label.startsWith("Ep ", true)) return@mapNotNull null
             newEpisode(href) {
@@ -153,12 +153,12 @@ class Anime4iProvider : MainAPI() {
     override suspend fun load(url: String): LoadResponse {
         val document = app.get(url, referer = mainUrl).document
         val episodePost = Regex("(?i)-episode-\\d+").containsMatchIn(url) ||
-            Regex("(?i)Episode\s+\\d+").containsMatchIn(title(document))
+            Regex("(?i)Episode\\s+\\d+").containsMatchIn(title(document))
         val seriesUrl = if (episodePost) findSeriesUrl(document, url) else url
         val seriesDocument = if (seriesUrl != url)
             runCatching { app.get(seriesUrl, referer = url).document }.getOrNull() ?: document
         else document
-        val seriesTitle = title(seriesDocument).replace(Regex("(?i)\s+Episode\s+\\d+.*$"), "").trim()
+        val seriesTitle = title(seriesDocument).replace(Regex("(?i)\\s+Episode\\s+\\d+.*$"), "").trim()
         val episodes = parseEpisodes(seriesDocument, seriesUrl).ifEmpty {
             if (episodePost) {
                 val number = episodeNumber(url, title(document))
@@ -215,8 +215,8 @@ class Anime4iProvider : MainAPI() {
                         .map { node.attr(it) }.filter { it.isNotBlank() }
                         .mapNotNull { fixUrlNull(it) }.filter { isPlayer(it) }.forEach(candidates::add)
                 }
-                Regex("""(?i)(?:https?:)?//[^\s"'<>]+""").findAll(cleaned).forEach { match ->
-                    fixUrlNull(match.value.trimEnd(')', ',', ';', '\\\\'))
+                Regex("""(?i)(?:https?:)?//[^\\s"'<>]+""").findAll(cleaned).forEach { match ->
+                    fixUrlNull(match.value.trimEnd(')', ',', ';', '\\'))
                         ?.takeIf { isPlayer(it) }?.let(candidates::add)
                 }
             }
@@ -246,8 +246,8 @@ class Anime4iProvider : MainAPI() {
         document.select("script").forEach { script ->
             collect(script.data().ifBlank { script.html() }.replace("\\/", "/"), pageUrl)
         }
-        Regex("""(?i)https?://[^\s"'<>]+""").findAll(document.html()).forEach { match ->
-            val candidate = match.value.trimEnd(')', ',', ';')
+        Regex("""(?i)https?://[^\\s"'<>]+""").findAll(document.html()).forEach { match ->
+                    fixUrlNull(match.value.trimEnd(')', ',', ';', '\\'))
             if (isPlayer(candidate)) fixUrlNull(candidate)?.let(candidates::add)
         }
 
