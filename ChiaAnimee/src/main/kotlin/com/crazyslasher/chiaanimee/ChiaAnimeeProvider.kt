@@ -347,9 +347,17 @@ class ChiaAnimeeProvider : MainAPI() {
             "odnoklassniki", "mp4upload", "streamwish", "vidhide", "streamtape",
             "vidmoly", "filemoon", "dood", "mixdrop", "voe", "streamsb",
             "filelions", "uqload", "vidplay", "gdrive", "googlevideo", "vidguard",
-            "streamruby"
+            "streamruby", "streamup", "streamvid", "upstream"
         )
-        return knownHosts.any { host.contains(it) } ||
+        val ownHost = runCatching { URI(mainUrl).host.orEmpty().lowercase() }.getOrDefault("")
+        val blockedHosts = listOf(
+            "doubleclick", "googlesyndication", "google-analytics", "facebook",
+            "instagram", "twitter", "disqus", "gravatar", "adservice", "adsystem",
+            "googleapis", "gstatic"
+        )
+        val isSafeExternal = host.isNotBlank() && host != ownHost &&
+            blockedHosts.none { host.contains(it) }
+        return knownHosts.any { host.contains(it) } || isSafeExternal ||
             Regex("""(?i)\.(?:m3u8|mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(url) ||
             path.contains("/embed/") || path.contains("/player/") ||
             path.contains("/stream/") || path.contains("/watch/")
