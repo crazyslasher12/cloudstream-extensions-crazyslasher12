@@ -1,0 +1,456 @@
+package com.crazyslasher.xiaobhai
+
+import android.util.Base64
+import com.lagradost.cloudstream3.*
+import com.lagradost.cloudstream3.utils.*
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Element
+import java.net.URI
+import java.net.URLEncoder
+
+class XiaoBhaiProvider : MainAPI() {
+    override var mainUrl = "https://xiaobhaidonghua.com"
+    override var name = "XiaoBhai Donghua"
+    override var lang = "en"
+    override val hasMainPage = true
+    override val hasQuickSearch = true
+    override val supportedTypes = setOf(TvType.Anime, TvType.AnimeMovie, TvType.Movie)
+
+    override val mainPage = listOf(
+        MainPageData("Latest Episodes", "latest", false),
+        MainPageData("Popular Today", "anime/?order=popular&status=&type=", false),
+        MainPageData("New Series", "anime/?order=added&status=&type=", false),
+        MainPageData("Movies", "anime/?order=added&status=&type=movie", false)
+    )
+
+    private fun absoluteUrl(raw: String, base: String = mainUrl): String? {
+        val value = raw.trim().replace("&amp;", "&")
+        if (value.isBlank() || value.startsWith("javascript:", true) ||
+            value.startsWith("data:", true) || value.startsWith("#")) return null
+        return runCatching { URI(base).resolve(value).toString() }.getOrNull()
+            ?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+    }
+
+    private fun cleanTitle(value: String): String =
+        value.replace(Regex("\\s+"), " ")
+            .replace(Regex("(?i)\\s*[-|]\\s*Xiao\\s*Bhai\\s*Donghua.*$"), "")
+            .trim()
+
+    private fun normalize(value: String): String =
+        cleanTitle(value).lowercase()
+            .replace("’", "").replace("'", "")
+            .replace(Regex("[^a-z0-9]+"), " ").trim()
+            .replace(Regex("\\s+"), " ")
+
+    private fun episodeNumber(value: String): Int? {
+        val number = Regex("""(?i)\bepisode\s*#?\s*0*(\d{1,4})\b""")
+            .find(value)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            ?: Regex("""(?i)\beps?\.?\s*#?\s*0*(\d{1,4})\b""")
+                .find(value)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            ?: Regex("""(?i)-episode-(0*\d{1,4})(?:-|/|$)""")
+                .find(value)?.groupValues?.getOrNull(1)?.toIntOrNull()
+        return number?.takeIf { it in 1..5000 }
+    }
+
+    private fun isEpisodeUrl(url: String): Boolean {
+        val path = runCatching { URI(url).path.orEmpty().lowercase() }.getOrDefault("")
+        return path.contains("episode") && !path.startsWith("/anime/")
+    }
+
+    private fun Element.posterUrl(base: String): String? {
+        val image = select("img").firstOrNull() ?: return null
+        val raw = listOf("data-src", "data-lazy-src", "data-original", "data-thumb", "src")
+            .firstNotNullOfOrNull { key ->
+                image.attr(key).trim().takeIf { it.isNotBlank() && !it.startsWith("data:") }
+            } ?: return null
+        return absoluteUrl(raw, base)
+    }
+
+    private fun cardTitle(anchor: Element, card: Element): String =
+        cleanTitle(
+            card.selectFirst("h2, h3, h4, .post-title, .entry-title, .tt")?.text().orEmpty()
+                .ifBlank { anchor.attr("title") }
+                .ifBlank { anchor.selectFirst("img")?.let { it.attr("alt").ifBlank { it.attr("title") } }.orEmpty() }
+                .ifBlank { anchor.text() }
+        )
+
+    private fun seriesTitleFromEpisode(title: String): String =
+        cleanTitle(title.replace(
+            Regex("""(?i)\s*(?:episode|eps?\.?|ep\.?)\s*#?\s*\d+.*$"""), ""
+        )).ifBlank { cleanTitle(title) }
+
+    private fun parseCards(doc: org.jsoup.nodes.Document, base: String): List<SearchResponse> {
+        val results = linkedMapOf<String, SearchResponse>()
+        for (anchor in doc.select("a[href]")) {
+            val url = absoluteUrl(anchor.attr("href"), base) ?: continue
+            val path = runCatching { URI(url).path.orEmpty() }.getOrDefault("")
+            if (!path.contains("/anime/") || path.trimEnd('/') == "/anime") continue
+            val card = anchor.parents().firstOrNull {
+                it.select("img").isNotEmpty() && it.select("a[href]").size <= 3 && it.text().length in 2..900
+            } ?: anchor.parent() ?: anchor
+            val title = cardTitle(anchor, card)
+            if (title.isBlank() || title.length > 180) continue
+            val key = normalize(title)
+            if (key.isBlank() || results.containsKey(key)) continue
+            results[key] = newAnimeSearchResponse(title, url, TvType.Anime) {
+                posterUrl = anchor.posterUrl(base) ?: card.posterUrl(base)
+                addDubStatus(dubExist = false, subExist = true)
+            }
+        }
+        return results.values.toList()
+    }
+
+    private fun parseLatestEpisodes(doc: org.jsoup.nodes.Document, base: String): List<SearchResponse> {
+        val heading = doc.select("h1, h2, h3, h4").firstOrNull {
+            it.text().contains("Latest Release", true)
+        }
+        var section: Element? = null
+        var node: Element? = heading
+        repeat(7) {
+            node = node?.parent()
+            if (section == null && node != null) {
+                val count = node!!.select("a[href]").count { anchor ->
+                    absoluteUrl(anchor.attr("href"), base)?.let(::isEpisodeUrl) == true
+                }
+                if (count >= 5) section = node
+            }
+        }
+        val root = section ?: doc
+        val results = linkedMapOf<String, SearchResponse>()
+        for (anchor in root.select("a[href]")) {
+            val url = absoluteUrl(anchor.attr("href"), base) ?: continue
+            if (!isEpisodeUrl(url)) continue
+            val rawTitle = cardTitle(anchor, anchor.parents().firstOrNull {
+                it.select("img").isNotEmpty() && it.select("a[href]").size <= 3 && it.text().length < 700
+            } ?: anchor.parent() ?: anchor)
+            val number = episodeNumber(rawTitle) ?: episodeNumber(url) ?: continue
+            val imageTitle = anchor.selectFirst("img[alt]")?.attr("alt")?.trim().orEmpty()
+            val title = cleanTitle(imageTitle).takeIf { it.isNotBlank() }
+                ?: seriesTitleFromEpisode(rawTitle).ifBlank { "Episode $number" }
+            if (title.length > 180) continue
+            val key = "$url|$number"
+            results.putIfAbsent(key, newAnimeSearchResponse("$title - Episode $number", url, TvType.Anime) {
+                posterUrl = anchor.posterUrl(base)
+                addDubStatus(dubExist = false, subExist = true)
+            })
+        }
+        return results.values.toList()
+    }
+
+    override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
+        val pageUrl: String
+        val doc: org.jsoup.nodes.Document
+        val results: List<SearchResponse>
+        if (request.data == "latest" && page == 1) {
+            pageUrl = "$mainUrl/"
+            doc = app.get(pageUrl, referer = mainUrl).document
+            results = parseLatestEpisodes(doc, pageUrl).ifEmpty { parseCards(doc, pageUrl) }
+        } else {
+            val data = if (request.data == "latest") "anime/?order=update&status=&type=" else request.data
+            val separator = if (data.contains("?")) "&" else "?"
+            pageUrl = "$mainUrl/$data" + separator + "page=$page"
+            doc = app.get(pageUrl, referer = mainUrl).document
+            results = parseCards(doc, pageUrl)
+        }
+        val hasNext = doc.selectFirst("a.next, a[rel=next], .pagination a.next") != null
+        return newHomePageResponse(request.name, results, hasNext = hasNext)
+    }
+
+    override suspend fun search(query: String): List<SearchResponse> {
+        if (query.isBlank()) return emptyList()
+        val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+        val target = "$mainUrl/?s=$encoded"
+        val doc = app.get(target, referer = mainUrl).document
+        val cards = parseCards(doc, target)
+        if (cards.isNotEmpty()) return cards
+
+        return doc.select("a[href]").mapNotNull { anchor ->
+            val url = absoluteUrl(anchor.attr("href"), target) ?: return@mapNotNull null
+            if (!isEpisodeUrl(url)) return@mapNotNull null
+            val title = cardTitle(anchor, anchor.parent() ?: anchor)
+            if (title.isBlank()) return@mapNotNull null
+            newAnimeSearchResponse(seriesTitleFromEpisode(title), url, TvType.Anime) {
+                posterUrl = anchor.posterUrl(target)
+                addDubStatus(dubExist = false, subExist = true)
+            }
+        }.distinctBy { it.url }
+    }
+
+    override suspend fun quickSearch(query: String): List<SearchResponse> = search(query)
+
+    private fun parseSeriesEpisodes(
+        doc: org.jsoup.nodes.Document,
+        base: String,
+        currentEpisodeUrl: String? = null
+    ): List<Episode> {
+        val heading = doc.select("h1, h2, h3, h4").firstOrNull {
+            it.text().startsWith("Watch ", true)
+        }
+        var section: Element? = null
+        var node: Element? = heading
+        repeat(7) {
+            node = node?.parent()
+            if (section == null && node != null) {
+                val count = node!!.select("a[href]").count { anchor ->
+                    val url = absoluteUrl(anchor.attr("href"), base)
+                    url != null && isEpisodeUrl(url) &&
+                        (episodeNumber(anchor.attr("title") + " " + anchor.text()) != null ||
+                            episodeNumber(url) != null)
+                }
+                if (count >= 5) section = node
+            }
+        }
+
+        if (heading == null && currentEpisodeUrl != null) {
+            val currentTitle = doc.selectFirst("h1")?.text().orEmpty()
+            val currentNumber = episodeNumber(currentTitle) ?: episodeNumber(currentEpisodeUrl)
+            return if (currentNumber == null) emptyList() else listOf(newEpisode(currentEpisodeUrl) {
+                name = "Episode $currentNumber"
+                episode = currentNumber
+                season = 1
+            })
+        }
+
+        val root = section ?: doc
+        val found = linkedMapOf<Int, Episode>()
+        for (anchor in root.select("a[href]")) {
+            val url = absoluteUrl(anchor.attr("href"), base) ?: continue
+            if (!isEpisodeUrl(url)) continue
+            val label = anchor.attr("title").ifBlank { anchor.text() }.trim()
+            val number = episodeNumber(label) ?: episodeNumber(url) ?: continue
+            if (number !in 1..5000) continue
+            found.putIfAbsent(number, newEpisode(url) {
+                name = "Episode $number"
+                episode = number
+                season = 1
+            })
+        }
+
+        if (currentEpisodeUrl != null && found.values.none { it.data == currentEpisodeUrl }) {
+            val currentDocTitle = doc.selectFirst("h1")?.text().orEmpty()
+            val number = episodeNumber(currentDocTitle) ?: episodeNumber(currentEpisodeUrl)
+            if (number != null) {
+                found[number] = newEpisode(currentEpisodeUrl) {
+                    name = "Episode $number"
+                    episode = number
+                    season = 1
+                }
+            }
+        }
+        return found.values.sortedBy { it.episode ?: Int.MAX_VALUE }
+    }
+
+    override suspend fun load(url: String): LoadResponse? {
+        val pageUrl = absoluteUrl(url) ?: return null
+        val doc = app.get(pageUrl, referer = mainUrl).document
+        val pageTitle = cleanTitle(
+            doc.selectFirst("h1.entry-title, h1.post-title, h1")?.text().orEmpty()
+                .ifBlank { doc.selectFirst("meta[property=og:title]")?.attr("content").orEmpty() }
+        )
+        if (pageTitle.isBlank()) return null
+
+        val isEpisode = isEpisodeUrl(pageUrl) || episodeNumber(pageTitle) != null
+        val seriesAnchor = doc.select("a[href*='/anime/']").firstOrNull { anchor ->
+            val target = absoluteUrl(anchor.attr("href"), pageUrl) ?: return@firstOrNull false
+            runCatching { URI(target).path.orEmpty().trim('/') }.getOrDefault("").let {
+                it.isNotBlank() && it != "anime"
+            } && anchor.text().trim().length > 2
+        }
+        val seriesUrl = if (isEpisode) {
+            seriesAnchor?.attr("href")?.let { absoluteUrl(it, pageUrl) } ?: pageUrl
+        } else pageUrl
+        val seriesDoc = if (isEpisode && seriesUrl != pageUrl) {
+            runCatching { app.get(seriesUrl, referer = pageUrl).document }.getOrNull() ?: doc
+        } else doc
+        val seriesTitle = cleanTitle(
+            seriesDoc.selectFirst("h1.entry-title, h1.post-title, h1")?.text().orEmpty()
+                .ifBlank { seriesAnchor?.text().orEmpty() }
+                .ifBlank { seriesTitleFromEpisode(pageTitle) }
+        )
+        val episodes = parseSeriesEpisodes(seriesDoc, seriesUrl, if (isEpisode) pageUrl else null)
+        val poster = seriesDoc.selectFirst("meta[property=og:image]")?.attr("content")
+            ?.let { absoluteUrl(it, seriesUrl) }
+            ?: seriesDoc.selectFirst(".bigcover img, .thumb img, .poster img, article img")?.let {
+                absoluteUrl(it.attr("data-src").ifBlank { it.attr("src") }, seriesUrl)
+            }
+        val plot = seriesDoc.selectFirst(".entry-content, .synopsis, .description, .desc")?.text()?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: seriesDoc.selectFirst("meta[name=description]")?.attr("content")
+        val pageText = seriesDoc.body().text()
+        val year = Regex("""(?i)\bReleased:\s*(?:[A-Za-z]+\s+\d{1,2},\s*)?(\d{4})\b""")
+            .find(pageText)?.groupValues?.getOrNull(1)?.toIntOrNull()
+        val genres = seriesDoc.select("a[href*='/genre/'], a[href*='/genres/']")
+            .map { it.text().trim() }.filter { it.isNotBlank() }.distinct()
+        val status = if (pageText.contains("Status: Ongoing", true)) ShowStatus.Ongoing
+            else if (pageText.contains("Status: Completed", true)) ShowStatus.Completed else null
+
+        return newAnimeLoadResponse(seriesTitle, seriesUrl, TvType.Anime) {
+            posterUrl = poster
+            this.plot = plot
+            this.year = year
+            tags = genres
+            showStatus = status
+            addEpisodes(DubStatus.Subbed, episodes)
+        }
+    }
+
+    private fun decodeBase64(value: String): String? {
+        val compact = value.trim().replace('-', '+').replace('_', '/')
+        if (compact.length < 16 || !compact.matches(Regex("[A-Za-z0-9+/=]+"))) return null
+        return runCatching {
+            String(Base64.decode(compact, Base64.DEFAULT), Charsets.UTF_8)
+                .takeIf { it.isNotBlank() && it != value }
+        }.getOrNull()
+    }
+
+    private fun extractFrameUrls(raw: String, base: String): List<String> {
+        val html = decodeBase64(raw) ?: raw
+        val doc = Jsoup.parse(html, base)
+        val urls = linkedSetOf<String>()
+        doc.select("iframe[src], iframe[data-src], iframe[data-lazy-src], video[src], video source[src], source[src], embed[src]")
+            .forEach { element ->
+                val value = element.attr("src").ifBlank { element.attr("data-src") }
+                    .ifBlank { element.attr("data-lazy-src") }
+                absoluteUrl(value, base)?.let { urls.add(it) }
+            }
+        val normalized = html.replace("\\/", "/").replace("\\u002F", "/")
+        Regex("""(?i)(?:https?:)?//[^\s"'<>]+""").findAll(normalized).forEach { match ->
+            absoluteUrl(match.value.trimEnd(')', ';', ','), base)?.let { urls.add(it) }
+        }
+        if (raw.startsWith("http://", true) || raw.startsWith("https://", true) || raw.startsWith("//")) {
+            absoluteUrl(raw, base)?.let { urls.add(it) }
+        }
+        return urls.filterNot { candidate ->
+            val host = runCatching { URI(candidate).host.orEmpty().lowercase() }.getOrDefault("")
+            listOf("doubleclick", "googlesyndication", "google-analytics", "facebook", "gravatar")
+                .any { host.contains(it) }
+        }
+    }
+
+    private fun isEnglishOrMulti(label: String): Boolean {
+        val value = label.lowercase()
+        return value.contains("english") || (value.contains("eng") && value.contains("sub")) ||
+            value.contains("multi sub") || value.contains("multi-sub") || value.contains("multi-subtitle")
+    }
+
+    override suspend fun loadLinks(
+        data: String,
+        isCasting: Boolean,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit
+    ): Boolean {
+        val pageUrl = absoluteUrl(data) ?: return false
+        val doc = app.get(pageUrl, referer = mainUrl).document
+        val candidates = linkedSetOf<String>()
+        var hasLanguageControls = false
+
+        val controls = doc.select(
+            "select option, .player-tabs a, .player-tabs button, .player-options a, .player-options button, " +
+                ".server-tabs a, .server-tabs button, [role=tab], button, a[onclick]"
+        )
+        hasLanguageControls = controls.any { control ->
+            val label = control.text().ifBlank {
+                control.attr("title").ifBlank {
+                    control.attr("aria-label").ifBlank {
+                        control.attr("data-language").ifBlank { control.attr("data-lang") }
+                    }
+                }
+            }.trim()
+            label.contains("english", true) || label.contains("indo", true) ||
+                label.contains("multi", true) || label.contains("sub", true)
+        }
+        for (control in controls) {
+            val label = control.text().ifBlank {
+                control.attr("title").ifBlank {
+                    control.attr("aria-label").ifBlank {
+                        control.attr("data-language").ifBlank { control.attr("data-lang") }
+                    }
+                }
+            }.trim()
+            if (hasLanguageControls && !isEnglishOrMulti(label)) continue
+
+            val payloads = (listOf(
+                "value", "data-src", "data-url", "data-embed", "data-player", "data-content",
+                "data-id", "data-target", "data-bs-target", "aria-controls", "href", "onclick"
+            ) + control.attributes().map { it.key }.filter { it.startsWith("data-") })
+                .distinct().map { control.attr(it).trim() }.filter { it.isNotBlank() }
+            payloads.forEach { payload ->
+                extractFrameUrls(payload, pageUrl).forEach { candidates.add(it) }
+                val panelId = payload.trim().removePrefix("#").removePrefix(".")
+                if (panelId.matches(Regex("[A-Za-z0-9_-]{2,80}"))) {
+                    doc.getElementById(panelId)?.select(
+                        "iframe[src], iframe[data-src], iframe[data-lazy-src], video[src], video source[src], source[src]"
+                    )?.forEach { frame ->
+                        val frameUrl = frame.attr("src").ifBlank { frame.attr("data-src") }
+                            .ifBlank { frame.attr("data-lazy-src") }
+                        absoluteUrl(frameUrl, pageUrl)?.let { candidates.add(it) }
+                    }
+                }
+            }
+        }
+
+        if (hasLanguageControls && candidates.isEmpty()) {
+            doc.select(
+                "[id*=english i], [class*=english i], [id*=multi i], [class*=multi i], " +
+                    "[id*=player i], [class*=player i]"
+            ).forEach { panel ->
+                panel.select("iframe[src], iframe[data-src], iframe[data-lazy-src], video[src], video source[src], source[src]")
+                    .forEach { frame ->
+                        val raw = frame.attr("src").ifBlank { frame.attr("data-src") }
+                            .ifBlank { frame.attr("data-lazy-src") }
+                        absoluteUrl(raw, pageUrl)?.let { candidates.add(it) }
+                    }
+            }
+            if (candidates.isEmpty()) {
+                extractFrameUrls(doc.html(), pageUrl).forEach { candidates.add(it) }
+            }
+        }
+
+        if (!hasLanguageControls) {
+            doc.select(
+                "#player iframe[src], #player iframe[data-src], .player iframe[src], .player iframe[data-src], " +
+                    ".post-body iframe[src], .post-body iframe[data-src], .entry-content iframe[src], " +
+                    ".entry-content iframe[data-src], iframe[src], iframe[data-src], video[src], video source[src], source[src]"
+            ).forEach { element ->
+                val raw = element.attr("src").ifBlank { element.attr("data-src") }
+                    .ifBlank { element.attr("data-lazy-src") }
+                absoluteUrl(raw, pageUrl)?.let { candidates.add(it) }
+            }
+        }
+
+        doc.select("track[src], track[data-src]").forEach { track ->
+            val raw = track.attr("src").ifBlank { track.attr("data-src") }
+            absoluteUrl(raw, pageUrl)?.let {
+                subtitleCallback(newSubtitleFile(
+                    track.attr("label").ifBlank { track.attr("srclang").ifBlank { "Subtitle" } }, it
+                ))
+            }
+        }
+
+        var found = false
+        for (candidate in candidates) {
+            val lower = candidate.lowercase()
+            val directType = when {
+                Regex("""\.m3u8(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.M3U8
+                Regex("""\.(?:mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.VIDEO
+                else -> null
+            }
+            if (directType != null) {
+                callback(newExtractorLink(name, "XiaoBhai Donghua", candidate, directType) {
+                    referer = pageUrl
+                })
+                found = true
+                continue
+            }
+            var emitted = false
+            runCatching {
+                loadExtractor(candidate, referer = pageUrl, subtitleCallback = subtitleCallback) {
+                    emitted = true
+                    callback(it)
+                }
+            }
+            if (emitted) found = true
+        }
+        return found
+    }
+}

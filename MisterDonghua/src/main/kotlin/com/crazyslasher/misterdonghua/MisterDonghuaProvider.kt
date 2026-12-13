@@ -113,6 +113,24 @@ class MisterDonghuaProvider : MainAPI() {
             .distinctBy { it.url }
     }
 
+    private fun parseEpisodeNumber(label: String, episodeUrl: String): Int? {
+        // Prefer the explicit episode title. Mister Donghua's rows can also contain
+        // production IDs, quality labels and other numbers (for example [129] or 4K).
+        val explicit = Regex("""(?i)\bepisode\s*#?\s*0*(\d{1,4})\b""")
+            .find(label)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            ?: Regex("""(?i)\bep\.?\s*#?\s*0*(\d{1,4})\b""")
+                .find(label)?.groupValues?.getOrNull(1)?.toIntOrNull()
+
+        val fromUrl = Regex("""(?i)(?:-episode-|/episode/)(0*\d{1,4})(?:-|/|$)""")
+            .find(episodeUrl)?.groupValues?.getOrNull(1)?.toIntOrNull()
+        // A bare number is accepted only when the complete visible label is numeric.
+        // Never trust the theme's .epl-num badge by itself; it can contain unrelated IDs.
+        val numericLabel = Regex("""^\s*0*(\d{1,4})\s*$""")
+            .find(label)?.groupValues?.getOrNull(1)?.toIntOrNull()
+        return listOfNotNull(explicit, fromUrl, numericLabel)
+            .firstOrNull { it in 1..5000 }
+    }
+
     private fun parseEpisodes(document: org.jsoup.nodes.Document, currentUrl: String): List<Episode> {
         val currentSlug = runCatching {
             java.net.URI(currentUrl).path.orEmpty().trim('/').substringAfterLast('/')
@@ -120,6 +138,7 @@ class MisterDonghuaProvider : MainAPI() {
         val seriesSlug = currentSlug
             .replace(Regex("""(?i)-(?:episode|ep)-\d+.*$"""), "")
             .removePrefix("anime/")
+            .replace(Regex("""-\d{4}$"""), "")
             .trim('/')
         fun belongsToSeries(episodeUrl: String): Boolean {
             if (seriesSlug.isBlank()) return true
@@ -154,18 +173,12 @@ class MisterDonghuaProvider : MainAPI() {
             ) return@mapNotNull null
 
             val label = listOf(
-                anchor?.attr("title").orEmpty(),
                 anchor?.text().orEmpty(),
-                row.text()
-            ).firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+                row.text(),
+                anchor?.attr("title").orEmpty()
+            ).filter { it.isNotBlank() }.joinToString(" ").trim()
 
-            val numberText = row.selectFirst(".epl-num")?.text().orEmpty().trim()
-            val episodeNumber = Regex("""(?i)(?:episode|ep)[^0-9]*(\d+)""")
-                .find("$numberText $label")?.groupValues?.getOrNull(1)?.toIntOrNull()
-                ?: numberText.toIntOrNull()
-                ?: Regex("""^\s*(\d+)\s*$""").find(label)?.groupValues?.getOrNull(1)?.toIntOrNull()
-                ?: Regex("""(?i)(?:-episode-|/episode/)(\d+)""")
-                    .find(episodeUrl)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            val episodeNumber = parseEpisodeNumber(label, episodeUrl)
 
             if (episodeNumber == null || episodeNumber < 1) return@mapNotNull null
             newEpisode(episodeUrl) {
@@ -187,14 +200,9 @@ class MisterDonghuaProvider : MainAPI() {
             if (parsedHost.isNotBlank() && mainHost.isNotBlank() &&
                 parsedHost.removePrefix("www.").equals(mainHost.removePrefix("www."), true).not()
             ) return@mapNotNull null
-            val label = anchor.attr("title").ifBlank { anchor.text() }.trim()
-            val numberText = anchor.selectFirst(".epl-num")?.text().orEmpty().trim()
-            val episodeNumber = Regex("""(?i)(?:episode|ep)[^0-9]*(\d+)""")
-                .find("$numberText $label")?.groupValues?.getOrNull(1)?.toIntOrNull()
-                ?: numberText.toIntOrNull()
-                ?: Regex("""^\s*(\d+)\s*$""").find(label)?.groupValues?.getOrNull(1)?.toIntOrNull()
-                ?: Regex("""(?i)(?:-episode-|/episode/)(\d+)""")
-                    .find(episodeUrl)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            val label = listOf(anchor.text(), anchor.attr("title"))
+                .filter { it.isNotBlank() }.joinToString(" ").trim()
+            val episodeNumber = parseEpisodeNumber(label, episodeUrl)
             if (episodeNumber == null || episodeNumber < 1) return@mapNotNull null
             newEpisode(episodeUrl) {
                 name = "Episode $episodeNumber"
