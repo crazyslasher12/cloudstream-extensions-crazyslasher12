@@ -368,7 +368,7 @@ jobs:
                       script_request = Request(script_url, headers={"User-Agent":browser_ua,"Referer":mega_url})
                       with urlopen(script_request, timeout=30) as response:
                           player_js = response.read().decode("utf-8", errors="replace")
-                      crypto_pattern = re.compile(r"""\bconst\s+[\w$]+="((?:\\\\.|[^"\\\\])*)",[\w$]+="((?:\\\\.|[^"\\\\])*)",[\w$]+="((?:\\\\.|[^"\\\\])*)",[\w$]+=(\d+);function\s+[\w$]+\(""")
+                      crypto_pattern = re.compile(r"""\bconst\s+[\w$]+="((?:\\.|[^"\\])*)",[\w$]+="((?:\\\\.|[^"\\\\])*)",[\w$]+="((?:\\\\.|[^"\\\\])*)",[\w$]+=(\d+);function\s+[\w$]+\(""")
                       crypto_match = next((m for m in crypto_pattern.finditer(player_js)
                                            if "AES-CBC" in player_js[m.end():m.end()+2500]), None)
                       if not crypto_match:
