@@ -10,6 +10,7 @@ import java.net.URLEncoder
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 class DonghuaWorldProvider : MainAPI() {
  private fun Element.isCommunityElement():Boolean = closest(
   "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,img.avatar,img[class*='avatar'],img[id*='avatar'],img[class*='profile'],img[class*='author'],img[class*='user'],img[src*='gravatar'],img[data-src*='gravatar'],img[src*='avatar'],img[data-src*='avatar'],.sidebar,.widget_recent_comments,nav,footer"
@@ -441,7 +442,7 @@ class DonghuaWorldProvider : MainAPI() {
   return found
  }
  override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(SubtitleFile)->Unit,callback:(ExtractorLink)->Unit):Boolean{
-  val u=abs(data)?:return false;val d=app.get(u,referer=mainUrl).document;val mirrors=linkedSetOf<String>()
+  val u=abs(data)?:return false;val d=app.get(u,referer=mainUrl,timeout=10).document;val mirrors=linkedSetOf<String>()
   // Donghua World exposes several independent server choices (DM Player,
   // Dark Server and AV Player). Some theme versions store the embed payload
   // in data-em or select-option values instead of a visible iframe.
@@ -478,7 +479,7 @@ class DonghuaWorldProvider : MainAPI() {
   ).filterNot { it.isPlayerNoise() }
   val nonce=Regex("""(?i)(?:nonce|_wpnonce)\s*[:=]\s*['"]([^'"]+)""")
    .find(d.html())?.groupValues?.getOrNull(1).orEmpty()
-  for(node in playerNodes){
+  for(node in playerNodes.take(8)){
    val label=(node.text()+" "+node.attr("title")+" "+node.attr("class")+" "+node.attr("onclick")).lowercase()
    if(label.isBlank() && node.attributes().size()<2) continue
    val post=node.attr("data-post").ifBlank { node.attr("data-id") }
@@ -493,9 +494,10 @@ class DonghuaWorldProvider : MainAPI() {
      mapOf("action" to "player_ajax","post" to post,"nume" to nume,"type" to type)
     )
     for(payload in payloads){
+     val beforeCount=mirrors.size
      val requestData=if(nodeNonce.isBlank()) payload else payload + ("nonce" to nodeNonce)
      val body=runCatching {
-      app.post(ajaxEndpoint,referer=u,data=requestData).text
+      app.post(ajaxEndpoint,referer=u,data=requestData,timeout=8).text
      }.getOrDefault("")
      if(body.isBlank()) continue
      val responseDoc=org.jsoup.Jsoup.parse(body,u)
@@ -504,6 +506,7 @@ class DonghuaWorldProvider : MainAPI() {
        .filter { it.isNotBlank() }.forEach { mirrors.addAll(findUrls(it,u)) }
      }
      mirrors.addAll(findUrls(body,u))
+     if(mirrors.size>beforeCount) break
     }
    }
   }
@@ -545,13 +548,15 @@ class DonghuaWorldProvider : MainAPI() {
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         var emitted = false
-        loadExtractor(
-            url = url,
-            referer = referer,
-            subtitleCallback = subtitleCallback
-        ) {
-            emitted = true
-            callback(it)
+        withTimeoutOrNull(10_000L) {
+            loadExtractor(
+                url = url,
+                referer = referer,
+                subtitleCallback = subtitleCallback
+            ) {
+                emitted = true
+                callback(it)
+            }
         }
         return emitted
     }
