@@ -14,7 +14,7 @@ class DonghuaWorldProvider : MainAPI() {
         "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.comment-meta,.comment-content,.comment-form,.wpdiscuz,#wpdcom,.disqus,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,img.avatar,img[class*='avatar'],img[id*='avatar'],img[class*='profile'],img[class*='author'],img[class*='user'],img[src*='gravatar'],img[data-src*='gravatar'],img[src*='avatar'],img[data-src*='avatar'],.sidebar,.widget_recent_comments,footer"
     ) != null
 
- override var mainUrl="https://donghuaworld.com"
+ override var mainUrl="https://donghuaworld.live"
  override var name="DonghuaWorld"
  override var lang="en"
  override val hasMainPage=true
@@ -92,9 +92,9 @@ class DonghuaWorldProvider : MainAPI() {
    ?:d.selectFirst("meta[property=og:title]")?.attr("content")?.trim()?.takeIf { it.isNotBlank() }?:return null
   // Some theme templates append the newest episode number to the series heading.
   // Keep that marker out of the anime title shown in CloudStream.
-  val isCategoryPage=runCatching { URI(u).path.orEmpty().contains("/category/") }.getOrDefault(false)
+  val isCategoryPage=runCatching { URI(u).path.orEmpty().contains("/series/") }.getOrDefault(false)
   val seriesAnchor=if(isCategoryPage) null else {
-   d.select("a[href*='/category/']").firstOrNull { a ->
+   d.select("a[href*='/series/']").firstOrNull { a ->
     cleanSeriesTitle(a.text().trim()).equals(cleanSeriesTitle(rawTitle),true)
    } ?: d.select("a[href*='/category/']").firstOrNull()
   }
@@ -105,12 +105,12 @@ class DonghuaWorldProvider : MainAPI() {
   // Only episode-list entries and URLs with an explicit episode path are valid.
   // Never parse .listupd anime cards as episodes: they can contaminate or truncate
   // the actual episode list with unrelated catalogue titles.
-  // DonghuaWorld stores the complete series archive under /category/<series>/.
+  // DonghuaWorld.live stores the series archive under /series/<series>/.
   // Episode posts link back to that archive; its pagination is separate from the
   // post's short related-episode list. Follow every archive page so 52-episode
   // series do not silently stop at the first 50 or at one archive page.
   val currentPath=runCatching { URI(u).path.orEmpty() }.getOrDefault("")
-  val categoryUrl=if(currentPath.contains("/category/")) u.trimEnd('/')
+  val categoryUrl=if(currentPath.contains("/series/")) u.trimEnd('/')
    else abs(seriesAnchor?.attr("href").orEmpty(),u)?.trimEnd('/') ?: u
   val archiveDoc=if(categoryUrl==u.trimEnd('/')) d
    else runCatching { app.get(categoryUrl,referer=u).document }.getOrNull() ?: d
@@ -132,7 +132,7 @@ class DonghuaWorldProvider : MainAPI() {
    )
   }
   val ownHost=runCatching { URI(u).host.orEmpty().lowercase().removePrefix("www.") }.getOrDefault("")
-  val categorySlug=if(categoryUrl.contains("/category/")) categoryUrl.substringAfterLast('/').lowercase() else ""
+  val categorySlug=if(categoryUrl.contains("/series/")) categoryUrl.substringAfterLast('/').lowercase() else ""
   fun belongsToSeries(href:String):Boolean {
    if(categorySlug.isBlank()) return true
    val slug=runCatching { URI(href).path.orEmpty().substringAfterLast('/').lowercase() }.getOrDefault("")
