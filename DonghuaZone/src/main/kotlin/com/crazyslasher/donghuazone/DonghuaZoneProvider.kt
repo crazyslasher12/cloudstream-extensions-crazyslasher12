@@ -577,7 +577,7 @@ class DonghuaZoneProvider : MainAPI() {
                         embed.contains("dailymotion.com", true) || embed.contains("dai.ly", true)
                     ) loadDailymotionLinks(embed, subtitleCallback, callback) else false
                     found = directDailymotion || found
-                    if (loadExtractorWithEmission(embed, referer = pageUrl, subtitleCallback, callback)) {
+                    if (!directDailymotion && loadExtractorWithEmission(embed, referer = pageUrl, subtitleCallback, callback)) {
                         found = true
                     }
                 }
@@ -598,13 +598,15 @@ class DonghuaZoneProvider : MainAPI() {
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         var emitted = false
-        loadExtractor(
-            url = url,
-            referer = referer,
-            subtitleCallback = subtitleCallback
-        ) {
-            emitted = true
-            callback(it)
+        kotlinx.coroutines.withTimeoutOrNull(10_000L) {
+            loadExtractor(
+                url = url,
+                referer = referer,
+                subtitleCallback = subtitleCallback
+            ) {
+                emitted = true
+                callback(it)
+            }
         }
         return emitted
     }
