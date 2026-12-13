@@ -334,12 +334,12 @@ class Anime4iProvider : MainAPI() {
                     } else false
                 }.getOrDefault(false)
                 if (metadataLoaded) found = true
-                // Try the native extractor too: the canonical Dailymotion URL can expose
-                // a more compatible stream when the geo HLS manifest buffers.
-                found = loadExtractorWithEmission(
-                    canonicalUrl, referer = pageUrl,
-                    subtitleCallback = subtitleCallback
-                ) { callback(it) } || found
+                if (!metadataLoaded) {
+                    found = loadExtractorWithEmission(
+                        canonicalUrl, referer = pageUrl,
+                        subtitleCallback = subtitleCallback
+                    ) { callback(it) } || found
+                }
                 return@runCatching
             }
             val directType = when {
@@ -370,13 +370,15 @@ class Anime4iProvider : MainAPI() {
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         var emitted = false
-        loadExtractor(
-            url = url,
-            referer = referer,
-            subtitleCallback = subtitleCallback
-        ) {
-            emitted = true
-            callback(it)
+        kotlinx.coroutines.withTimeoutOrNull(10_000L) {
+            loadExtractor(
+                url = url,
+                referer = referer,
+                subtitleCallback = subtitleCallback
+            ) {
+                emitted = true
+                callback(it)
+            }
         }
         return emitted
     }
