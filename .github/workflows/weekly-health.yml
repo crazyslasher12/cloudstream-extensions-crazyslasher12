@@ -232,8 +232,8 @@ jobs:
                                   donghuazone_dailymotion_embed = match.group(0)
 
               if label == "ChiaAnimee Beyblade X archive":
-                  episode_links = sorted(set(x for x in probe.hrefs if re.search(r"-episode-\\d+", urlsplit(x).path, re.I)))
-                  page_links = sorted(set(x for x in probe.hrefs if re.search(r"/page/\\d+/?$", urlsplit(x).path, re.I) or re.search(r"[?&](?:page|paged)=\\d+", x, re.I)))
+                  episode_links = sorted(set(x for x in probe.hrefs if re.search(r"-episode-\d+", urlsplit(x).path, re.I)))
+                  page_links = sorted(set(x for x in probe.hrefs if re.search(r"/page/\d+/?$", urlsplit(x).path, re.I) or re.search(r"[?&](?:page|paged)=\d+", x, re.I)))
                   print("DIAG: ChiaAnimee Beyblade archive unique episode href count: " + str(len(episode_links)))
                   print("DIAG: ChiaAnimee Beyblade archive episode href sample: " + repr(episode_links[:8] + episode_links[-8:]))
                   print("DIAG: ChiaAnimee Beyblade archive pagination hrefs: " + repr(page_links[:30]))
