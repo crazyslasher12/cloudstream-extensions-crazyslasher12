@@ -102,9 +102,21 @@ class DonghuaWorldProvider : MainAPI() {
      parent.select("a[href*='-episode-'],a[href*='/series/']").isNotEmpty()
    } ?: a.parent() ?: a
    if(card.isCommunityElement()) continue
-   val raw=title(card).ifBlank { a.attr("title").ifBlank { a.text().trim() } }
+   val raw=card.selectFirst(".tt,.entry-title,.post-title,h2,h3")?.text()?.trim()
+    ?.takeIf { it.isNotBlank() }
+    ?: card.selectFirst("img")?.let { it.attr("alt").ifBlank { it.attr("title") } }
+     ?.takeIf { it.isNotBlank() }
+    ?: a.attr("title").takeIf { it.isNotBlank() }
+    ?: a.text().trim()
    val clean=cleanSeriesTitle(raw)
-   if(clean.isBlank()||clean.length>180) continue
+   // A broad section wrapper can be selected when the theme has no distinct
+   // card container. Never turn the widget heading into an anime result.
+   if(clean.isBlank() || clean.length>180 ||
+      clean.equals(sectionName,true) ||
+      clean.equals("Latest Releases",true) ||
+      clean.equals("Latest Release",true) ||
+      clean.equals("Hot Series Update",true) ||
+      clean.equals("Recommendation",true)) continue
    out.putIfAbsent(u,newAnimeSearchResponse(clean,u){
     posterUrl=poster(card,pageUrl)
     addDubStatus(dubExist=false,subExist=true)
@@ -228,7 +240,7 @@ class DonghuaWorldProvider : MainAPI() {
      else -> continue
     }
     if(!slug.startsWith("$seriesPrefix-episode-")) continue
-    val number=Regex("""-episode-(\\d+(?:\\.\\d+)?)$""")
+    val number=Regex("""-episode-(\d+(?:\.\d+)?)$""")
      .find(slug)?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt() ?: continue
     if(number<1) continue
     episodeMap.putIfAbsent(href,newEpisode(href){
