@@ -358,7 +358,7 @@ class ChineseAnimeTVProvider : MainAPI() {
      val isDailymotion=lower.contains("dailymotion.com")||lower.contains("dai.ly")
      val resolved=if(isDailymotion) loadDailymotionLinks(embed,subtitleCallback,callback) else false
      found=resolved||found
-     if(!resolved && !lower.contains("youtube.com") && loadExtractor(embed,referer=start,subtitleCallback,callback)) {
+     if(!resolved && !lower.contains("youtube.com") && loadExtractorWithEmission(embed,referer=start,subtitleCallback,callback)) {
       found = true
      }
     }
@@ -366,4 +366,26 @@ class ChineseAnimeTVProvider : MainAPI() {
   }
   return found
 }
+    /**
+     * CloudStream's loadExtractor() may return true when a host is recognised
+     * even if it emits no playable ExtractorLink. Only count actual callbacks.
+     */
+    private suspend fun loadExtractorWithEmission(
+        url: String,
+        referer: String? = null,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit
+    ): Boolean {
+        var emitted = false
+        loadExtractor(
+            url = url,
+            referer = referer,
+            subtitleCallback = subtitleCallback
+        ) {
+            emitted = true
+            callback(it)
+        }
+        return emitted
+    }
+
 }
