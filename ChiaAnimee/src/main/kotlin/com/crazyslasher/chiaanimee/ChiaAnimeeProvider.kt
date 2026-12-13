@@ -5,6 +5,13 @@ import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
+import org.json.JSONArray
+import org.json.JSONObject
+import org.json.JSONTokener
+import javax.crypto.Cipher
+import javax.crypto.Mac
+import javax.crypto.spec.IvParameterSpec
+import javax.crypto.spec.SecretKeySpec
 import java.net.URI
 import java.net.URLDecoder
 import java.net.URLEncoder
@@ -319,6 +326,239 @@ class ChiaAnimeeProvider : MainAPI() {
             path.contains("/stream/") || path.contains("/watch/")
     }
 
+    private data class MegaPlayCrypto(
+        val key: String,
+        val iv: String,
+        val secret: String,
+        val ttl: Long
+    )
+
+    private fun decodeMegaPlayJsString(value: String): String =
+        runCatching { JSONTokener("\"$value\"").nextValue() as? String }.getOrNull() ?: value
+
+    private fun parseMegaPlayCrypto(script: String): MegaPlayCrypto? {
+        val pattern = Regex("""\bconst\s+[\w$]+="((?:\\.|[^"\\])*)",[\w$]+="((?:\\.|[^"\\])*)",[\w$]+="((?:\\.|[^"\\])*)",[\w$]+=(\d+);function\s+[\w$]+\(""")
+        val match = pattern.findAll(script).firstOrNull { found ->
+            val after = (found.range.last + 1).coerceAtMost(script.length)
+            script.substring(after, (after + 2500).coerceAtMost(script.length)).contains("AES-CBC")
+        } ?: return null
+        return MegaPlayCrypto(
+            decodeMegaPlayJsString(match.groupValues[1]),
+            decodeMegaPlayJsString(match.groupValues[2]),
+            decodeMegaPlayJsString(match.groupValues[3]),
+            match.groupValues[4].toLongOrNull() ?: 0L
+        )
+    }
+
+    private fun decryptMegaPlaySource(encoded: String, key: String, iv: String): JSONObject? {
+        return runCatching {
+            val normalized = encoded.replace('-', '+').replace('_', '/')
+            val padded = normalized + "=".repeat((4 - normalized.length % 4) % 4)
+            val encrypted = Base64.decode(padded, Base64.DEFAULT)
+            val keyBytes = ByteArray(32)
+            val keySource = key.toByteArray(Charsets.UTF_8)
+            keySource.copyInto(keyBytes, 0, 0, minOf(keySource.size, keyBytes.size))
+            val ivBytes = ByteArray(16)
+            val ivSource = iv.toByteArray(Charsets.UTF_8)
+            ivSource.copyInto(ivBytes, 0, 0, minOf(ivSource.size, ivBytes.size))
+            val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding")
+            cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(keyBytes, "AES"), IvParameterSpec(ivBytes))
+            JSONObject(String(cipher.doFinal(encrypted), Charsets.UTF_8))
+        }.getOrNull()
+    }
+
+    private fun base64UrlNoPadding(value: ByteArray): String =
+        Base64.encodeToString(value, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
+
+    private fun signMegaPlayUrl(url: String, secret: String?, ttl: Long): String {
+        if (secret.isNullOrBlank() || url.contains("token=")) return url
+        val path = runCatching { URI(url).path.orEmpty() }.getOrDefault("")
+        val ids = Regex("""(?i)/([a-f0-9]{32})/([a-f0-9]{32})/""").find(path) ?: return url
+        return runCatching {
+            val expires = System.currentTimeMillis() / 1000L + ttl
+            val message = expires.toString() + "|" +
+                ids.groupValues[1].lowercase() + "/" + ids.groupValues[2].lowercase()
+            val mac = Mac.getInstance("HmacSHA256")
+            mac.init(SecretKeySpec(secret.toByteArray(Charsets.UTF_8), "HmacSHA256"))
+            val signature = mac.doFinal(message.toByteArray(Charsets.UTF_8))
+            val token = base64UrlNoPadding(message.toByteArray(Charsets.UTF_8)) + "." +
+                base64UrlNoPadding(signature)
+            url + (if (url.contains("?")) "&" else "?") + "token=" + token
+        }.getOrDefault(url)
+    }
+
+    private fun collectMegaPlaySources(
+        value: Any?,
+        secret: String?,
+        ttl: Long,
+        output: MutableList<Pair<String, String>>
+    ) {
+        when (value) {
+            is JSONObject -> {
+                val file = listOf("file", "url", "src").firstNotNullOfOrNull { key ->
+                    (value.opt(key) as? String)?.takeIf { it.startsWith("http", true) }
+                }
+                if (file != null) {
+                    val label = listOf("label", "quality").firstNotNullOfOrNull { key ->
+                        (value.opt(key) as? String)?.takeIf { it.isNotBlank() }
+                    } ?: "Auto"
+                    output.add(signMegaPlayUrl(file, secret, ttl) to label)
+                }
+                var traversed = false
+                for (key in listOf("sources", "source", "links")) {
+                    if (value.has(key)) {
+                        collectMegaPlaySources(value.opt(key), secret, ttl, output)
+                        traversed = true
+                    }
+                }
+                if (!traversed && file == null) {
+                    val keys = value.keys()
+                    while (keys.hasNext()) {
+                        collectMegaPlaySources(value.opt(keys.next()), secret, ttl, output)
+                    }
+                }
+            }
+            is JSONArray -> {
+                for (index in 0 until value.length()) {
+                    collectMegaPlaySources(value.opt(index), secret, ttl, output)
+                }
+            }
+            is String -> if (value.startsWith("http", true)) {
+                output.add(signMegaPlayUrl(value, secret, ttl) to "Auto")
+            }
+        }
+    }
+
+    private fun emitMegaPlaySubtitles(
+        payload: JSONObject,
+        subtitleCallback: (SubtitleFile) -> Unit
+    ) {
+        val arrays = listOf("tracks", "captions", "subtitles")
+        for (key in arrays) {
+            val entries = payload.optJSONArray(key) ?: continue
+            for (index in 0 until entries.length()) {
+                val track = entries.optJSONObject(index) ?: continue
+                val kind = (track.optString("kind") + " " + track.optString("type")).lowercase()
+                if (kind.isNotBlank() && !kind.contains("caption") &&
+                    !kind.contains("subtitle") && !kind.contains("sub")
+                ) continue
+                val url = listOf("file", "src", "url").firstNotNullOfOrNull { field ->
+                    track.optString(field).takeIf { it.startsWith("http", true) }
+                } ?: continue
+                val label = track.optString("label").ifBlank {
+                    track.optString("title").ifBlank { "English" }
+                }
+                subtitleCallback(newSubtitleFile(label, url))
+            }
+        }
+    }
+
+    private suspend fun resolveMegaPlay(
+        embedUrl: String,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit
+    ): Boolean {
+        val uri = runCatching { URI(embedUrl) }.getOrNull() ?: return false
+        val origin = uri.scheme + "://" + uri.host
+        val browserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        val pageHeaders = mapOf(
+            "User-Agent" to browserAgent,
+            "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language" to "en-US,en;q=0.9"
+        )
+        var html = ""
+        var dataId: String? = null
+        val pageReferers = listOf("https://anikoto.cz/", origin + "/")
+        for (pageReferer in pageReferers) {
+            html = runCatching {
+                app.get(embedUrl, referer = pageReferer, headers = pageHeaders).text
+            }.getOrDefault("")
+            dataId = Regex("""(?i)\bdata-id=["'](\d+)["']""").find(html)?.groupValues?.get(1)
+            if (!dataId.isNullOrBlank()) break
+        }
+        if (dataId.isNullOrBlank()) return false
+
+        val language = if (uri.path.orEmpty().contains("/dub", true)) "dub" else "sub"
+        val queryS = uri.rawQuery.orEmpty().split("&").firstOrNull {
+            it.substringBefore("=").equals("s", true)
+        }?.substringAfter("=", "")?.let {
+            runCatching { URLDecoder.decode(it, "UTF-8") }.getOrDefault(it)
+        }
+        val sourceParams = "id=" + URLEncoder.encode(dataId, "UTF-8") + "&type=" + language +
+            (queryS?.takeIf { it.isNotBlank() }?.let { "&s=" + URLEncoder.encode(it, "UTF-8") } ?: "")
+        val apiHeaders = mapOf(
+            "User-Agent" to browserAgent,
+            "Accept" to "application/json, text/javascript, */*; q=0.01",
+            "X-Requested-With" to "XMLHttpRequest",
+            "Origin" to origin
+        )
+        val endpoints = listOf(
+            origin + "/stream/getSourcesNew?" + sourceParams,
+            origin + "/stream/getSources?" + sourceParams,
+            origin + "/videojs/stream/getSourcesNew?" + sourceParams,
+            origin + "/videojs/stream/getSources?" + sourceParams
+        )
+        var payload: JSONObject? = null
+        for (endpoint in endpoints) {
+            val raw = runCatching {
+                app.get(endpoint, referer = embedUrl, headers = apiHeaders).text
+            }.getOrNull() ?: continue
+            val parsed = runCatching { JSONObject(raw) }.getOrNull() ?: continue
+            if (parsed.has("enc") || parsed.has("sources") || parsed.has("source")) {
+                payload = parsed
+                if (parsed.has("sources") || parsed.has("source") || parsed.has("enc")) break
+            }
+        }
+        val sourcePayload = payload ?: return false
+        emitMegaPlaySubtitles(sourcePayload, subtitleCallback)
+
+        var secret: String? = null
+        var ttl = 0L
+        var sourceRoot: Any? = sourcePayload.opt("sources") ?: sourcePayload.opt("source")
+        val encrypted = sourcePayload.optString("enc").takeIf { it.isNotBlank() && it != "null" }
+        if (encrypted != null) {
+            val scriptPath = Regex("""(?is)<script[^>]+src=["']([^"']*e1-player[^"']*)["']""")
+                .find(html)?.groupValues?.get(1)
+            val scriptUrl = scriptPath?.let { absolute(it, embedUrl) }
+            val script = scriptUrl?.let {
+                runCatching { app.get(it, referer = embedUrl, headers = pageHeaders).text }.getOrNull()
+            }.orEmpty()
+            val crypto = parseMegaPlayCrypto(script)
+            val decrypted = if (crypto != null) {
+                secret = crypto.secret
+                ttl = crypto.ttl
+                decryptMegaPlaySource(encrypted, crypto.key, crypto.iv)
+            } else {
+                decryptMegaPlaySource(encrypted, "i?LMTAx0Q6,:}50U", "W0;27ToaUpl_P%'c")
+            }
+            sourceRoot = decrypted?.opt("sources") ?: decrypted?.opt("source") ?: decrypted
+        }
+        val media = mutableListOf<Pair<String, String>>()
+        collectMegaPlaySources(sourceRoot, secret, ttl, media)
+        val unique = media.distinctBy { it.first }
+        if (unique.isEmpty()) return false
+
+        val streamHeaders = mapOf(
+            "User-Agent" to browserAgent,
+            "Origin" to origin,
+            "Referer" to origin + "/"
+        )
+        var found = false
+        for ((streamUrl, label) in unique) {
+            val type = when {
+                Regex("""(?i)\.m3u8(?:$|[?#])""").containsMatchIn(streamUrl) -> ExtractorLinkType.M3U8
+                Regex("""(?i)\.(?:mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(streamUrl) -> ExtractorLinkType.VIDEO
+                else -> ExtractorLinkType.M3U8
+            }
+            callback(newExtractorLink(name, "MegaPlay · $label", streamUrl, type) {
+                referer = origin + "/"
+                headers = streamHeaders
+            })
+            found = true
+        }
+        return found
+    }
+
     private suspend fun resolvePlayerUrl(
         candidate: String,
         referer: String,
@@ -329,6 +569,8 @@ class ChiaAnimeeProvider : MainAPI() {
     ): Boolean {
         val url = absolute(candidate, referer) ?: return false
         if (depth > 3 || !visited.add(url)) return false
+        val host = runCatching { URI(url).host.orEmpty().lowercase() }.getOrDefault("")
+        if (host.contains("megaplay") && resolveMegaPlay(url, subtitleCallback, callback)) return true
         val directType = when {
             Regex("""(?i)\.m3u8(?:$|[?#])""").containsMatchIn(url) -> ExtractorLinkType.M3U8
             Regex("""(?i)\.(?:mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(url) -> ExtractorLinkType.VIDEO
@@ -348,7 +590,6 @@ class ChiaAnimeeProvider : MainAPI() {
         }.getOrDefault(false)
         if (extracted || found) return true
 
-        val host = runCatching { URI(url).host.orEmpty().lowercase() }.getOrDefault("")
         val path = runCatching { URI(url).path.orEmpty().lowercase() }.getOrDefault("")
         val isPlayerWrapper = host.contains("gogoanime") || host.contains("megaplay") ||
             path.contains("/embed/") || path.contains("/player/") || path.contains("/stream/")
