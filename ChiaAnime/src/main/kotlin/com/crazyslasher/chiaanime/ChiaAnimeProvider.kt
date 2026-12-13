@@ -106,7 +106,6 @@ class ChiaAnimeProvider : MainAPI() {
             return newTvSeriesLoadResponse(title, pageUrl, TvType.Anime, episodeLinks) {
                 this.posterUrl = posterUrl
                 this.plot = plot
-                addDubStatus(dubExist = false, subExist = true)
             }
         }
         return newMovieLoadResponse(title, pageUrl, TvType.Anime, pageUrl) {
