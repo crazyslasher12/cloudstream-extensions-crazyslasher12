@@ -41,7 +41,7 @@ jobs:
           gradle-version: "8.14.8"
           validate-wrappers: false
       - name: Build native plugin and repository index
-        run: gradle make makePluginsJson --warning-mode=all
+        run: gradle make makePluginsJson --parallel --build-cache --warning-mode=all
       - name: Verify native provider packages and repository index
         run: |
           modules="Anime4i ChineseAnime ChineseAnimeTV DonghuaNation DonghuaWorld DonghuaZone LMAnime MisterDonghua MyDonghua NarulDonghua XiaoBhai"
