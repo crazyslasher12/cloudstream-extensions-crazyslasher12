@@ -143,15 +143,21 @@ class ChineseAnimeTVProvider : MainAPI() {
   }
   return out.values.toList()
  }
- private fun episodeNumber(url:String,label:String):Int? =
+ private fun episodeNumberText(url:String,label:String):String? =
   Regex("""(?i)(?:episode|ep)[^0-9]*(\d+(?:\.\d+)?)""").find(label)
-   ?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
+   ?.groupValues?.getOrNull(1)
    ?: Regex("""(?i)(?:-episode-|/episode/)(\d+(?:\.\d+)?)""").find(url)
-    ?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
+    ?.groupValues?.getOrNull(1)
    ?: Regex("""/(\d+(?:\.\d+)?)/?$""").find(runCatching { URI(url).path.orEmpty() }.getOrDefault(""))
-    ?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
+    ?.groupValues?.getOrNull(1)
    ?: Regex("""^\s*(\d+(?:\.\d+)?)\s*$""").find(label)
-    ?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.toInt()
+    ?.groupValues?.getOrNull(1)
+ private fun episodeNumber(url:String,label:String):Int? =
+  episodeNumberText(url,label)?.toDoubleOrNull()?.toInt()
+ private fun episodeSortValue(episode:Episode):Double =
+  Regex("""(?i)episode\s+(\d+(?:\.\d+)?)""").find(episode.name.orEmpty())
+   ?.groupValues?.getOrNull(1)?.toDoubleOrNull()
+   ?: episode.episode?.toDouble() ?: Double.NEGATIVE_INFINITY
  override suspend fun getMainPage(page:Int,request:MainPageRequest):HomePageResponse{
   if(page>1) return newHomePageResponse(request.name,emptyList(),false)
   val homeUrl="$mainUrl/"
@@ -206,9 +212,10 @@ class ChineseAnimeTVProvider : MainAPI() {
    val own=runCatching { URI(mainUrl).host.orEmpty().lowercase() }.getOrDefault("")
    if(host.isNotBlank()&&own.isNotBlank()&&host.removePrefix("www.")!=own.removePrefix("www.")) return@mapNotNull null
    val label=a.attr("title").ifBlank { a.text() }.trim()
-   val num=episodeNumber(href,label)?:return@mapNotNull null
-   newEpisode(href){name="Episode $num";episode=num}
-  }.distinctBy { it.data }.sortedByDescending { it.episode ?: Int.MIN_VALUE }
+   val numText=episodeNumberText(href,label)?:return@mapNotNull null
+   val num=numText.toDoubleOrNull()?.toInt()?:return@mapNotNull null
+   newEpisode(href){name="Episode $numText";episode=num}
+  }.distinctBy { it.data }.sortedByDescending { episodeSortValue(it) }
   if(eps.isNotEmpty())return newTvSeriesLoadResponse(t,u,TvType.Anime,eps.sortedByDescending { it.episode ?: Int.MIN_VALUE }){posterUrl=p;this.plot=plot}
   return newMovieLoadResponse(t,u,TvType.Movie,u){posterUrl=p;this.plot=plot}
  }
