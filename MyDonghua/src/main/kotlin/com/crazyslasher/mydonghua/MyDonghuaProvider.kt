@@ -223,8 +223,8 @@ class MyDonghuaProvider : MainAPI() {
    newEpisode(href){name="Episode $number";episode=number}
   }
   val eps=(rowEpisodes+fallbackEpisodes).distinctBy { it.data }
-   .sortedWith(compareByDescending<Episode> { it.episode ?: Int.MIN_VALUE }.thenBy { it.name ?: "" })
-  if(eps.isNotEmpty())return newTvSeriesLoadResponse(t,u,TvType.Anime,eps.sortedByDescending { it.episode ?: Int.MIN_VALUE }){posterUrl=p;this.plot=plot}
+   .sortedWith(compareBy<Episode> { it.episode ?: Int.MAX_VALUE }.thenBy { it.name ?: "" })
+  if(eps.isNotEmpty())return newTvSeriesLoadResponse(t,u,TvType.Anime,eps.sortedBy { it.episode ?: Int.MAX_VALUE }){posterUrl=p;this.plot=plot}
   return newMovieLoadResponse(t,u,TvType.Movie,u){posterUrl=p;this.plot=plot}
  }
  private fun findUrls(v:String,b:String):Set<String>{
