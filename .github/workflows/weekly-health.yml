@@ -259,6 +259,8 @@ jobs:
                       "/wp-json/wp/v2/posts?per_page=100&page=2",
                       "/wp-json/wp/v2/posts?per_page=100&page=3",
                       "/wp-json/wp/v2/posts?per_page=100&page=4",
+                      "/wp-json/wp/v2/posts?categories=907&per_page=100&page=1",
+                      "/wp-json/wp/v2/posts?categories=907&per_page=100&page=2",
                       "/wp-json/wp/v2/anime?slug=beyblade-x",
                       "/wp-json/wp/v2/categories?search=Beyblade",
                   ):
