@@ -2,6 +2,7 @@ package com.crazyslasher.donghuanation
 
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
+import withTimeoutOrNull
 import org.json.JSONObject
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
@@ -605,7 +606,7 @@ class DonghuaNationProvider : MainAPI() {
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         var emitted = false
-        kotlinx.coroutines.withTimeoutOrNull(10_000L) {
+        withTimeoutOrNull(10_000L) {
             loadExtractor(
                 url = url,
                 referer = referer,
