@@ -50,7 +50,7 @@ class MisterDonghuaProvider : MainAPI() {
         val anchor = (selectFirst("a[href*='/anime/']") ?: selectFirst("a[href]"))?.takeUnless { it.isCommunityElement() } ?: return null
         val rawUrl = fixUrlNull(anchor.attr("href")) ?: return null
         val cleanUrl = rawUrl.substringBefore("?").substringBefore("#").trimEnd('/')
-        val path = runCatching { java.net.URI(cleanUrl).path.orEmpty() }.getOrDefault("")
+        val path = runCatching { java.net.java.net.URI(cleanUrl).path.orEmpty() }.getOrDefault("")
         val seriesUrl = when {
             path.contains("/anime/") -> cleanUrl
             Regex("""(?i)-episode-\d+""").containsMatchIn(path) -> {
@@ -115,7 +115,7 @@ class MisterDonghuaProvider : MainAPI() {
 
     private fun parseEpisodes(document: org.jsoup.nodes.Document, currentUrl: String): List<Episode> {
         val currentSlug = runCatching {
-            java.net.URI(currentUrl).path.orEmpty().trim('/').substringAfterLast('/')
+            java.net.java.net.URI(currentUrl).path.orEmpty().trim('/').substringAfterLast('/')
         }.getOrDefault("")
         val seriesSlug = currentSlug
             .replace(Regex("""(?i)-(?:episode|ep)-\d+.*$"""), "")
@@ -123,7 +123,7 @@ class MisterDonghuaProvider : MainAPI() {
             .trim('/')
         fun belongsToSeries(episodeUrl: String): Boolean {
             if (seriesSlug.isBlank()) return true
-            val path = runCatching { java.net.URI(episodeUrl).path.orEmpty().trim('/') }.getOrDefault("")
+            val path = runCatching { java.net.java.net.URI(episodeUrl).path.orEmpty().trim('/') }.getOrDefault("")
             val last = path.substringAfterLast('/')
             return last.startsWith("$seriesSlug-episode-", true) ||
                 last.startsWith("$seriesSlug-ep-", true) ||
@@ -147,8 +147,8 @@ class MisterDonghuaProvider : MainAPI() {
                 ) currentUrl else return@mapNotNull null
             val episodeUrl = fixUrlNull(rawHref) ?: return@mapNotNull null
             if (!belongsToSeries(episodeUrl)) return@mapNotNull null
-            val parsedHost = runCatching { java.net.URI(episodeUrl).host.orEmpty() }.getOrDefault("")
-            val mainHost = runCatching { java.net.URI(mainUrl).host.orEmpty() }.getOrDefault("")
+            val parsedHost = runCatching { java.net.java.net.URI(episodeUrl).host.orEmpty() }.getOrDefault("")
+            val mainHost = runCatching { java.net.java.net.URI(mainUrl).host.orEmpty() }.getOrDefault("")
             if (parsedHost.isNotBlank() && mainHost.isNotBlank() &&
                 parsedHost.removePrefix("www.").equals(mainHost.removePrefix("www."), true).not()
             ) return@mapNotNull null
@@ -182,8 +182,8 @@ class MisterDonghuaProvider : MainAPI() {
             if (anchor.isCommunityElement()) return@mapNotNull null
             val episodeUrl = fixUrlNull(anchor.attr("href")) ?: return@mapNotNull null
             if (!belongsToSeries(episodeUrl)) return@mapNotNull null
-            val parsedHost = runCatching { java.net.URI(episodeUrl).host.orEmpty() }.getOrDefault("")
-            val mainHost = runCatching { java.net.URI(mainUrl).host.orEmpty() }.getOrDefault("")
+            val parsedHost = runCatching { java.net.java.net.URI(episodeUrl).host.orEmpty() }.getOrDefault("")
+            val mainHost = runCatching { java.net.java.net.URI(mainUrl).host.orEmpty() }.getOrDefault("")
             if (parsedHost.isNotBlank() && mainHost.isNotBlank() &&
                 parsedHost.removePrefix("www.").equals(mainHost.removePrefix("www."), true).not()
             ) return@mapNotNull null
@@ -275,11 +275,11 @@ class MisterDonghuaProvider : MainAPI() {
     private suspend fun resolveMirrorPage(rawValue: String, episodeUrl: String): List<String> {
         val value = rawValue.trim()
         if (value.isBlank()) return emptyList()
-        val directHost = runCatching { URI(value).host.orEmpty().lowercase() }.getOrDefault("")
-        val directPath = runCatching { URI(value).path.orEmpty().lowercase() }.getOrDefault("")
+        val directHost = runCatching { java.net.URI(value).host.orEmpty().lowercase() }.getOrDefault("")
+        val directPath = runCatching { java.net.URI(value).path.orEmpty().lowercase() }.getOrDefault("")
         if (value.contains("rumble.com/embed/", true) ||
             value.contains("dailymotion.com", true) || value.contains("dai.ly", true) ||
-            (directHost.isNotBlank() && directHost != URI(mainUrl).host.orEmpty().lowercase() &&
+            (directHost.isNotBlank() && directHost != java.net.URI(mainUrl).host.orEmpty().lowercase() &&
                 Regex("""/(?:embed|player|video|watch)(?:/|$)""").containsMatchIn(directPath))
         ) {
             return listOf(value.let { fixUrlNull(it) ?: it })
@@ -325,8 +325,8 @@ class MisterDonghuaProvider : MainAPI() {
             val raw = if (element.tagName() == "meta") element.attr("content")
                 else element.attr("src").ifBlank { element.attr("data-src") }.ifBlank { element.attr("href") }
             val url = fixUrlNull(raw) ?: return@forEach
-            val host = runCatching { URI(url).host.orEmpty().lowercase() }.getOrDefault("")
-            val own = runCatching { URI(mainUrl).host.orEmpty().lowercase() }.getOrDefault("")
+            val host = runCatching { java.net.URI(url).host.orEmpty().lowercase() }.getOrDefault("")
+            val own = runCatching { java.net.URI(mainUrl).host.orEmpty().lowercase() }.getOrDefault("")
             if (host.isNotBlank() && host != own &&
                 listOf("doubleclick", "googlesyndication", "google-analytics", "facebook",
                     "instagram", "twitter", "disqus", "gravatar", "adservice", "adsystem")
