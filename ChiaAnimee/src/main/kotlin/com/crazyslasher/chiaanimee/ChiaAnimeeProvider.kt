@@ -191,10 +191,13 @@ class ChiaAnimeeProvider : MainAPI() {
                 (label.isNotBlank() && label.equals(cleanTitle(rawTitle), true))
         } else null
         val archiveHref = archiveAnchor?.let { absolute(it.attr("href"), pageUrl) }
+        val pageArchiveSlug = pagePath.takeIf { it.contains("/anime/") }
+            ?.substringAfter("/anime/")?.trim('/')?.substringBefore("/")
+            ?.takeIf { it.isNotBlank() }
         val archiveSlug = archiveHref?.let {
             runCatching { URI(it).path.orEmpty() }.getOrDefault("")
                 .substringAfter("/anime/").trim('/').substringBefore("/")
-        }?.takeIf { it.isNotBlank() } ?: derivedSeriesSlug
+        }?.takeIf { it.isNotBlank() } ?: derivedSeriesSlug ?: pageArchiveSlug
         val seriesUrl = if (episodePage) {
             archiveHref ?: archiveSlug?.let { "$mainUrl/anime/$it/" } ?: pageUrl
         } else pageUrl
