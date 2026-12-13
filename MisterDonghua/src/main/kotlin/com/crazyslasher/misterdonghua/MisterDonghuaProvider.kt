@@ -2,6 +2,10 @@ package com.crazyslasher.misterdonghua
 
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
@@ -294,7 +298,7 @@ class MisterDonghuaProvider : MainAPI() {
         }
 
         val mirrorDocument = if (value.startsWith("http://", true) || value.startsWith("https://", true)) {
-            runCatching { app.get(value, referer = episodeUrl).document }.getOrNull()
+            runCatching { app.get(value, referer = episodeUrl, timeout = 8).document }.getOrNull()
                 ?: return emptyList()
         } else {
             val decoded = runCatching { base64Decode(value) }.getOrNull()
@@ -468,7 +472,7 @@ class MisterDonghuaProvider : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-        val document = app.get(data, referer = mainUrl).document
+        val document = app.get(data, referer = mainUrl, timeout = 10).document
 
         // Collect every real mirror advertised by Mister Donghua. Put the site's
         // selected server first, then try its remaining server options in page order.
@@ -511,9 +515,18 @@ class MisterDonghuaProvider : MainAPI() {
         // selected mirror first, but don't stop when one host is unsupported:
         // CloudStream's native extractor gets a chance to handle every mirror.
         val playerUrls = linkedSetOf<String>()
-        for (mirrorValue in mirrorValues) {
-            resolveMirrorPage(mirrorValue, data).forEach(playerUrls::add)
+        // Resolve the advertised mirrors concurrently: serial mirror-page requests
+        // made a dead first server delay every usable alternative behind it.
+        val resolvedMirrors = coroutineScope {
+            mirrorValues.take(5).map { mirrorValue ->
+                async {
+                    withTimeoutOrNull(8_000L) {
+                        resolveMirrorPage(mirrorValue, data)
+                    }.orEmpty()
+                }
+            }.awaitAll()
         }
+        resolvedMirrors.flatten().forEach(playerUrls::add)
 
         // Theme variants may render a selected player directly on the episode page.
         // Use it only as a fallback when no mirror option could be resolved.
@@ -540,23 +553,21 @@ class MisterDonghuaProvider : MainAPI() {
                 when {
                     playerUrl.contains("rumble.com/embed/", true) -> {
                         val direct = loadRumbleLinks(playerUrl, callback)
-                        val native = loadExtractorWithEmission(
+                        direct || loadExtractorWithEmission(
                             playerUrl,
                             referer = data,
                             subtitleCallback,
                             callback
                         )
-                        direct || native
                     }
                     playerUrl.contains("dailymotion.com", true) || playerUrl.contains("dai.ly", true) -> {
                         val resolved = loadDailymotionLinks(playerUrl, subtitleCallback, callback)
-                        val native = loadExtractorWithEmission(
+                        resolved || loadExtractorWithEmission(
                             playerUrl,
                             referer = data,
                             subtitleCallback,
                             callback
                         )
-                        resolved || native
                     }
                     else -> loadExtractorWithEmission(
                         playerUrl,
@@ -581,13 +592,15 @@ class MisterDonghuaProvider : MainAPI() {
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         var emitted = false
-        loadExtractor(
-            url = url,
-            referer = referer,
-            subtitleCallback = subtitleCallback
-        ) {
-            emitted = true
-            callback(it)
+        withTimeoutOrNull(10_000L) {
+            loadExtractor(
+                url = url,
+                referer = referer,
+                subtitleCallback = subtitleCallback
+            ) {
+                emitted = true
+                callback(it)
+            }
         }
         return emitted
     }
