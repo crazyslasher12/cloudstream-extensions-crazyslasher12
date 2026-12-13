@@ -287,8 +287,8 @@ class MyDonghuaProvider : MainAPI() {
   d.select("iframe[src],iframe[data-src],video[src],source[src],a[href],button,[data-em],[data-src],[data-url],[data-embed],[data-hash],[data-link],[data-iframe],[data-video],[data-server],[data-embed-url],[data-player],[data-host],[data-index],[onclick]").forEach { e ->
    if(e.isPlayerNoise()) return@forEach
    val label=(e.text()+" "+e.attr("title")+" "+e.attr("aria-label")).lowercase()
-   val playerAttrs=listOf("data-em","data-link","data-iframe","data-video","data-server","data-embed-url","data-player","data-host","data-index")
-   val inServerMenu=e.parents().any { parent -> parent.classNames().any { c -> c.contains("mirror",true) || c.contains("server",true) || c.contains("player",true) } }
+   val playerAttrs=listOf("data-em","data-link","data-iframe","data-video","data-server","data-embed-url","data-player","data-host","data-index","data-id","data-type","data-post","data-hash","data-content") + e.attributes().map { it.key }.filter { it.startsWith("data-") }
+   val inServerMenu=(listOf(e)+e.parents()).any { parent -> parent.classNames().any { c -> c.contains("mirror",true) || c.contains("server",true) || c.contains("player",true) } }
    val relevant=e.tagName() in listOf("iframe","video","source","option") || inServerMenu ||
     listOf("server","dailymotion","ok.ru","okru","odnoklassniki","rumble","gdrive","player").any { label.contains(it) } ||
     playerAttrs.any { e.hasAttr(it) }
