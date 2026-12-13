@@ -236,31 +236,43 @@ class ChiaAnimeeProvider : MainAPI() {
         episodeDocuments.add(seriesDocument to seriesUrl)
         if (seriesDocument !== document) episodeDocuments.add(document to pageUrl)
 
-        // Some long-running shows paginate their archive. Follow only links
-        // inside this show's /anime/<slug>/ archive, with a bounded page count.
+        // Some long-running shows paginate their archive. ChiaAnimee does not
+        // consistently render a rel=next anchor, so walk the conventional
+        // /page/N/ route as a fallback and stop only when a page adds no episodes.
         if (seriesSlug.isNotBlank()) {
             val archivePath = runCatching { URI(seriesUrl).path.orEmpty().trimEnd('/') }
                 .getOrDefault("")
             val seenPages = mutableSetOf(seriesUrl.trimEnd('/'), pageUrl.trimEnd('/'))
+            val seenEpisodes = episodeDocuments.flatMap { (doc, source) ->
+                episodeEntries(doc, source, seriesSlug).map { it.data }
+            }.toMutableSet()
             var currentDocument = seriesDocument
             var currentUrl = seriesUrl
-            repeat(10) {
-                val nextUrl = currentDocument.select("a.next[href],a[rel=next][href],.pagination a[href],.nav-links a[href]")
-                    .asSequence()
+            for (pageIndex in 2..30) {
+                val explicitNext = currentDocument.select(
+                    "a.next[href],a[rel=next][href],.pagination a[href],.nav-links a[href]"
+                ).asSequence()
                     .mapNotNull { absolute(it.attr("href"), currentUrl) }
                     .firstOrNull { candidate ->
                         if (!candidate.startsWith(mainUrl, true) ||
                             candidate.trimEnd('/') == currentUrl.trimEnd('/') ||
                             candidate.trimEnd('/') in seenPages
                         ) return@firstOrNull false
-                        val uri = runCatching { URI(candidate) }.getOrNull() ?: return@firstOrNull false
+                        val uri = runCatching { URI(candidate) }.getOrNull()
+                            ?: return@firstOrNull false
                         val path = uri.path.orEmpty().trimEnd('/')
                         path.startsWith("$archivePath/page/") ||
-                            (path == archivePath && uri.rawQuery.orEmpty().contains(Regex("(?i)(?:paged|page)=\\d+")))
-                    } ?: return@repeat
-                if (!seenPages.add(nextUrl.trimEnd('/'))) return@repeat
-                val nextDocument = runCatching { app.get(nextUrl, referer = currentUrl).document }.getOrNull()
-                    ?: return@repeat
+                            (path == archivePath && uri.rawQuery.orEmpty()
+                                .contains(Regex("(?i)(?:paged|page)=\\d+")))
+                    }
+                val nextUrl = explicitNext ?: "$mainUrl$archivePath/page/$pageIndex/"
+                if (!seenPages.add(nextUrl.trimEnd('/'))) break
+                val nextDocument = runCatching {
+                    app.get(nextUrl, referer = currentUrl).document
+                }.getOrNull() ?: break
+                val newEntries = episodeEntries(nextDocument, nextUrl, seriesSlug)
+                    .filter { seenEpisodes.add(it.data) }
+                if (newEntries.isEmpty()) break
                 episodeDocuments.add(nextDocument to nextUrl)
                 currentDocument = nextDocument
                 currentUrl = nextUrl
