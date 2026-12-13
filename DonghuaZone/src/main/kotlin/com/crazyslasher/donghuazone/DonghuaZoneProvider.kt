@@ -253,7 +253,7 @@ class DonghuaZoneProvider : MainAPI() {
         // Keep the current post even if the theme omits it from its related list.
         add(pageUrl, currentTitle)
         return found.entries.map { it.key to it.value }
-            .sortedBy { episodeNumber(it.second) ?: Int.MAX_VALUE }
+            .sortedByDescending { episodeNumber(it.second) ?: Int.MIN_VALUE }
     }
 
     override suspend fun load(url: String): LoadResponse? {
