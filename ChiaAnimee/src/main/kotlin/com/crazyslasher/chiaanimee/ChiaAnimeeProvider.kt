@@ -249,7 +249,10 @@ class ChiaAnimeeProvider : MainAPI() {
                     .asSequence()
                     .mapNotNull { absolute(it.attr("href"), currentUrl) }
                     .firstOrNull { candidate ->
-                        if (!candidate.startsWith(mainUrl, true)) return@firstOrNull false
+                        if (!candidate.startsWith(mainUrl, true) ||
+                            candidate.trimEnd('/') == currentUrl.trimEnd('/') ||
+                            candidate.trimEnd('/') in seenPages
+                        ) return@firstOrNull false
                         val uri = runCatching { URI(candidate) }.getOrNull() ?: return@firstOrNull false
                         val path = uri.path.orEmpty().trimEnd('/')
                         path.startsWith("$archivePath/page/") ||
