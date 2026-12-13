@@ -514,7 +514,7 @@ class DonghuaWorldProvider : MainAPI() {
       else -> false
      }
      found=resolved||found
-     if(!resolved && loadExtractorWithEmission(m,referer=u,subtitleCallback,callback)) found=true
+     if(loadExtractorWithEmission(m,referer=u,subtitleCallback,callback)) found=true
     }
    }catch(_:Exception){}
   }
