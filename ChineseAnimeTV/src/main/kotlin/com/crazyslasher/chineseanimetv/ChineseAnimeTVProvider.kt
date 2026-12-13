@@ -198,11 +198,22 @@ class ChineseAnimeTVProvider : MainAPI() {
   val pathSegments=runCatching { URI(u).path.orEmpty().trim('/').split('/').filter { it.isNotBlank() } }.getOrDefault(emptyList())
   val lastSegment=pathSegments.lastOrNull().orEmpty()
   val numericTail=Regex("""^\d+(?:\.\d+)?$""").matches(lastSegment)
-  val seriesSlug=if(numericTail) pathSegments.getOrNull(pathSegments.lastIndex-1).orEmpty() else lastSegment.substringBefore("-episode-")
+  val seriesSlug=when {
+   numericTail -> pathSegments.getOrNull(pathSegments.lastIndex-1).orEmpty().substringBefore(".html")
+   pathSegments.size>=2 && pathSegments[pathSegments.lastIndex-1].equals("anime",true) -> lastSegment
+   else -> lastSegment.substringBefore("-episode-").substringBefore("-ep-").substringBefore(".html")
+  }
   fun belongsToSeries(href:String):Boolean {
    val segments=runCatching { URI(href).path.orEmpty().trim('/').split('/').filter { it.isNotBlank() } }.getOrDefault(emptyList())
    val last=segments.lastOrNull().orEmpty()
-   if(numericTail) return segments.size>=2 && segments[segments.lastIndex-1]==seriesSlug && Regex("""^\d+(?:\.\d+)?$""").matches(last)
+   // The current site's series archive is /anime/<slug>, while its episode
+   // posts are /watch/<slug>.html/<number>. Match both forms from either page.
+   val watchIndex=segments.indexOf("watch")
+   if(watchIndex>=0 && watchIndex+2<segments.size) {
+    val watchSlug=segments[watchIndex+1].substringBefore(".html")
+    val watchNumber=segments[watchIndex+2]
+    return watchSlug.equals(seriesSlug,true) && Regex("""^\d+(?:\.\d+)?$""").matches(watchNumber)
+   }
    return last.startsWith("$seriesSlug-episode-") || last.startsWith("$seriesSlug-ep-")
   }
   val eps=episodeAnchors.mapNotNull { a ->
