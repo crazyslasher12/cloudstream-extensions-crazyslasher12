@@ -59,25 +59,24 @@ class XiaoBhaiProvider : MainAPI() {
     }
 
     private fun Element.posterUrl(base: String): String? {
-        val image = select("img").firstOrNull { img ->
+        val image = select("img, picture source").firstOrNull { img ->
             val description = listOf("alt", "title", "class", "id")
                 .joinToString(" ") { img.attr(it) }.lowercase()
-            !listOf("community", "placeholder", "blank", "no-image", "text-only")
+            !listOf("community", "placeholder", "blank", "no-image", "text-only", "avatar")
                 .any { description.contains(it) } &&
-                (listOf("data-src", "data-lazy-src", "data-original", "data-thumb", "src")
-                    .any { key ->
-                        val value = img.attr(key).trim().lowercase()
-                        value.startsWith("http://") || value.startsWith("https://") ||
-                            value.startsWith("//") || value.startsWith("/")
-                    })
+                listOf("data-src", "data-lazy-src", "data-original", "data-thumb",
+                    "data-srcset", "data-lazy-srcset", "srcset", "src")
+                    .any { key -> img.attr(key).isNotBlank() }
         } ?: return null
-        val raw = listOf("data-src", "data-lazy-src", "data-original", "data-thumb", "src")
-            .firstNotNullOfOrNull { key ->
-                image.attr(key).trim().takeIf {
-                    it.isNotBlank() && !it.startsWith("data:") &&
-                        !it.contains("placeholder", true) && !it.contains("blank", true)
+        val keys = listOf("data-src", "data-lazy-src", "data-original", "data-thumb",
+            "data-srcset", "data-lazy-srcset", "srcset", "src")
+        val raw = keys.firstNotNullOfOrNull { key ->
+            img.attr(key).trim().takeIf { it.isNotBlank() }?.substringBefore(",")
+                ?.substringBefore(" ")?.takeIf {
+                    !it.startsWith("data:") && !it.contains("placeholder", true) &&
+                        !it.contains("blank", true) && !it.contains("no-image", true)
                 }
-            } ?: return null
+        } ?: return null
         val resolved = absoluteUrl(raw, base) ?: return null
         val path = runCatching { URI(resolved).path.orEmpty().lowercase() }.getOrDefault("")
         return resolved.takeIf {
@@ -182,16 +181,26 @@ class XiaoBhaiProvider : MainAPI() {
     }
 
     private fun posterFromSeriesPage(doc: org.jsoup.nodes.Document, base: String): String? {
-        val raw = doc.selectFirst("meta[property=og:image], meta[name=twitter:image]")?.attr("content")
+        val raw = doc.selectFirst(
+            "meta[property=og:image], meta[name=twitter:image], link[rel=image_src]"
+        )?.let { it.attr("content").ifBlank { it.attr("href") } }
             ?.takeIf { it.isNotBlank() }
-            ?: doc.selectFirst(".bigcover img, .thumb img, .poster img, .anime-poster img, article img")?.let { image ->
-                image.attr("data-src").ifBlank { image.attr("data-lazy-src") }
-                    .ifBlank { image.attr("data-original") }.ifBlank { image.attr("src") }
+            ?: doc.selectFirst(
+                ".bigcover img, .thumb img, .poster img, .anime-poster img, " +
+                    ".wp-post-image, .cover img, .anime-thumb img, article img, picture source"
+            )?.let { image ->
+                listOf("data-src", "data-lazy-src", "data-original", "data-thumb",
+                    "data-srcset", "data-lazy-srcset", "srcset", "src")
+                    .firstNotNullOfOrNull { key ->
+                        image.attr(key).trim().takeIf { it.isNotBlank() }
+                            ?.substringBefore(",")?.substringBefore(" ")
+                    }
             }
         return raw?.let { absoluteUrl(it, base) }
             ?.takeIf { candidate ->
                 val path = runCatching { URI(candidate).path.orEmpty().lowercase() }.getOrDefault("")
-                !path.endsWith(".svg") && !path.contains("placeholder") && !path.contains("blank")
+                !path.endsWith(".svg") && !path.contains("placeholder") &&
+                    !path.contains("blank") && !path.contains("no-image")
             }
     }
 
