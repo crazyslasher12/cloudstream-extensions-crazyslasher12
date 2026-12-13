@@ -6,6 +6,7 @@ import com.lagradost.cloudstream3.utils.*
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
+import org.json.JSONObject
 import java.net.URLEncoder
 
 class Anime4iProvider : MainAPI() {
@@ -253,6 +254,72 @@ class Anime4iProvider : MainAPI() {
 
         var found = false
         for (embed in candidates) runCatching {
+            // Anime4i's current player uses geo.dailymotion.com/player/<id>.html
+            // with the actual video ID in the query string. CloudStream extractors
+            // do not consistently recognise this player-wrapper URL, so resolve
+            // its metadata endpoint directly before falling back to the extractor.
+            val geoMatch = Regex(
+                """(?i)geo\\.dailymotion\\.com/player/([^/?#]+)\\.html\\?[^#]*[?&]video=([^&]+)"""
+            ).find(embed)
+            if (geoMatch != null) {
+                val playerId = geoMatch.groupValues[1]
+                val videoId = geoMatch.groupValues[2]
+                val playerReferer = "https://geo.dailymotion.com/player/$playerId.html?video=$videoId"
+                val canonicalUrl = "https://www.dailymotion.com/video/$videoId"
+                val metadataLoaded = runCatching {
+                    val response = app.get(
+                        "https://www.dailymotion.com/player/metadata/video/$videoId",
+                        headers = mapOf("Accept" to "application/json"),
+                        referer = mainUrl
+                    )
+                    val metadata = JSONObject(response.text)
+                    val qualities = metadata.optJSONObject("qualities")
+                    val autoUrl = qualities?.optJSONArray("auto")
+                        ?.optJSONObject(0)?.optString("url").orEmpty()
+                    val subtitles = metadata.optJSONObject("subtitles")?.optJSONObject("data")
+                    if (subtitles != null) {
+                        val keys = subtitles.keys()
+                        while (keys.hasNext()) {
+                            val key = keys.next()
+                            val entry = subtitles.optJSONObject(key) ?: continue
+                            val urls = entry.optJSONArray("urls") ?: continue
+                            val subtitleUrl = urls.optString(0)
+                            if (subtitleUrl.isNotBlank()) {
+                                subtitleCallback(newSubtitleFile(
+                                    entry.optString("label").ifBlank { key }, subtitleUrl
+                                ))
+                            }
+                        }
+                    }
+                    if (autoUrl.isNotBlank()) {
+                        val metadataId = metadata.optString("id").ifBlank { videoId }
+                        val resolvedReferer = "https://geo.dailymotion.com/player/$playerId.html?video=$metadataId"
+                        val headers = linkedMapOf("Referer" to resolvedReferer)
+                        Regex("""[?&]dmV1st=([^&]+)""").find(autoUrl)
+                            ?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
+                            ?.let { headers["Cookie"] = "v1st=$it" }
+                        callback(newExtractorLink(
+                            source = name,
+                            name = "Dailymotion · Auto",
+                            url = autoUrl,
+                            type = ExtractorLinkType.M3U8
+                        ) {
+                            referer = resolvedReferer
+                            this.headers = headers
+                        })
+                        true
+                    } else false
+                }.getOrDefault(false)
+                if (metadataLoaded) {
+                    found = true
+                    return@runCatching
+                }
+                found = loadExtractor(
+                    canonicalUrl, referer = pageUrl,
+                    subtitleCallback = subtitleCallback
+                ) { callback(it) } || found
+                return@runCatching
+            }
             val directType = when {
                 Regex("""(?i)\.m3u8(?:$|[?#])""").containsMatchIn(embed) -> ExtractorLinkType.M3U8
                 Regex("""(?i)\.(?:mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(embed) -> ExtractorLinkType.VIDEO
