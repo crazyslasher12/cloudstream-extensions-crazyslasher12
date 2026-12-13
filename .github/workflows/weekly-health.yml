@@ -106,10 +106,6 @@ jobs:
                "href", r"-episode-\d+", 10),
               ("DonghuaWorld Beyond Times Gaze episode page", "https://donghuaworld.live/beyond-times-gaze-episode-52/",
                "href", r"-episode-\d+", 10),
-              ("ChiaAnimee homepage", "https://chiaanimee.com/",
-               "href", r"-episode-\\d+", 2),
-              ("ChiaAnimee Beyblade X Episode 143 player page", "https://chiaanimee.com/beyblade-x-episode-143/",
-               "embed", r"https?://", 1),
               ("NarulDonghua homepage", "https://naruldonghua.com/",
                "href", r"-episode-\d+", 2),
               ("NarulDonghua series page", "https://naruldonghua.com/perfect-world/",
@@ -154,6 +150,10 @@ jobs:
                "controls", r"(?:english|eng|multi).*sub", 1),
               ("DonghuaZone English/Multi player embed payload", "https://www.donghuazone.com/2026/09/battle-through-heavens-season-5-episode_0199801964.html",
                "control_embeds", r"(?:dailymotion|youtube|rumble|ok\\.ru|streamwish|vidhide)", 1),
+              ("ChiaAnimee homepage", "https://chiaanimee.com/",
+               "href", r"-episode-\\d+", 2),
+              ("ChiaAnimee Beyblade X Episode 143 player page", "https://chiaanimee.com/beyblade-x-episode-143/",
+               "embed", r"https?://", 1),
           ]
 
           donghuazone_dailymotion_embed = None
