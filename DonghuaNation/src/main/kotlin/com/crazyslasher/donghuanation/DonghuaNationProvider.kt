@@ -511,14 +511,20 @@ class DonghuaNationProvider : MainAPI() {
                         val embedUrl = decodeEmbedUrl(rawEmbed, configUrl) ?: continue
 
                         if (embedUrl.contains("xianxiaplayer.online", true)) {
-                            if (loadMyplayer(
-                                    embedUrl,
-                                    serverName,
-                                    watchUrl,
-                                    subtitleCallback,
-                                    callback
-                                )
-                            ) found = true
+                            val direct = loadMyplayer(
+                                embedUrl,
+                                serverName,
+                                watchUrl,
+                                subtitleCallback,
+                                callback
+                            )
+                            val native = loadExtractorWithEmission(
+                                embedUrl,
+                                referer = watchUrl,
+                                subtitleCallback,
+                                callback
+                            )
+                            if (direct || native) found = true
                         } else if (
                             loadExtractorWithEmission(embedUrl, referer = watchUrl, subtitleCallback, callback)
                         ) {
