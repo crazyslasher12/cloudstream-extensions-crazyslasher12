@@ -235,6 +235,36 @@ jobs:
                                   donghuazone_dailymotion_embed = match.group(0)
 
               if label == "ChiaAnimee Beyblade X archive":
+                  for page_number in range(2, 6):
+                      archive_page_url = f"https://chiaanimee.com/anime/beyblade-x/page/{page_number}/"
+                      try:
+                          page_request = Request(archive_page_url, headers={"User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"})
+                          with urlopen(page_request, timeout=20) as page_response:
+                              page_body = page_response.read().decode("utf-8", errors="replace")
+                              page_probe = MarkupProbe()
+                              page_probe.feed(page_body)
+                              page_eps = sorted(set(x for x in page_probe.hrefs if re.search(r"(?i)beyblade-x-episode-\\d+", urlsplit(x).path)))
+                              page_numbers = sorted({int(re.search(r"(?i)beyblade-x-episode-(\\d+)", urlsplit(x).path).group(1)) for x in page_eps})
+                              print("DIAG: ChiaAnimee archive page probe: " + repr((page_number,page_response.status,len(page_eps),(page_numbers[0],page_numbers[-1]) if page_numbers else None)))
+                      except (HTTPError, URLError, TimeoutError) as page_error:
+                          print("DIAG: ChiaAnimee archive page probe unavailable: " + repr((page_number,str(page_error))))
+                  for api_path in (
+                      "/wp-json/wp/v2/types",
+                      "/wp-json/wp/v2/search?search=Beyblade%20X&per_page=100",
+                      "/wp-json/wp/v2/posts?search=Beyblade%20X&per_page=100",
+                  ):
+                      try:
+                          api_request = Request("https://chiaanimee.com" + api_path, headers={"User-Agent":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36","Accept":"application/json"})
+                          with urlopen(api_request, timeout=20) as api_response:
+                              api_body = api_response.read().decode("utf-8", errors="replace")
+                              api_json = json.loads(api_body)
+                              if isinstance(api_json, list):
+                                  summary = [(item.get("slug"),item.get("rest_base"),item.get("name")) for item in api_json[:30] if isinstance(item,dict)]
+                              else:
+                                  summary = str(api_json)[:500]
+                              print("DIAG: ChiaAnimee WordPress API probe: " + repr((api_path,api_response.status,len(api_body),summary)))
+                      except (HTTPError, URLError, TimeoutError, ValueError) as api_error:
+                          print("DIAG: ChiaAnimee WordPress API probe unavailable: " + repr((api_path,str(api_error))))
                   for suffix in ("/page/2/", "/?paged=2", "/?page=2"):
                       archive_page_url = "https://chiaanimee.com/anime/beyblade-x" + suffix
                       try:
