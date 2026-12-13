@@ -98,6 +98,21 @@ class XiaoBhaiProvider : MainAPI() {
             Regex("""(?i)\s*(?:episode|eps?\.?|ep\.?)\s*#?\s*\d+.*$"""), ""
         )).ifBlank { cleanTitle(title) }
 
+    private fun isGenericEpisodeLabel(value: String): Boolean =
+        value.trim().matches(Regex("""(?i)(text\s*mode|watch\s*now|play|episode\s*\d*|sub|english\s*subtitles?)"""))
+
+    private fun seriesTitleFromEpisodeUrl(url: String): String {
+        val slug = runCatching { URI(url).path.orEmpty().substringAfterLast('/') }
+            .getOrDefault("")
+            .replace(Regex("""(?i)(?:[-_](?:episode|ep|eps?)[-_]?\d+.*)$"""), "")
+            .replace(Regex("""(?i)[-_](?:english[-_]?)?subtitles?.*$"""), "")
+            .replace(Regex("""[-_]+"""), " ")
+            .trim()
+        return cleanTitle(slug.split(" ").joinToString(" ") { word ->
+            word.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+        })
+    }
+
     private fun parseCards(doc: org.jsoup.nodes.Document, base: String): List<SearchResponse> {
         val results = linkedMapOf<String, SearchResponse>()
         for (anchor in doc.select("a[href]")) {
@@ -120,7 +135,11 @@ class XiaoBhaiProvider : MainAPI() {
     }
 
     private fun parseLatestEpisodes(doc: org.jsoup.nodes.Document, base: String): List<SearchResponse> {
+        // XiaoBhai's real episode feed is headed "Latest Donghua". Prefer it
+        // over "Latest Release", which can contain generic player/text-mode links.
         val heading = doc.select("h1, h2, h3, h4").firstOrNull {
+            it.text().trim().equals("Latest Donghua", true)
+        } ?: doc.select("h1, h2, h3, h4").firstOrNull {
             it.text().contains("Latest Release", true)
         }
         var section: Element? = null
@@ -145,9 +164,14 @@ class XiaoBhaiProvider : MainAPI() {
             val rawTitle = cardTitle(anchor, card)
             val number = episodeNumber(rawTitle) ?: episodeNumber(url) ?: continue
             val imageTitle = anchor.selectFirst("img[alt]")?.attr("alt")?.trim().orEmpty()
-            val title = cleanTitle(imageTitle).takeIf { it.isNotBlank() }
-                ?: seriesTitleFromEpisode(rawTitle).ifBlank { "Episode $number" }
-            if (title.length > 180) continue
+            val cardSeriesTitle = seriesTitleFromEpisode(rawTitle)
+            val title = when {
+                imageTitle.isNotBlank() && !isGenericEpisodeLabel(imageTitle) -> cleanTitle(imageTitle)
+                rawTitle.isNotBlank() && !isGenericEpisodeLabel(rawTitle) &&
+                    !isGenericEpisodeLabel(cardSeriesTitle) -> cardSeriesTitle
+                else -> seriesTitleFromEpisodeUrl(url).ifBlank { "Episode $number" }
+            }
+            if (title.length > 180 || isGenericEpisodeLabel(title)) continue
             val key = "$url|$number"
             results.putIfAbsent(key, newAnimeSearchResponse("$title - Episode $number", url, TvType.Anime) {
                 posterUrl = anchor.posterUrl(base) ?: card.posterUrl(base)
