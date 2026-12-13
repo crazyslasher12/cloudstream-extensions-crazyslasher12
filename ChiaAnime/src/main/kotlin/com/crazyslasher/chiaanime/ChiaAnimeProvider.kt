@@ -38,12 +38,19 @@ class ChiaAnimeProvider : MainAPI() {
         for (a in doc.select("a[href*='/anime/'],a[href*='-episode-']")) {
             val href = abs(a.attr("href"), pageUrl) ?: continue
             val path = URI(href).path.orEmpty()
-            if (!Regex("""/anime/[^/?#]+/?$""").containsMatchIn(path) && !Regex("""[^/]+-episode-\\d+/?$""").containsMatchIn(path)) continue
+            if (!Regex("""/anime/[^/?#]+/?$""").containsMatchIn(path) && !Regex("""[^/]+-episode-\d+/?$""").containsMatchIn(path)) continue
             val card = a.closest("article,li,.item,.anime-item,.bs,.anime-card,.list-item") ?: a.parent() ?: a
             val rawTitle = a.attr("title").ifBlank {
                 card.selectFirst("h2,h3,.title,.name")?.text()?.trim().orEmpty().ifBlank { a.text().trim() }
             }
-            val title = rawTitle.replace(Regex("""(?i)\s*(?:all episodes online free|watch online free).*$"""), "").trim()
+            var title = rawTitle
+                .replace(Regex("""(?i)^(?:(?:tv|ona|completed|movie)\s+)*(?:ep\s*\d+\s+)?(?:sub|dub)\s+"""), "")
+                .replace(Regex("""(?i)\s*(?:all episodes online free|watch online free).*$"""), "")
+                .replace(Regex("""(?i)\s+episode\s+\d+.*$"""), "").trim()
+            val words = title.split(Regex("""\s+"""))
+            if (words.size >= 2 && words.size % 2 == 0 && words.take(words.size / 2).map { it.lowercase() } == words.drop(words.size / 2).map { it.lowercase() }) {
+                title = words.take(words.size / 2).joinToString(" ")
+            }
             if (title.isBlank() || title.length > 180 || results.containsKey(href)) continue
             results[href] = newAnimeSearchResponse(title, href) {
                 posterUrl = poster(card, pageUrl)
