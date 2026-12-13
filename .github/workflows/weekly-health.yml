@@ -52,6 +52,7 @@ jobs:
           from urllib.request import Request, urlopen
           from urllib.error import URLError, HTTPError
           from html.parser import HTMLParser
+          from urllib.parse import urlsplit, unquote
           import re
           import json
 
@@ -63,9 +64,16 @@ jobs:
                   self.player_configs = []
                   self.controls = []
                   self.control_payloads = []
+                  self.player_attrs = []
+                  self.scripts = []
+                  self._in_script = False
                   self._control_stack = []
               def handle_starttag(self, tag, attrs):
                   attrs = dict(attrs)
+                  if tag == "script":
+                      self._in_script = True
+                  if tag in ("iframe", "video", "source") or any(key.startswith("data-") for key in attrs) or attrs.get("onclick"):
+                      self.player_attrs.append((tag, {key: value for key, value in attrs.items() if key.startswith("data-") or key in ("src", "href", "onclick", "id", "class")}))
                   href = attrs.get("href", "")
                   if href:
                       self.hrefs.append(href)
@@ -83,9 +91,13 @@ jobs:
                       if value:
                           self.embeds.append(value)
               def handle_data(self, data):
+                  if self._in_script and data.strip():
+                      self.scripts.append(data.strip())
                   if self._control_stack:
                       self._control_stack[-1][1].append(data)
               def handle_endtag(self, tag):
+                  if tag == "script":
+                      self._in_script = False
                   if self._control_stack and self._control_stack[-1][0] == tag:
                       _, parts, attrs = self._control_stack.pop()
                       label = " ".join(" ".join(parts).split())
@@ -151,7 +163,7 @@ jobs:
               ("DonghuaZone English/Multi player embed payload", "https://www.donghuazone.com/2026/09/battle-through-heavens-season-5-episode_0199801964.html",
                "control_embeds", r"(?:dailymotion|youtube|rumble|ok\\.ru|streamwish|vidhide)", 1),
               ("ChiaAnimee homepage", "https://chiaanimee.com/",
-               "href", r"-episode-\\d+", 2),
+               "href", r"-episode-\d+", 2),
               ("ChiaAnimee Beyblade X Episode 143 player page", "https://chiaanimee.com/beyblade-x-episode-143/",
                "embed", r"https?://", 1),
           ]
@@ -200,6 +212,11 @@ jobs:
                               if match:
                                   donghuazone_dailymotion_embed = match.group(0)
 
+              if label == "ChiaAnimee Beyblade X Episode 143 player page":
+                  print("DEBUG ChiaAnimee archive hrefs: " + repr([x for x in probe.hrefs if "/anime/" in x][:40]))
+                  print("DEBUG ChiaAnimee player attrs: " + repr(probe.player_attrs[:100]))
+                  print("DEBUG ChiaAnimee embeds: " + repr(probe.embeds[:100]))
+                  print("DEBUG ChiaAnimee player scripts: " + repr([x[:1500] for x in probe.scripts if re.search(r"(?:iframe|player|video|server|dailymotion|ok\\.ru|mp4upload|streamwish|rumble|ajax)", x, re.I)][:20]))
               if count < minimum and label == "ChiaAnimee homepage":
                   print("DEBUG ChiaAnimee homepage hrefs: " + repr(probe.hrefs[:100]))
                   print("DEBUG ChiaAnimee homepage embeds: " + repr(probe.embeds[:40]))
@@ -211,6 +228,44 @@ jobs:
                       f"FAIL: {label} had {count} provider-specific {mode} matches; expected at least {minimum}"
                   )
               print(f"PASS: {label}: HTTP {status}, {count} provider-specific {mode} matches")
+
+
+          # Validate the exact Odysee embed currently served for Beyond Time's Gaze 52.
+          # This distinguishes a broken site embed from a resolver/API regression.
+          try:
+              request = Request("https://donghuaworld.live/beyond-times-gaze-episode-52/", headers={
+                  "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
+              })
+              with urlopen(request, timeout=30) as response:
+                  episode_html = response.read().decode("utf-8", errors="replace")
+              episode_probe = MarkupProbe()
+              episode_probe.feed(episode_html)
+              odysee_embed = next((value for value in episode_probe.embeds if "odysee.com" in value.lower() and "/embed/" in value.lower()), None)
+              if not odysee_embed:
+                  print("WARN: DonghuaWorld episode 52 did not expose an Odysee embed to the diagnostic probe")
+              else:
+                  raw_path = urlsplit(odysee_embed).path
+                  embed_path = raw_path.split("/embed/", 1)[-1]
+                  claim_path = unquote(embed_path).strip("/")
+                  claim_uri = "lbry://" + claim_path
+                  payload = json.dumps({"jsonrpc":"2.0","method":"get","params":{"uri":claim_uri},"id":1}).encode()
+                  api_request = Request("https://api.na-backend.odysee.com/api/v1/proxy?m=get", data=payload, headers={
+                      "Content-Type":"application/json-rpc","Accept":"application/json",
+                      "Origin":"https://odysee.com","Referer":"https://odysee.com/"
+                  })
+                  with urlopen(api_request, timeout=30) as response:
+                      api_body = response.read().decode("utf-8", errors="replace")
+                  api_json = json.loads(api_body)
+                  api_result = api_json.get("result") or {}
+                  print("DIAG: DonghuaWorld Odysee claim URI: " + claim_uri)
+                  print("DIAG: DonghuaWorld Odysee API result keys: " + repr(sorted(api_result.keys()) if isinstance(api_result, dict) else type(api_result).__name__))
+                  print("DIAG: DonghuaWorld Odysee streaming_url present: " + str(bool(api_result.get("streaming_url")) if isinstance(api_result, dict) else False))
+                  if api_json.get("error"):
+                      print("DIAG: DonghuaWorld Odysee API error: " + repr(api_json.get("error"))[:700])
+          except HTTPError as error:
+              print(f"WARN: DonghuaWorld Odysee resolver diagnostic HTTP {error.code}")
+          except (URLError, TimeoutError, ValueError, KeyError) as error:
+              print(f"WARN: DonghuaWorld Odysee resolver diagnostic unavailable: {error}")
 
           # Verify the exact Dailymotion metadata endpoint used by DonghuaZone v25.
           if not donghuazone_dailymotion_embed:
