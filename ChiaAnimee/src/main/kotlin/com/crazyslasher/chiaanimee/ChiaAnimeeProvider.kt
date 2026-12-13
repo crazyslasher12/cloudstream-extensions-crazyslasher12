@@ -448,7 +448,8 @@ class ChiaAnimeeProvider : MainAPI() {
                 val label = track.optString("label").ifBlank {
                     track.optString("title").ifBlank { "English" }
                 }
-                subtitleCallback(newSubtitleFile(label, url))
+                val subtitle = newSubtitleFile(label, url)
+                subtitleCallback(subtitle)
             }
         }
     }
