@@ -273,7 +273,7 @@ class DonghuaWorldProvider : MainAPI() {
  ):Boolean {
   val videoId=Regex("""(?i)(?:[?&]video=|/(?:video|embed/video|crawler/video)/)([kx][A-Za-z0-9]+)""")
    .find(candidate)?.groupValues?.getOrNull(1)?:return false
-  val playerId=Regex("""(?i)geo\.dailymotion\.com/player/([^/?#]+)""")
+  val playerId=Regex("""(?i)geo\.dailymotion\.com/player/([^/?#]+)\.html""")
    .find(candidate)?.groupValues?.getOrNull(1)
   val referer=if(playerId!=null) "https://geo.dailymotion.com/player/$playerId.html?video=$videoId"
    else "https://www.dailymotion.com/embed/video/$videoId"
