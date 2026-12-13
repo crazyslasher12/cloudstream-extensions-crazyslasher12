@@ -275,8 +275,12 @@ class MisterDonghuaProvider : MainAPI() {
     private suspend fun resolveMirrorPage(rawValue: String, episodeUrl: String): List<String> {
         val value = rawValue.trim()
         if (value.isBlank()) return emptyList()
+        val directHost = runCatching { URI(value).host.orEmpty().lowercase() }.getOrDefault("")
+        val directPath = runCatching { URI(value).path.orEmpty().lowercase() }.getOrDefault("")
         if (value.contains("rumble.com/embed/", true) ||
-            value.contains("dailymotion.com", true) || value.contains("dai.ly", true)
+            value.contains("dailymotion.com", true) || value.contains("dai.ly", true) ||
+            (directHost.isNotBlank() && directHost != URI(mainUrl).host.orEmpty().lowercase() &&
+                Regex("""/(?:embed|player|video|watch)(?:/|$)""").containsMatchIn(directPath))
         ) {
             return listOf(value.let { fixUrlNull(it) ?: it })
         }
@@ -308,6 +312,27 @@ class MisterDonghuaProvider : MainAPI() {
         }
         mirrorDocument.select("meta[itemprop=embedUrl], meta[itemprop=contentUrl]").forEach { meta ->
             fixUrlNull(meta.attr("content"))?.let(urls::add)
+        }
+
+        // Newer theme/player wrappers can expose a non-default host directly in
+        // the mirror document rather than inside #embed_holder. Preserve every
+        // external player iframe/source and player-like URL so CloudStream's
+        // extractor registry can resolve hosts this provider does not know yet.
+        mirrorDocument.select(
+            "iframe[src], iframe[data-src], video[src], video source[src], embed[src], " +
+                "source[src], meta[itemprop=embedUrl][content], a[href]"
+        ).forEach { element ->
+            val raw = if (element.tagName() == "meta") element.attr("content")
+                else element.attr("src").ifBlank { element.attr("data-src") }.ifBlank { element.attr("href") }
+            val url = fixUrlNull(raw) ?: return@forEach
+            val host = runCatching { URI(url).host.orEmpty().lowercase() }.getOrDefault("")
+            val own = runCatching { URI(mainUrl).host.orEmpty().lowercase() }.getOrDefault("")
+            if (host.isNotBlank() && host != own &&
+                listOf("doubleclick", "googlesyndication", "google-analytics", "facebook",
+                    "instagram", "twitter", "disqus", "gravatar", "adservice", "adsystem")
+                    .none { host.contains(it) }) {
+                urls.add(url)
+            }
         }
 
         // Blogger/WordPress player variants sometimes put the Rumble iframe URL
