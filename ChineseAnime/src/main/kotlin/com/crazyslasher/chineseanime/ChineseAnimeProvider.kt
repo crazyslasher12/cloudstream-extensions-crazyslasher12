@@ -242,7 +242,13 @@ class ChineseAnimeProvider : MainAPI() {
             .find(seriesDocument.select(".single-info .spe span, .bigcontent .infox .spe span").text())
             ?.value?.toIntOrNull()
 
-        if (episodes.isNotEmpty()) {
+        // Some catalogue pages expose the series metadata and episode table in
+        // different markup. Do not classify an ongoing TV title as a movie merely
+        // because the episode-link parser missed that table.
+        val declaredTvSeries = Regex(
+            "(?i)\\bType\\s*:\\s*(?:TV|TV Series|OVA|ONA)\\b"
+        ).containsMatchIn(seriesDocument.text())
+        if (episodes.isNotEmpty() || declaredTvSeries) {
             return newTvSeriesLoadResponse(title, seriesUrl, TvType.Anime, episodes) {
                 posterUrl = image
                 this.plot = plot
