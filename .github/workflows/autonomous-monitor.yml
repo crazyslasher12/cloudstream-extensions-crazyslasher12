@@ -1,0 +1,79 @@
+name: Autonomous source monitor
+
+on:
+  schedule:
+    - cron: "23 */6 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/autonomous-monitor.yml"
+      - ".github/scripts/source_monitor.py"
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: autonomous-source-monitor
+  cancel-in-progress: true
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Restore previous health snapshot
+        uses: actions/cache/restore@v4
+        with:
+          path: monitor-output/previous.json
+          key: source-health-baseline-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            source-health-baseline-${{ runner.os }}-
+
+      - name: Run source and redirect diagnostics
+        id: monitor
+        continue-on-error: true
+        env:
+          PREVIOUS_SNAPSHOT: monitor-output/previous.json
+        run: |
+          python3 .github/scripts/source_monitor.py | tee monitor-output/console.txt
+
+      - name: Save latest health snapshot
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: monitor-output/current.json
+          key: source-health-baseline-${{ runner.os }}-${{ github.run_id }}
+
+      - name: Upload health report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloudstream-source-health-${{ github.run_number }}
+          path: monitor-output/
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Open or update outage report
+        if: steps.monitor.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="Autonomous source monitor: confirmed homepage outage"
+          existing="$(gh issue list --state open --search "$title in:title" --json number --jq '.[0].number // empty')"
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body-file monitor-output/report.md
+          else
+            gh issue create --title "$title" --body-file monitor-output/report.md --label "bug"
+          fi
+
+      - name: Report outcome
+        if: always()
+        run: |
+          if [ "${{ steps.monitor.outcome }}" = "failure" ]; then
+            echo "::error::At least one provider homepage returned a confirmed hard failure. See the issue and artifact."
+          else
+            echo "No confirmed homepage outage. Review artifact for redirects, degraded access, route drift, and structural changes."
+          fi
