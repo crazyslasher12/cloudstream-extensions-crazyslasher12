@@ -170,6 +170,8 @@ jobs:
                "embed", r"https?://", 1),
               ("ChiaAnimee GogoAnime player page", "https://gogoanime.me.uk/newplayer.php?mal_id=56566&ep=143&category=sub",
                "optional_embed", r"https?://", 1),
+              ("ChiaAnimee MegaPlay player page", "https://megaplay.buzz/stream/mal/56566/143/sub?autostart=true",
+               "optional_embed", r"https?://", 1),
           ]
 
           donghuazone_dailymotion_embed = None
@@ -229,6 +231,10 @@ jobs:
                   print("DEBUG GogoAnime player attrs: " + repr(probe.player_attrs[:100]))
                   print("DEBUG GogoAnime player embeds: " + repr(probe.embeds[:100]))
                   print("DEBUG GogoAnime player scripts: " + repr([x[:2000] for x in probe.scripts if re.search(r"(?:iframe|player|video|server|dailymotion|ok\\.ru|mp4upload|streamwish|rumble|ajax|source)", x, re.I)][:20]))
+              if label == "ChiaAnimee MegaPlay player page":
+                  print("DEBUG MegaPlay player attrs: " + repr(probe.player_attrs[:100]))
+                  print("DEBUG MegaPlay player embeds: " + repr(probe.embeds[:100]))
+                  print("DEBUG MegaPlay player scripts: " + repr([x[:2000] for x in probe.scripts if re.search(r"(?:iframe|player|video|server|dailymotion|ok\\.ru|mp4upload|streamwish|rumble|ajax|source|m3u8|mp4)", x, re.I)][:20]))
               if count < minimum and label == "ChiaAnimee homepage":
                   print("DEBUG ChiaAnimee homepage hrefs: " + repr(probe.hrefs[:100]))
                   print("DEBUG ChiaAnimee homepage embeds: " + repr(probe.embeds[:40]))
@@ -279,6 +285,8 @@ jobs:
                   print("DIAG: DonghuaWorld Odysee streaming_url present: " + str(bool(api_result.get("streaming_url")) if isinstance(api_result, dict) else False))
                   if api_json.get("error"):
                       print("DIAG: DonghuaWorld Odysee API error: " + repr(api_json.get("error"))[:700])
+                  if not isinstance(api_result, dict) or not api_result.get("streaming_url"):
+                      raise SystemExit("FAIL: DonghuaWorld signed Odysee embed did not return a streaming_url")
           except HTTPError as error:
               print(f"WARN: DonghuaWorld Odysee resolver diagnostic HTTP {error.code}")
           except (URLError, TimeoutError, ValueError, KeyError) as error:
