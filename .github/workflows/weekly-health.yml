@@ -52,7 +52,7 @@ jobs:
           from urllib.request import Request, urlopen
           from urllib.error import URLError, HTTPError
           from html.parser import HTMLParser
-          from urllib.parse import urlsplit, unquote, parse_qsl
+          from urllib.parse import urlsplit, unquote, parse_qsl, urlencode
           import re
           import json
 
@@ -177,9 +177,13 @@ jobs:
           donghuazone_dailymotion_embed = None
           donghuazone_player_page_available = False
           for label, url, mode, pattern, minimum in checks:
-              request = Request(url, headers={
-                  "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
-              })
+              request_headers = {
+                  "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                  "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+              }
+              if label == "ChiaAnimee MegaPlay player page":
+                  request_headers["Referer"] = "https://anikoto.cz/"
+              request = Request(url, headers=request_headers)
               try:
                   with urlopen(request, timeout=30) as response:
                       body = response.read().decode("utf-8", errors="replace")
@@ -234,7 +238,8 @@ jobs:
               if label == "ChiaAnimee MegaPlay player page":
                   print("DEBUG MegaPlay player attrs: " + repr(probe.player_attrs[:100]))
                   print("DEBUG MegaPlay player embeds: " + repr(probe.embeds[:100]))
-                  print("DEBUG MegaPlay player scripts: " + repr([x[:2000] for x in probe.scripts if re.search(r"(?:iframe|player|video|server|dailymotion|ok\\.ru|mp4upload|streamwish|rumble|ajax|source|m3u8|mp4)", x, re.I)][:20]))
+                  print("DEBUG MegaPlay player scripts: " + repr([x[:2000] for x in probe.scripts if re.search(r"(?:iframe|player|video|server|dailymotion|ok\\.ru|mp4upload|streamwish|rumble|ajax|source|m3u8|mp4|e1-player)", x, re.I)][:20]))
+                  print("DEBUG MegaPlay player HTML: " + repr(body[:3500]))
               if count < minimum and label == "ChiaAnimee homepage":
                   print("DEBUG ChiaAnimee homepage hrefs: " + repr(probe.hrefs[:100]))
                   print("DEBUG ChiaAnimee homepage embeds: " + repr(probe.embeds[:40]))
@@ -291,6 +296,52 @@ jobs:
               print(f"WARN: DonghuaWorld Odysee resolver diagnostic HTTP {error.code}")
           except (URLError, TimeoutError, ValueError, KeyError) as error:
               print(f"WARN: DonghuaWorld Odysee resolver diagnostic unavailable: {error}")
+
+
+          # Resolve MegaPlay's native source endpoint using the same browser context
+          # as the embedded player. Never log the temporary media URL itself.
+          try:
+              mega_url = "https://megaplay.buzz/stream/mal/56566/143/sub?autostart=true"
+              browser_ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+              mega_request = Request(mega_url, headers={
+                  "User-Agent": browser_ua,
+                  "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                  "Referer": "https://anikoto.cz/"
+              })
+              with urlopen(mega_request, timeout=30) as response:
+                  mega_html = response.read().decode("utf-8", errors="replace")
+              data_match = re.search(r"""(?i)\bdata-id=["'](\d+)["']""", mega_html)
+              data_id = data_match.group(1) if data_match else None
+              print("DIAG: MegaPlay player data-id present: " + str(bool(data_id)))
+              print("DIAG: MegaPlay e1-player script present: " + str("e1-player" in mega_html))
+              if data_id:
+                  source_params = urlencode({"id": data_id, "type": "sub"})
+                  source_url = "https://megaplay.buzz/stream/getSourcesNew?" + source_params
+                  source_request = Request(source_url, headers={
+                      "User-Agent": browser_ua,
+                      "Accept": "application/json, text/javascript, */*; q=0.01",
+                      "X-Requested-With": "XMLHttpRequest",
+                      "Origin": "https://megaplay.buzz",
+                      "Referer": mega_url
+                  })
+                  with urlopen(source_request, timeout=30) as response:
+                      source_json = json.loads(response.read().decode("utf-8", errors="replace"))
+                  print("DIAG: MegaPlay getSourcesNew keys: " + repr(sorted(source_json.keys()) if isinstance(source_json, dict) else type(source_json).__name__))
+                  print("DIAG: MegaPlay encrypted source present: " + str(bool(source_json.get("enc")) if isinstance(source_json, dict) else False))
+                  source_obj = source_json.get("sources") if isinstance(source_json, dict) else None
+                  print("DIAG: MegaPlay direct source present: " + str(bool(source_obj) if source_obj else False))
+                  if not (source_json.get("enc") or source_obj):
+                      raise SystemExit("FAIL: MegaPlay source API returned neither enc nor sources")
+              else:
+                  print("DEBUG MegaPlay HTML without data-id: " + repr(mega_html[:3500]))
+                  raise SystemExit("FAIL: MegaPlay embed page had no data-id")
+          except HTTPError as error:
+              if error.code in (403, 429, 503):
+                  print(f"WARN: MegaPlay native source check temporarily blocked (HTTP {error.code}); no resolver conclusion")
+              else:
+                  raise SystemExit(f"FAIL: MegaPlay native source check HTTP {error.code}")
+          except (URLError, TimeoutError, ValueError) as error:
+              print(f"WARN: MegaPlay native source check unavailable: {error}; no resolver conclusion")
 
           # Verify the exact Dailymotion metadata endpoint used by DonghuaZone v25.
           if not donghuazone_dailymotion_embed:
