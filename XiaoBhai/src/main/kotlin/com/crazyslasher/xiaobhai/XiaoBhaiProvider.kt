@@ -124,7 +124,9 @@ class XiaoBhaiProvider : MainAPI() {
                 it.select("img").isNotEmpty() && it.select("a[href]").size <= 3 && it.text().length < 700
             } ?: anchor.parent() ?: anchor)
             val number = episodeNumber(rawTitle) ?: episodeNumber(url) ?: continue
-            val title = seriesTitleFromEpisode(rawTitle).ifBlank { "Episode $number" }
+            val imageTitle = anchor.selectFirst("img[alt]")?.attr("alt")?.trim().orEmpty()
+            val title = cleanTitle(imageTitle).takeIf { it.isNotBlank() }
+                ?: seriesTitleFromEpisode(rawTitle).ifBlank { "Episode $number" }
             if (title.length > 180) continue
             val key = "$url|$number"
             results.putIfAbsent(key, newAnimeSearchResponse("$title - Episode $number", url, TvType.Anime) {
@@ -346,6 +348,17 @@ class XiaoBhaiProvider : MainAPI() {
             "select option, .player-tabs a, .player-tabs button, .player-options a, .player-options button, " +
                 ".server-tabs a, .server-tabs button, [role=tab], button, a[onclick]"
         )
+        hasLanguageControls = controls.any { control ->
+            val label = control.text().ifBlank {
+                control.attr("title").ifBlank {
+                    control.attr("aria-label").ifBlank {
+                        control.attr("data-language").ifBlank { control.attr("data-lang") }
+                    }
+                }
+            }.trim()
+            label.contains("english", true) || label.contains("indo", true) ||
+                label.contains("multi", true) || label.contains("sub", true)
+        }
         for (control in controls) {
             val label = control.text().ifBlank {
                 control.attr("title").ifBlank {
@@ -354,11 +367,7 @@ class XiaoBhaiProvider : MainAPI() {
                     }
                 }
             }.trim()
-            if (label.contains("english", true) || label.contains("indo", true) ||
-                label.contains("multi", true) || label.contains("sub", true)) {
-                hasLanguageControls = true
-            }
-            if (!isEnglishOrMulti(label)) continue
+            if (hasLanguageControls && !isEnglishOrMulti(label)) continue
 
             val payloads = (listOf(
                 "value", "data-src", "data-url", "data-embed", "data-player", "data-content",
