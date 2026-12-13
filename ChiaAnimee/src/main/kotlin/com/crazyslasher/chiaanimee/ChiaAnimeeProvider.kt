@@ -68,30 +68,43 @@ class ChiaAnimeeProvider : MainAPI() {
     private fun catalogue(document: Element, base: String): List<SearchResponse> {
         val selectors = listOf(
             ".listupd article", ".listupd .bs", ".listupd .bsx", ".listupd .item",
-            ".anime-list article", ".anime-card", ".items article", "article"
+            ".anime-list article", ".anime-card", ".items article"
         )
-        val cards = selectors.firstNotNullOfOrNull { selector ->
-            document.select(selector).takeIf { it.isNotEmpty() }
-        } ?: document.select("a[href]").mapNotNull { it.parent() }
+        // ChiaAnimee mixes several card wrappers on the homepage. Choosing the
+        // first selector that happens to match drops the other homepage rows.
+        // Merge all real card wrappers and deduplicate by canonical page URL.
+        val cards = linkedSetOf<Element>()
+        selectors.forEach { selector -> cards.addAll(document.select(selector)) }
+        if (cards.isEmpty()) cards.addAll(document.select("article"))
         val results = linkedMapOf<String, SearchResponse>()
         for (card in cards) {
-            val anchor = card.selectFirst("a[href]") ?: if (card.tagName() == "a") card else continue
-            val href = absolute(anchor.attr("href"), base) ?: continue
-            if (!href.startsWith(mainUrl, true) || href.contains("/tag/") ||
-                href.contains("/genre/") || href.contains("/category/") ||
-                href.contains("/author/") || href.contains("/page/")
-            ) continue
-            val rawTitle = card.cardTitle().ifBlank { anchor.attr("title").ifBlank { anchor.text() } }
-            val title = cleanTitle(rawTitle)
-            if (title.length < 2 || title.length > 180) continue
-            val movie = title.contains("movie", true) ||
-                card.text().contains("movie", true)
-            results.putIfAbsent(href, newAnimeSearchResponse(
-                title, href, if (movie) TvType.AnimeMovie else TvType.Anime
-            ) {
-                posterUrl = card.poster(base)
-                addDubStatus(dubExist = false, subExist = true)
-            })
+            val anchors = if (card.tagName() == "a") listOf(card)
+                else card.select("a[href]").toList()
+            for (anchor in anchors) {
+                val href = absolute(anchor.attr("href"), base) ?: continue
+                if (!href.startsWith(mainUrl, true) || href.contains("/tag/") ||
+                    href.contains("/genre/") || href.contains("/category/") ||
+                    href.contains("/author/") || href.contains("/page/")
+                ) continue
+                val rawTitle = anchor.attr("title").ifBlank { anchor.text().trim() }
+                    .ifBlank { card.cardTitle() }
+                val title = cleanTitle(rawTitle)
+                if (title.length < 2 || title.length > 180) continue
+                val poster = anchor.selectFirst("img")?.let { image ->
+                    val raw = listOf("data-src", "data-lazy-src", "data-original", "src")
+                        .asSequence().map { image.attr(it).substringBefore(" ") }
+                        .firstOrNull { it.isNotBlank() && !it.startsWith("data:") }
+                    raw?.let { absolute(it, base) }
+                } ?: card.poster(base)
+                val movie = title.contains("movie", true) ||
+                    card.text().contains("movie", true)
+                results.putIfAbsent(href, newAnimeSearchResponse(
+                    title, href, if (movie) TvType.AnimeMovie else TvType.Anime
+                ) {
+                    posterUrl = poster
+                    addDubStatus(dubExist = false, subExist = true)
+                })
+            }
         }
         return results.values.toList()
     }
