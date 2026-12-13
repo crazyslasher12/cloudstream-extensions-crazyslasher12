@@ -48,7 +48,7 @@ jobs:
             test -s "$package" || { echo "Empty $module .cs3 package"; exit 1; }
           done
           package_count="$(find . -path '*/build/*' -type f -name '*.cs3' | wc -l | tr -d ' ')"
-          test "$package_count" -eq 11 || { echo "Expected exactly 11 provider packages, found $package_count"; exit 1; }
+          test "$package_count" -eq 10 || { echo "Expected exactly 10 provider packages, found $package_count"; exit 1; }
           jq -e '
             length == 10 and
             ([.[].internalName] | sort == ["Anime4i","ChineseAnime","ChineseAnimeTV","DonghuaNation","DonghuaWorld","DonghuaZone","LMAnime","MisterDonghua","MyDonghua","NarulDonghua"]) and
