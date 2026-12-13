@@ -342,7 +342,7 @@ class ChiaAnimeeProvider : MainAPI() {
         val host = uri.host.orEmpty().lowercase()
         val path = uri.path.orEmpty().lowercase()
         val knownHosts = listOf(
-            "gogoanime", "megaplay", "dailymotion", "dai.ly", "rumble", "ok.ru",
+            "gogoanime", "gogoplay", "gogo", "megaplay", "megacloud", "dailymotion", "dai.ly", "rumble", "ok.ru",
             "odnoklassniki", "mp4upload", "streamwish", "vidhide", "streamtape",
             "vidmoly", "filemoon", "dood", "mixdrop", "voe", "streamsb",
             "filelions", "uqload", "vidplay", "gdrive", "googlevideo", "vidguard",
@@ -599,7 +599,7 @@ class ChiaAnimeeProvider : MainAPI() {
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         val url = absolute(candidate, referer) ?: return false
-        if (depth > 3 || !visited.add(url)) return false
+        if (depth > 5 || !visited.add(url)) return false
         val host = runCatching { URI(url).host.orEmpty().lowercase() }.getOrDefault("")
         if (host.contains("megaplay") &&
             resolveMegaPlay(url, referer, subtitleCallback, callback)
@@ -627,11 +627,21 @@ class ChiaAnimeeProvider : MainAPI() {
         if (found) return true
 
         val path = runCatching { URI(url).path.orEmpty().lowercase() }.getOrDefault("")
-        val isPlayerWrapper = host.contains("gogoanime") || host.contains("megaplay") ||
+        val isPlayerWrapper = host.contains("gogo") || host.contains("megaplay") || host.contains("megacloud") ||
             path.contains("/embed/") || path.contains("/player/") || path.contains("/stream/")
         if (!isPlayerWrapper) return false
 
-        val playerDocument = runCatching { app.get(url, referer = referer).document }.getOrNull()
+        val playerDocument = runCatching {
+            app.get(
+                url,
+                referer = referer,
+                headers = mapOf(
+                    "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+                    "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                    "Accept-Language" to "en-US,en;q=0.9"
+                )
+            ).document
+        }.getOrNull()
             ?: return false
         val nested = linkedSetOf<String>()
         val selectors = "iframe,video,source,embed,object,[data-src],[data-lazy-src]," +
