@@ -327,17 +327,25 @@ class DonghuaWorldProvider : MainAPI() {
    put("params",apiParams)
    put("id",1)
   }.toString()
+  val apiHeaders=mapOf(
+   "Accept" to "application/json",
+   "User-Agent" to "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36",
+   "Origin" to "https://odysee.com",
+   "Referer" to "https://odysee.com/",
+   "X-Requested-With" to "XMLHttpRequest"
+  )
   val body=runCatching {
    app.post(
     endpoint,
     requestBody=payload.toRequestBody("application/json-rpc".toMediaType()),
-    headers=mapOf("Accept" to "application/json","Origin" to "https://odysee.com","Referer" to "https://odysee.com/")
+    headers=apiHeaders
    ).text
   }.getOrNull()?.takeIf { it.isNotBlank() } ?: return false
   val json=runCatching { JSONObject(body) }.getOrNull() ?: return false
-  val result=json.optJSONObject("result") ?: return false
+  val result=json.optJSONObject("result") ?: json.optJSONObject("data") ?: return false
   val stream=result.optString("streaming_url").takeIf {
-   it.startsWith("https://") || it.startsWith("http://")
+   (it.startsWith("https://") || it.startsWith("http://")) &&
+    runCatching { URI(it).host.orEmpty().isNotBlank() }.getOrDefault(false)
   } ?: return false
   val type=if(stream.contains(".m3u8",true)) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
   callback(newExtractorLink(name,"Odysee",stream,type) {
