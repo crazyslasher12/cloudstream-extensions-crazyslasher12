@@ -232,6 +232,20 @@ jobs:
                                   donghuazone_dailymotion_embed = match.group(0)
 
               if label == "ChiaAnimee Beyblade X archive":
+                  for suffix in ("/page/2/", "/?paged=2", "/?page=2"):
+                      archive_page_url = "https://chiaanimee.com/anime/beyblade-x" + suffix
+                      try:
+                          page_request = Request(archive_page_url, headers={"User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"})
+                          with urlopen(page_request, timeout=20) as page_response:
+                              page_body = page_response.read().decode("utf-8", errors="replace")
+                              page_probe = MarkupProbe()
+                              page_probe.feed(page_body)
+                              page_eps = sorted(set(x for x in page_probe.hrefs if re.search(r"-episode-\\d+", urlsplit(x).path, re.I)))
+                              print("DIAG: ChiaAnimee alternate archive route: " + repr((archive_page_url,page_response.status,len(page_eps),page_eps[:5])))
+                      except HTTPError as page_error:
+                          print("DIAG: ChiaAnimee alternate archive route: " + repr((archive_page_url,page_error.code,0)))
+                      except (URLError,TimeoutError) as page_error:
+                          print("WARN: ChiaAnimee alternate archive route unavailable: " + repr((archive_page_url,str(page_error))))
                   episode_links = sorted(set(x for x in probe.hrefs if re.search(r"-episode-\d+", urlsplit(x).path, re.I)))
                   page_links = sorted(set(x for x in probe.hrefs if re.search(r"/page/\d+/?$", urlsplit(x).path, re.I) or re.search(r"[?&](?:page|paged)=\d+", x, re.I)))
                   print("DIAG: ChiaAnimee Beyblade archive unique episode href count: " + str(len(episode_links)))
