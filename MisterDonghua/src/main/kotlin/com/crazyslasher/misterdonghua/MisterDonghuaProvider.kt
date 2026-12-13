@@ -204,7 +204,7 @@ class MisterDonghuaProvider : MainAPI() {
 
         return (episodes + fallbackEpisodes)
             .distinctBy { it.data }
-            .sortedWith(compareByDescending<Episode> { it.episode ?: Int.MIN_VALUE }.thenBy { it.name ?: "" })
+            .sortedWith(compareBy<Episode> { it.episode ?: Int.MAX_VALUE }.thenBy { it.name ?: "" })
     }
 
     override suspend fun load(url: String): LoadResponse? {
