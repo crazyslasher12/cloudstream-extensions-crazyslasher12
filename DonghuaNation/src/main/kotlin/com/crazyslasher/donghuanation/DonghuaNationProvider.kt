@@ -328,9 +328,11 @@ class DonghuaNationProvider : MainAPI() {
                 metadataUrl,
                 headers = mapOf(
                     "User-Agent" to mobileUserAgent,
-                    "Accept" to "application/json"
+                    "Accept" to "application/json",
+                    "Accept-Language" to "en-US,en;q=0.9",
+                    "Origin" to "https://geo.dailymotion.com"
                 ),
-                referer = mainUrl
+                referer = "https://geo.dailymotion.com/player/$playerId.html?video=$videoId"
             )
             val metadata = JSONObject(metadataResponse.text)
             val qualities = metadata.optJSONObject("qualities")
@@ -353,6 +355,7 @@ class DonghuaNationProvider : MainAPI() {
                 }
             }
 
+            var emitted = false
             if (autoUrl.isNotBlank()) {
                 val metadataId = metadata.optString("id").ifBlank { videoId }
                 val playerReferer =
@@ -376,15 +379,15 @@ class DonghuaNationProvider : MainAPI() {
                         this.headers = headers
                     }
                 )
-                true
-            } else {
-                loadExtractorWithEmission(
-                    "https://www.dailymotion.com/video/$videoId",
-                    referer = watchUrl,
-                    subtitleCallback,
-                    callback
-                )
+                emitted = true
             }
+            val native = loadExtractorWithEmission(
+                "https://www.dailymotion.com/video/$videoId",
+                referer = watchUrl,
+                subtitleCallback,
+                callback
+            )
+            emitted || native
         } catch (_: Exception) {
             loadExtractorWithEmission(
                 "https://www.dailymotion.com/video/$videoId",
