@@ -76,16 +76,40 @@ class DonghuaWorldProvider : MainAPI() {
   return out.values.toList()
  }
  private fun homepageSectionCards(d:org.jsoup.nodes.Document,sectionName:String,pageUrl:String):List<SearchResponse>{
+  // The site's home sections are heading-led widgets. Do not pass a broad
+  // wrapper through the catalogue selector: the homepage uses a different
+  // card nesting from archive/search pages, and the first matching selector
+  // can silently return only a subset (or none) of the latest episode cards.
   val heading=d.select("h1,h2,h3,h4,h5,.section-title,.widget-title,.title").firstOrNull {
    it.text().trim().equals(sectionName,true)
   } ?: return emptyList()
   val wrapper=heading.parents().firstOrNull { parent ->
    parent.select("a[href*='-episode-'],a[href*='/series/']").size>=2 &&
-    parent.select("h1,h2,h3,h4,h5,.section-title,.widget-title").count {
+    parent.select("h1,h2,h3,h4,h5,.section-title,.widget-title,.title").count {
      it.text().trim().equals(sectionName,true)
     }==1
   } ?: heading.parent()
-  return cards(wrapper?.outerHtml().orEmpty(),pageUrl)
+  val anchors=wrapper.select("a[href*='-episode-'],a[href*='/series/']")
+  val out=linkedMapOf<String,SearchResponse>()
+  for(a in anchors){
+   if(a.isCommunityElement()) continue
+   val u=abs(a.attr("href"),pageUrl)?:continue
+   val path=runCatching { URI(u).path.orEmpty() }.getOrDefault("")
+   if(!path.contains("/series/") && !Regex("""-episode-\\d+/?$""").containsMatchIn(path)) continue
+   val card=a.parents().firstOrNull { parent ->
+    parent.matches("article,.bs,.bsx,.item,li,.anime-card,.anime-list-item") &&
+     parent.select("a[href*='-episode-'],a[href*='/series/']").isNotEmpty()
+   } ?: a.parent()
+   if(card.isCommunityElement()) continue
+   val raw=title(card).ifBlank { a.attr("title").ifBlank { a.text().trim() } }
+   val clean=cleanSeriesTitle(raw)
+   if(clean.isBlank()||clean.length>180) continue
+   out.putIfAbsent(u,newAnimeSearchResponse(clean,u){
+    posterUrl=poster(card,pageUrl)
+    addDubStatus(dubExist=false,subExist=true)
+   })
+  }
+  return out.values.toList()
  }
  override suspend fun getMainPage(page:Int,request:MainPageRequest):HomePageResponse{
   val p=request.data.trim('/')
