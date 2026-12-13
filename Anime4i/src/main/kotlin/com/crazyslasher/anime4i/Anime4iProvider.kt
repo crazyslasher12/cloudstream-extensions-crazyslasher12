@@ -137,7 +137,7 @@ class Anime4iProvider : MainAPI() {
                 name = "Episode $number"
                 episode = number
             }
-        }.distinctBy { it.data }.sortedBy { it.episode ?: Int.MAX_VALUE }
+        }.distinctBy { it.data }.sortedByDescending { it.episode ?: Int.MIN_VALUE }
     }
 
     private fun findSeriesUrl(document: Document, currentUrl: String): String {
