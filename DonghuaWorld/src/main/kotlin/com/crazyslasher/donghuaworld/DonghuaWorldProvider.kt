@@ -239,6 +239,46 @@ class DonghuaWorldProvider : MainAPI() {
    if(Regex("""(?i)(dailymotion\.com|dai\.ly|rumble\.com|ok\.ru|odnoklassniki|filemoon|streamwish|streamtape|vidhide|vidmoly|filelions|mp4upload|dood|mixdrop|voe\.sx|streamsb|streamhub|gdriveplayer|googlevideo|mega\.nz|uqload|vidplay|mycloud|vidguard|streamruby)""").containsMatchIn(scriptText))
     mirrors.addAll(findUrls(scriptText,u))
   }
+  // The site's visible player can be only the default iframe. Its server
+  // selector is often populated by WordPress AJAX after a server tab is chosen.
+  // Recover the selector metadata and ask the same player endpoint for each
+  // advertised server instead of treating the first iframe as the only source.
+  val ajaxEndpoint=abs("/wp-admin/admin-ajax.php",u)
+  val playerNodes=d.select(
+   "[data-post],[data-nume],[data-type],[data-player],[data-server],[data-id],[data-nonce],"+
+    ".play-box,.play-item,.player-option,.server-item,.server-tab,[onclick]"
+  ).filterNot { it.isPlayerNoise() }
+  val nonce=Regex("""(?i)(?:nonce|_wpnonce)\\s*[:=]\\s*['"]([^'"]+)""")
+   .find(d.html())?.groupValues?.getOrNull(1).orEmpty()
+  for(node in playerNodes){
+   val label=(node.text()+" "+node.attr("title")+" "+node.attr("class")+" "+node.attr("onclick")).lowercase()
+   if(label.isBlank() && node.attributes().size()<2) continue
+   val post=node.attr("data-post").ifBlank { node.attr("data-id") }
+   val nume=node.attr("data-nume").ifBlank { node.attr("data-server") }
+   val type=node.attr("data-type").ifBlank { "movie" }
+   val nodeNonce=node.attr("data-nonce").ifBlank { nonce }
+   val candidateValues=listOf(post,nume,node.attr("data-player"),node.attr("data-server"))
+   candidateValues.filter { it.isNotBlank() }.forEach { mirrors.addAll(findUrls(it,u)) }
+   if(ajaxEndpoint!=null && post.isNotBlank() && nume.isNotBlank()){
+    val payloads=listOf(
+     mapOf("action" to "doo_player_ajax","post" to post,"nume" to nume,"type" to type),
+     mapOf("action" to "player_ajax","post" to post,"nume" to nume,"type" to type)
+    )
+    for(payload in payloads){
+     val requestData=if(nodeNonce.isBlank()) payload else payload + ("nonce" to nodeNonce)
+     val body=runCatching {
+      app.post(ajaxEndpoint,referer=u,data=requestData).text
+     }.getOrDefault("")
+     if(body.isBlank()) continue
+     val responseDoc=org.jsoup.Jsoup.parse(body,u)
+     responseDoc.select("iframe[src],iframe[data-src],video[src],source[src],a[href],[data-src],[data-url],[data-embed]").forEach { candidate ->
+      listOf("src","data-src","data-url","data-embed","href").map { candidate.attr(it) }
+       .filter { it.isNotBlank() }.forEach { mirrors.addAll(findUrls(it,u)) }
+     }
+     mirrors.addAll(findUrls(body,u))
+    }
+   }
+  }
   var found=false
   for(m in mirrors){if(m.contains("youtube.com")||m.contains("disqus.com"))continue
    try{if(Regex("""\.(?:m3u8|mp4)(?:$|[?#])""",RegexOption.IGNORE_CASE).containsMatchIn(m)){
