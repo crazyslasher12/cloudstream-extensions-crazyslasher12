@@ -56,7 +56,7 @@ class ChiaAnimeeProvider : MainAPI() {
     private fun isEpisodeUrl(url: String): Boolean =
         Regex("(?i)(?:-episode-|/episode/|/ep-)\\d+").containsMatchIn(url)
 
-    private fun catalogue(document: org.jsoup.nodes.Document, base: String): List<SearchResponse> {
+    private fun catalogue(document: Element, base: String): List<SearchResponse> {
         val selectors = listOf(
             ".listupd article", ".listupd .bs", ".listupd .bsx", ".listupd .item",
             ".anime-list article", ".anime-card", ".items article", "article"
