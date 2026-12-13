@@ -134,7 +134,7 @@ jobs:
               ("ChineseAnimeTV player page", "https://chineseanimetv.com/watch/a-good-day-to-ascend-episode-24",
                "embed", r"(?:mp4upload|mixdrop|ok\.ru|dailymotion|gdriveplayer|streamwish|vidhide)", 1),
               ("ChineseAnimeTV One Hundred Thousand Years episode archive", "https://chineseanimetv.com/anime/one-hundred-thousand-years-of-qi-refining",
-               "href", r"/watch/one-hundred-thousand-years-of-qi-refining-episode-\\d+(?:-\\d+)?", 100),
+               "href", r"/watch/one-hundred-thousand-years-of-qi-refining-episode-\d+(?:-\d+)?", 100),
               ("ChineseAnimeTV fractional episode permalink", "https://chineseanimetv.com/anime/one-hundred-thousand-years-of-qi-refining",
                "href", r"/watch/one-hundred-thousand-years-of-qi-refining-episode-326-5", 1),
               ("Anime4i homepage", "https://anime4i.com/",
