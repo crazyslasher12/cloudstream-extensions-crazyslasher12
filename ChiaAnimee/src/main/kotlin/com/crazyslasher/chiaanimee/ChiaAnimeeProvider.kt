@@ -262,6 +262,7 @@ class ChiaAnimeeProvider : MainAPI() {
             }.toMutableSet()
             var currentDocument = seriesDocument
             var currentUrl = seriesUrl
+            var consecutiveEmptyPages = 0
             for (pageIndex in 2..100) {
                 val explicitNext = currentDocument.select(
                     "a.next[href],a[rel=next][href],.pagination a[href],.nav-links a[href]"
@@ -286,7 +287,14 @@ class ChiaAnimeeProvider : MainAPI() {
                 }.getOrNull() ?: break
                 val newEntries = episodeEntries(nextDocument, nextUrl, seriesSlug, seriesTitle)
                     .filter { seenEpisodes.add(it.data) }
-                if (newEntries.isEmpty()) break
+                if (newEntries.isEmpty()) {
+                    consecutiveEmptyPages++
+                    if (consecutiveEmptyPages >= 2) break
+                } else {
+                    consecutiveEmptyPages = 0
+                }
+                // Continue following the archive's pagination even when one
+                // page repeats entries or temporarily renders an empty range.
                 episodeDocuments.add(nextDocument to nextUrl)
                 currentDocument = nextDocument
                 currentUrl = nextUrl
