@@ -272,7 +272,7 @@ class DonghuaWorldProvider : MainAPI() {
    "[data-post],[data-nume],[data-type],[data-player],[data-server],[data-id],[data-nonce],"+
     ".play-box,.play-item,.player-option,.server-item,.server-tab,[onclick]"
   ).filterNot { it.isPlayerNoise() }
-  val nonce=Regex("""(?i)(?:nonce|_wpnonce)\\s*[:=]\\s*['"]([^'"]+)""")
+  val nonce=Regex("""(?i)(?:nonce|_wpnonce)\s*[:=]\s*['"]([^'"]+)""")
    .find(d.html())?.groupValues?.getOrNull(1).orEmpty()
   for(node in playerNodes){
    val label=(node.text()+" "+node.attr("title")+" "+node.attr("class")+" "+node.attr("onclick")).lowercase()
