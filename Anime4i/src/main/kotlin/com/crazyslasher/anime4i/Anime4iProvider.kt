@@ -214,7 +214,10 @@ class Anime4iProvider : MainAPI() {
             if (raw.isBlank()) return
             val decoded = runCatching {
                 String(Base64.decode(raw, Base64.DEFAULT), Charsets.UTF_8)
-            }.getOrNull().orEmpty()
+            }.getOrElse {
+                runCatching { String(Base64.decode(raw, Base64.URL_SAFE or Base64.DEFAULT), Charsets.UTF_8) }
+                    .getOrDefault("")
+            }
             for (value in listOf(raw, decoded).filter { it.isNotBlank() }) {
                 val cleaned = value.trim().replace("\\/", "/").replace("&amp;", "&")
                 fixUrlNull(cleaned)?.takeIf { isPlayer(it) || (allowExternal && isSafeExternalPlayer(it)) }?.let(candidates::add)
