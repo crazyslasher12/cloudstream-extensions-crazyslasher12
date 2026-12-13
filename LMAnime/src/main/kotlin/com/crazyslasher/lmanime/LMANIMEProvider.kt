@@ -346,11 +346,9 @@ class LMANIMEProvider : MainAPI() {
                     embed.contains("dailymotion.com", true) || embed.contains("dai.ly", true)
                 ) loadDailymotionLinks(embed, subtitleCallback, callback) else false
                 found = directDailymotion || found
-                if (!directDailymotion) {
-                    loadExtractor(embed, data, subtitleCallback) { link ->
-                        found = true
-                        callback(link)
-                    }
+                loadExtractor(embed, data, subtitleCallback) { link ->
+                    found = true
+                    callback(link)
                 }
             }
         }
