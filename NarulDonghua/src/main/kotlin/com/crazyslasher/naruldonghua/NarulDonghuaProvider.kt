@@ -316,7 +316,7 @@ class NarulDonghuaProvider : MainAPI() {
     } else if (lower.contains("dailymotion.com") || lower.contains("dai.ly")) {
       val resolved=loadDailymotionLinks(embed,subtitleCallback,callback)
       if(resolved) found=true
-      if(loadExtractorWithEmission(embed,referer=start,subtitleCallback,callback)) found=true
+      else if(loadExtractorWithEmission(embed,referer=start,subtitleCallback,callback)) found=true
      } else if (!lower.contains("youtube.com") && loadExtractorWithEmission(embed,referer=start,subtitleCallback,callback)) {
      found = true
     }
@@ -335,13 +335,15 @@ class NarulDonghuaProvider : MainAPI() {
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         var emitted = false
-        loadExtractor(
-            url = url,
-            referer = referer,
-            subtitleCallback = subtitleCallback
-        ) {
-            emitted = true
-            callback(it)
+        kotlinx.coroutines.withTimeoutOrNull(10_000L) {
+            loadExtractor(
+                url = url,
+                referer = referer,
+                subtitleCallback = subtitleCallback
+            ) {
+                emitted = true
+                callback(it)
+            }
         }
         return emitted
     }
