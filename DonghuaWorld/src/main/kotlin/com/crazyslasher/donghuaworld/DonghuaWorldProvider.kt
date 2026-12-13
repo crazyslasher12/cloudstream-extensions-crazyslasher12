@@ -60,13 +60,14 @@ class DonghuaWorldProvider : MainAPI() {
   // Only inspect the site's actual catalogue cards. A page-wide anchor fallback
   // can turn comment authors, avatars, and sidebar links into fake anime results.
   val selectors=listOf(".listupd > article",".listupd article.bs",".listupd .bs",".listupd .bsx",".listupd .item",".anime-list article",".anime-card")
-  val cards=selectors.firstNotNullOfOrNull { selector -> d.select(selector).takeIf { it.isNotEmpty() } } ?: emptyList()
+  val cards=selectors.firstNotNullOfOrNull { selector -> d.select(selector).takeIf { it.isNotEmpty() } } ?: d.select("a[href*='/series/'],a[href*='-episode-']").mapNotNull { it.parent() }
   for(e in cards){
     if(e.isCommunityElement()) continue
-   val a=e.selectFirst("a.tip[href],a.bsx[href],a[href]")?:continue
+   val a=e.selectFirst("a.tip[href],a.bsx[href],a[href*='/series/'],a[href*='-episode-'],a[href]")?:continue
    if(a.isCommunityElement()) continue
     val u=abs(a.attr("href"),page)?:continue
    if(u==mainUrl||u.contains("/genre")||u.contains("/page/")||u.contains("/tag/")||u.contains("/author/")||u.contains("/category/")) continue
+   if(!u.contains("/series/") && !Regex("""-episode-\d+/?$""").containsMatchIn(URI(u).path.orEmpty())) continue
    val t=title(e).ifBlank { a.attr("title").ifBlank { a.text().trim() } }
    if(t.isBlank()||t.length>180) continue
    out.putIfAbsent(u,newAnimeSearchResponse(t,u){ posterUrl=poster(e,page); addDubStatus(dubExist=false,subExist=true) })
@@ -96,7 +97,7 @@ class DonghuaWorldProvider : MainAPI() {
   val seriesAnchor=if(isCategoryPage) null else {
    d.select("a[href*='/series/']").firstOrNull { a ->
     cleanSeriesTitle(a.text().trim()).equals(cleanSeriesTitle(rawTitle),true)
-   } ?: d.select("a[href*='/category/']").firstOrNull()
+   } ?: d.select("a[href*='/series/']").firstOrNull()
   }
   val t=cleanSeriesTitle(seriesAnchor?.text()?.trim()?.takeIf { it.isNotBlank() } ?: rawTitle)
   val p=abs(d.selectFirst("meta[property=og:image]")?.attr("content").orEmpty(),u)
