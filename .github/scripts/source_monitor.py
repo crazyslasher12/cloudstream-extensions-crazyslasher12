@@ -26,6 +26,7 @@ SOURCES = [
 ]
 UA = "Mozilla/5.0 (compatible; CloudStreamSourceHealth/1.0; +https://github.com/crazyslasher12/cloudstream-extensions-crazyslasher12)"
 PLAYER = re.compile(r"dailymotion|rumble|youtube|ok\.ru|vidhide|streamwish|mp4upload|streamtape|odysee|xianxia|myplayer|player-config|embed", re.I)
+CATALOGUE = re.compile(r"/(?:anime|watch|category|series|donghua)/|episode[-_/]?\d+|/20\d{2}/\d{1,2}/", re.I)
 
 class Probe(HTMLParser):
     def __init__(self):
@@ -66,7 +67,7 @@ def inspect(source):
     hp=Probe(); sp=Probe()
     if home["body"]: hp.feed(home["body"])
     if sample["body"]: sp.feed(sample["body"])
-    links=[x for x in hp.hrefs if x.startswith("/") or source["name"].lower() in x.lower()]
+    links=[x for x in hp.hrefs if CATALOGUE.search(x)]
     embeds=[x for x in sp.embeds if PLAYER.search(x)]
     title=" ".join(hp.title_text)[:160]
     canonical_home=re.sub(r"/+$","",home["final_url"].split("?")[0])
@@ -110,9 +111,12 @@ def main():
                     changes.append(f'{p["name"]}: homepage redirect target changed from {q.get("home_final")} to {p["home_final"]}')
                 if q and q.get("state")=="HEALTHY" and p["state"]=="BROKEN":
                     changes.append(f'{p["name"]}: homepage changed from healthy to broken')
+                old_count=q.get("catalogue_link_count",0) if q else 0
+                if q and q.get("state")=="HEALTHY" and p["state"]=="HEALTHY" and old_count>=10 and p["catalogue_link_count"] < old_count*0.3:
+                    changes.append(f'{p["name"]}: catalogue link count collapsed from {old_count} to {p["catalogue_link_count"]}')
         except Exception as e: changes.append("Previous baseline could not be read: "+str(e))
     hard=[p for p in results if p["state"]=="BROKEN"]
-    review_changes=[x for x in changes if "redirect target changed" in x]
+    review_changes=[x for x in changes if "redirect target changed" in x or "catalogue link count collapsed" in x]
     lines=["# Autonomous source monitor", "",f'Checked: {snapshot["checked_at"]}',"",
            "This report checks website reachability, redirects, catalogue-link volume, and sample player-page embeds. It does not prove in-app playback/audio.",
            "", "| Provider | Home | Sample | Catalogue links | Player embeds | State |",
