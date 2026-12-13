@@ -6,9 +6,6 @@ import org.jsoup.nodes.Element
 import org.json.JSONObject
 import java.net.URI
 import java.net.URLEncoder
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 class MyDonghuaProvider : MainAPI() {
  private fun Element.isCommunityElement():Boolean = closest(
   "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,img.avatar,img[class*='avatar'],img[id*='avatar'],img[class*='profile'],img[class*='author'],img[class*='user'],img[src*='gravatar'],img[data-src*='gravatar'],img[src*='avatar'],img[data-src*='avatar'],.sidebar,.widget_recent_comments,nav,footer"
@@ -194,22 +191,11 @@ class MyDonghuaProvider : MainAPI() {
    val lastPage=d.select("a[href*='/page/']").mapNotNull { a ->
     Regex("""/page/(\d+)""").find(a.attr("href"))?.groupValues?.getOrNull(1)?.toIntOrNull()
    }.maxOrNull()?.coerceAtMost(30) ?: 1
-   for(pageGroup in (2..lastPage).toList().chunked(3)) {
-    val pageDocs=coroutineScope {
-     pageGroup.map { pageNo -> async {
-      val pageUrl="$u/page/$pageNo"
-      runCatching { app.get(pageUrl,referer=u).document }.getOrNull()
-     } }.awaitAll()
-    }
-    var finished=false
-    for(nextDoc in pageDocs) {
-     if(nextDoc==null || nextDoc.select("a[href*='/watch/']").isEmpty()) {
-      finished=true
-      break
-     }
-     episodeDocs.add(nextDoc)
-    }
-    if(finished) break
+   for(pageNo in 2..lastPage) {
+    val pageUrl="$u/page/$pageNo"
+    val nextDoc=runCatching { app.get(pageUrl,referer=u).document }.getOrNull() ?: break
+    if(nextDoc.select("a[href*='/watch/']").isEmpty()) break
+    episodeDocs.add(nextDoc)
    }
   }
   val rowNodes=episodeDocs.flatMap { doc ->
