@@ -258,12 +258,13 @@ class Anime4iProvider : MainAPI() {
             // with the actual video ID in the query string. CloudStream extractors
             // do not consistently recognise this player-wrapper URL, so resolve
             // its metadata endpoint directly before falling back to the extractor.
-            val geoMatch = Regex(
-                """(?i)geo\.dailymotion\.com/player/([^/?#]+)\.html\?[^#]*[?&]video=([^&]+)"""
-            ).find(embed)
-            if (geoMatch != null) {
-                val playerId = geoMatch.groupValues[1]
-                val videoId = geoMatch.groupValues[2]
+            val playerId = Regex(
+                """(?i)geo\.dailymotion\.com/player/([^/?#]+)\.html"""
+            ).find(embed)?.groupValues?.getOrNull(1)
+            val videoId = Regex(
+                """(?i)[?&]video=([^&]+)"""
+            ).find(embed)?.groupValues?.getOrNull(1)
+            if (playerId != null && videoId != null) {
                 val playerReferer = "https://geo.dailymotion.com/player/$playerId.html?video=$videoId"
                 val canonicalUrl = "https://www.dailymotion.com/video/$videoId"
                 val metadataLoaded = runCatching {
