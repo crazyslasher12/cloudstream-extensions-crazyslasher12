@@ -9,6 +9,7 @@ import java.net.URLEncoder
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 class MyDonghuaProvider : MainAPI() {
  private fun Element.isCommunityElement():Boolean = closest(
   "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,img.avatar,img[class*='avatar'],img[id*='avatar'],img[class*='profile'],img[class*='author'],img[class*='user'],img[src*='gravatar'],img[data-src*='gravatar'],img[src*='avatar'],img[data-src*='avatar'],.sidebar,.widget_recent_comments,nav,footer"
@@ -23,7 +24,7 @@ class MyDonghuaProvider : MainAPI() {
  private suspend fun getCachedHomeHtml():String {
   val cached=cachedHomeHtml
   if(cached!=null && System.currentTimeMillis()-cached.first<15_000L) return cached.second
-  val html=app.get("$mainUrl/",referer=mainUrl).text
+  val html=withTimeoutOrNull(12_000L) { app.get("$mainUrl/",referer=mainUrl).text } ?: return cached?.second.orEmpty()
   cachedHomeHtml=System.currentTimeMillis() to html
   return html
  }
@@ -135,20 +136,22 @@ class MyDonghuaProvider : MainAPI() {
    else->""
   }
   val u=if(route.isBlank()) "$mainUrl/" else "$mainUrl/$route"
-  val d=app.get(if(page<=1)u else "$u/page/$page/",referer=mainUrl).document
+  val d=withTimeoutOrNull(12_000L) { app.get(if(page<=1)u else "$u/page/$page/",referer=mainUrl).document }
+   ?: return newHomePageResponse(request.name,emptyList(),false)
   val items=cards(d.toString(),u)
   return newHomePageResponse(request.name,items,d.selectFirst("a.next,a[rel=next],.pagination a")!=null||items.size>=12)
  }
  override suspend fun search(query:String):List<SearchResponse>{
   if(query.isBlank())return emptyList(); val q=URLEncoder.encode(query.trim(),"UTF-8")
   for(u in listOf("$mainUrl/?s=$q","$mainUrl/search?q=$q","$mainUrl/?search=$q")){
-   val r=runCatching { cards(app.get(u,referer=mainUrl).text,u) }.getOrDefault(emptyList())
+   val r=runCatching { withTimeoutOrNull(10_000L) { cards(app.get(u,referer=mainUrl).text,u) } ?: emptyList() }.getOrDefault(emptyList())
    if(r.isNotEmpty())return r.distinctBy { it.url }
   }; return emptyList()
  }
  override suspend fun quickSearch(query:String)=search(query)
  override suspend fun load(url:String):LoadResponse?{
-  val u=abs(url)?:return null; val d=app.get(u,referer=mainUrl).document
+  val u=abs(url)?:return null
+  val d=withTimeoutOrNull(12_000L) { app.get(u,referer=mainUrl).document } ?: return null
   val rawTitle=d.selectFirst("h1.entry-title,h1.post-title,h1")?.text()?.trim()?.takeIf { it.isNotBlank() }
    ?:d.selectFirst("meta[property=og:title]")?.attr("content")?.trim()?.takeIf { it.isNotBlank() }?:return null
   // Episode-post pages are not the series title; strip only a trailing episode label.
@@ -198,7 +201,7 @@ class MyDonghuaProvider : MainAPI() {
     val pageDocs=coroutineScope {
      pageGroup.map { pageNo -> async {
       val pageUrl="$u/page/$pageNo"
-      runCatching { app.get(pageUrl,referer=u).document }.getOrNull()
+      runCatching { withTimeoutOrNull(8_000L) { app.get(pageUrl,referer=u).document } }.getOrNull()
      } }.awaitAll()
     }
     var finished=false
@@ -272,7 +275,7 @@ class MyDonghuaProvider : MainAPI() {
   val referer=if(playerId!=null) "https://geo.dailymotion.com/player/$playerId.html?video=$videoId"
    else "https://www.dailymotion.com/embed/video/$videoId"
   val metadataUrl="https://www.dailymotion.com/player/metadata/video/$videoId"
-  val body=runCatching { app.get(metadataUrl,referer=referer).text }.getOrNull()
+  val body=runCatching { withTimeoutOrNull(10_000L) { app.get(metadataUrl,referer=referer).text } }.getOrNull()
    ?.takeIf { it.isNotBlank() }?:return false
   val metadata=runCatching { JSONObject(body) }.getOrNull()?:return false
   val qualities=metadata.optJSONObject("qualities")?.optJSONArray("auto")?:return false
@@ -317,7 +320,9 @@ class MyDonghuaProvider : MainAPI() {
     .ifBlank { "English" }
 
 override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(SubtitleFile)->Unit,callback:(ExtractorLink)->Unit):Boolean{
-  val u=abs(data)?:return false;val d=app.get(u,referer=mainUrl).document;val mirrors=linkedSetOf<String>()
+  val u=abs(data)?:return false
+  val d=withTimeoutOrNull(12_000L) { app.get(u,referer=mainUrl).document } ?: return false
+  val mirrors=linkedSetOf<String>()
   d.select("iframe[src],iframe[data-src],video[src],source[src],a[href],button,[data-em],[data-src],[data-url],[data-embed],[data-hash],[data-link],[data-iframe],[data-video],[data-server],[data-embed-url],[data-player],[data-host],[data-index],[onclick]").forEach { e ->
    if(e.isPlayerNoise()) return@forEach
    val label=(e.text()+" "+e.attr("title")+" "+e.attr("aria-label")).lowercase()
