@@ -291,7 +291,10 @@ def inspect(name, page_url):
 def main():
     with ThreadPoolExecutor(max_workers=6) as pool:
         results = list(pool.map(lambda item: inspect(*item), SOURCES))
-    print(json.dumps(results, indent=2))
+    report = json.dumps(results, indent=2)
+    with open("player-probe-output.json", "w", encoding="utf-8") as output:
+        output.write(report + "\\n")
+    print(report)
     # Source/CDN blocks are diagnostic outcomes, not a compilation failure.
     # Keep the workflow green unless the diagnostic itself crashes.
     for item in results:
