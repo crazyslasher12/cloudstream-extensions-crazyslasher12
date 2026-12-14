@@ -268,8 +268,14 @@ class ChineseAnimeTVProvider : MainAPI() {
   val referer=if(playerId!=null) "https://geo.dailymotion.com/player/$playerId.html?video=$videoId"
    else "https://www.dailymotion.com/embed/video/$videoId"
   val metadataUrl="https://www.dailymotion.com/player/metadata/video/$videoId"
-  val body=runCatching { app.get(metadataUrl,referer=referer).text }.getOrNull()
-   ?.takeIf { it.isNotBlank() }?:return false
+  val body=runCatching {
+   app.get(metadataUrl,headers=mapOf(
+    "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+    "Accept" to "application/json, text/plain, */*",
+    "Accept-Language" to "en-US,en;q=0.9",
+    "Origin" to if(playerId!=null) "https://geo.dailymotion.com" else "https://www.dailymotion.com"
+   ),referer=referer).text
+  }.getOrNull()?.takeIf { it.isNotBlank() }?:return false
   val metadata=runCatching { JSONObject(body) }.getOrNull()?:return false
   val qualities=metadata.optJSONObject("qualities")?.optJSONArray("auto")?:return false
   var found=false
@@ -391,8 +397,11 @@ class ChineseAnimeTVProvider : MainAPI() {
      val isDailymotion=lower.contains("dailymotion.com")||lower.contains("dai.ly")
      val resolved=if(isDailymotion) loadDailymotionLinks(embed,subtitleCallback,callback) else false
      found=resolved||found
-     if(!resolved && !lower.contains("youtube.com") && loadExtractorWithEmission(embed,referer=start,subtitleCallback,callback)) {
-      found = true
+     if(!resolved && !lower.contains("youtube.com")) {
+      val videoId=Regex("""(?i)(?:[?&]video=|/(?:video|embed/video|crawler/video)/)([kx][A-Za-z0-9]+)""")
+       .find(embed)?.groupValues?.getOrNull(1)
+      val fallback=if(isDailymotion && videoId!=null) "https://www.dailymotion.com/video/$videoId" else embed
+      if(loadExtractorWithEmission(fallback,referer=start,subtitleCallback,callback)) found=true
      }
     }
    } catch (_:Exception) { }
