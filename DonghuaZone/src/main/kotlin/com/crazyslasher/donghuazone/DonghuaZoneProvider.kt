@@ -553,13 +553,13 @@ class DonghuaZoneProvider : MainAPI() {
             "filemoon", "streamwish", "streamtape", "vidhide", "vidmoly",
             "filelions", "mp4upload", "dood", "mixdrop", "voe.sx", "streamsb",
             "streamhub", "gdriveplayer", "googlevideo", "uqload", "vidplay",
-            "mycloud", "vidguard", "streamruby", "streamup", "streamvid", "upstream"
+            "mycloud", "vidguard", "streamruby", "streamup", "streamvid", "upstream", "odysee.com", "lbry.tv"
         )
         doc.select("script").forEach { script ->
             val body = script.data().ifBlank { script.html() }
                 .replace("\\/", "/").replace("\\u002F", "/")
             val playerConfigScript = Regex(
-                "(?i)english|multi|player|server|mirror|embed|iframe|okru|dailymotion|atob"
+                "(?i)english|multi|player|server|mirror|embed|iframe|okru|dailymotion|odysee|lbry|atob"
             ).containsMatchIn(body)
             if (playerConfigScript) {
                 extractFrameUrls(body, pageUrl).forEach { candidate ->
@@ -698,7 +698,9 @@ class DonghuaZoneProvider : MainAPI() {
                     .ifBlank { frame.attr("data-lazy-src") }
                 val candidate = absoluteUrl(raw, pageUrl) ?: return@forEach
                 val host = runCatching { URI(candidate).host.orEmpty().lowercase() }.getOrDefault("")
+                val trustedPlayer = supportedPlayerHosts.any { host == it || host.endsWith(".$it") }
                 if (host.isNotBlank() && host != URI(mainUrl).host.lowercase() &&
+                    trustedPlayer && !host.contains("9anime") &&
                     !host.contains("doubleclick") && !host.contains("googlesyndication")) {
                     candidates.add(candidate)
                 }
@@ -731,6 +733,11 @@ class DonghuaZoneProvider : MainAPI() {
         var found = false
         for (embed in candidates) {
             try {
+                val embedHost = runCatching { URI(embed).host.orEmpty().lowercase() }.getOrDefault("")
+                // Reject unrelated catalogue/streaming sites accidentally embedded
+                // by theme widgets (notably 9anime); only resolve real player hosts.
+                if (embedHost.contains("9anime") || embedHost.endsWith(".9animetv.to") ||
+                    embedHost == "9animetv.to") continue
                 val lower = embed.lowercase()
                 val directType = when {
                     Regex("""\.m3u8(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.M3U8
