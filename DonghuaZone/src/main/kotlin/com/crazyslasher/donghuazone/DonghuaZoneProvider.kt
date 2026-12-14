@@ -550,7 +550,12 @@ class DonghuaZoneProvider : MainAPI() {
 
         // Some Blogger buttons only switch the initially rendered iframe. If their
         // payload is unavailable, use the source's own player/content iframe.
-        if (candidates.isEmpty() && hasLanguageControls) {
+        // Multi Sub is the first/default side-by-side player on the current
+        // DonghuaZone episode page. Some Blogger themes keep its iframe in the
+        // shared player container instead of the button payload or named tab panel.
+        // Always inspect that rendered player when English/Multi controls exist,
+        // while still filtering to recognised video hosts.
+        if (hasLanguageControls && foundLanguageChoices) {
             doc.select(
                 "#player iframe[src], #player iframe[data-src], #player iframe[data-lazy-src], " +
                     ".player iframe[src], .player iframe[data-src], .player iframe[data-lazy-src], " +
