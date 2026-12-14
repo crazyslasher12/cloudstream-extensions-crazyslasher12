@@ -180,7 +180,7 @@ def control_player_candidates(controls, base):
     """Allow unknown hosts only when an explicit server/player control advertises them."""
     found = set()
     player_label = re.compile(
-        r"(dailymotion|ok\.?ru|okru|rumble|odysee|dark|av player|server|player|mirror|"
+        r"(dailymotion|ok\.?ru|okru|rumble|odysee|multi|dark|av player|server|player|mirror|"
         r"vid.?hide|mp4upload|myplayer|xianxia|magaplay|ab-ads|\bdm\b)",
         re.I,
     )
