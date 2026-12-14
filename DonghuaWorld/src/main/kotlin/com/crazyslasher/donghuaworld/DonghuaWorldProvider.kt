@@ -482,7 +482,60 @@ class DonghuaWorldProvider : MainAPI() {
     .replace(Regex("\\s+"), " ").trim()
     .ifBlank { "English" }
 
-override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(SubtitleFile)->Unit,callback:(ExtractorLink)->Unit):Boolean{
+private suspend fun collectNestedPlayerMirrors(
+  startUrl:String,
+  pageUrl:String,
+  maxDepth:Int=3
+ ):Set<String>{
+  val discovered=linkedSetOf<String>()
+  val visited=linkedSetOf<String>()
+  suspend fun visit(current:String,referer:String,depth:Int){
+   if(depth>maxDepth || !visited.add(current)) return
+   val response=runCatching { app.get(current,referer=referer,timeout=8) }.getOrNull() ?: return
+   val html=response.text
+   val doc=runCatching { org.jsoup.Jsoup.parse(html,current) }.getOrNull() ?: return
+   val childFrames=linkedSetOf<String>()
+   doc.select("iframe[src],iframe[data-src],iframe[data-lazy-src],frame[src],[data-iframe],[data-embed-url]").forEach { node ->
+    listOf("src","data-src","data-lazy-src","data-iframe","data-embed-url").forEach { key ->
+     val raw=node.attr(key).trim()
+     if(raw.isNotBlank()){
+      findUrls(raw,current).forEach { child ->
+       if(child!=current && child !in visited) childFrames.add(child)
+      }
+     }
+    }
+   }
+   // Some wrappers write their next iframe into inline JavaScript after load.
+   doc.select("script").forEach { script ->
+    val js=script.data().ifBlank { script.html() }.replace("\\/","/").replace("&amp;","&")
+    if(Regex("""(?i)(iframe|odysee|lbry|player|embed)""").containsMatchIn(js)){
+     findUrls(js,current).forEach { child ->
+      if(child.contains("odysee.com",true)||child.contains("lbry.tv",true)){
+       discovered.add(child)
+      } else if(child !in visited && child!=current) childFrames.add(child)
+     }
+    }
+   }
+   childFrames.take(8).forEach { child ->
+    if(child.contains("odysee.com",true)||child.contains("lbry.tv",true)){
+     discovered.add(child)
+    } else if(depth<maxDepth) {
+     // Only follow iframe handoffs, never arbitrary page links. The current
+     // wrapper is the Referer for the next hop.
+     visit(child,current,depth+1)
+    }
+   }
+   // Also catch a direct Odysee URL present in HTML attributes or encoded data.
+   if(Regex("""(?i)(odysee\.com|lbry\.tv)""").containsMatchIn(html)){
+    findUrls(html,current).filter {
+     it.contains("odysee.com",true)||it.contains("lbry.tv",true)
+    }.forEach(discovered::add)
+   }
+  }
+  visit(startUrl,pageUrl,0)
+  return discovered
+ }
+ override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(SubtitleFile)->Unit,callback:(ExtractorLink)->Unit):Boolean{
   val u=abs(data)?:return false;val d=app.get(u,referer=mainUrl,timeout=10).document;val mirrors=linkedSetOf<String>()
   // Donghua World exposes several independent server choices (DM Player,
   // Dark Server and AV Player). Some theme versions store the embed payload
@@ -569,6 +622,18 @@ override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(S
      mirrors.addAll(findUrls(body,u))
      if(mirrors.size>beforeCount) break
     }
+   }
+  }
+  // A visible "Dark Player" can itself be only a wrapper. Walk a small,
+  // bounded iframe chain so its actual Odysee child is discovered and resolved.
+  val wrapperCandidates=mirrors.filter { candidate ->
+   !candidate.contains("odysee.com",true) && !candidate.contains("lbry.tv",true) &&
+    !candidate.contains("dailymotion.com",true) && !candidate.contains("dai.ly",true) &&
+    !candidate.contains("rumble.com",true) && !candidate.contains("ok.ru",true)
+  }.take(12)
+  for(wrapper in wrapperCandidates){
+   runCatching {
+    mirrors.addAll(collectNestedPlayerMirrors(wrapper,u))
    }
   }
   var found=false
