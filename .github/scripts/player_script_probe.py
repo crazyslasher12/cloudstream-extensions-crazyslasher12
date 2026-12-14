@@ -700,7 +700,17 @@ def inspect(name, page_url):
                 })
                 if script_response["status"] != 200 or not script_response["body"]:
                     continue
-                nested_urls.update(extract_urls(script_response["body"], candidate, allow_unknown=True))
+                script_body = script_response["body"]
+                probe_result.setdefault("nested_script_hints", [])
+                for term in ("workers.dev", "fetch(", "XMLHttpRequest", "m3u8", "mp4", "video", "source", "iframe"):
+                    offset = script_body.lower().find(term.lower())
+                    if offset >= 0:
+                        probe_result["nested_script_hints"].append({
+                            "path": urlsplit(script_url).path,
+                            "term": term,
+                            "snippet": script_body[max(0, offset - 180):offset + 420],
+                        })
+                nested_urls.update(extract_urls(script_body, candidate, allow_unknown=True))
                 probe_result.setdefault("nested_script_endpoint_results", [])
                 for endpoint_match in list(ENDPOINT.finditer(script_response["body"]))[:2]:
                     endpoint_url = urljoin(candidate, unescape(endpoint_match.group(1)))
