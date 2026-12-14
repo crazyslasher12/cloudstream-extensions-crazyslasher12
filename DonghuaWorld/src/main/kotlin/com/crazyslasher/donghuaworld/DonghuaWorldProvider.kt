@@ -54,10 +54,20 @@ class DonghuaWorldProvider : MainAPI() {
    .replace(Regex("""(?i)^\s*(?:\(\s*\d{3,4}p?\s*\)|4k)\s*"""), "")
    .replace(Regex("""(?i)^\s*(?:multi-)?sub(?:titles?)?\s*[-|:]?\s*"""), "")
    .trim()
-  return value.replace(
-   Regex("""(?i)\s*[-|:]?\s*(?:episode|ep\.?)\s*#?\s*\d+(?:\.\d+)?(?:\s*\(\s*(?:\d{3,4}p?|4k)\s*\))?(?:\s+multi-subtitles?)?\s*$"""),
+  val cleaned=value.replace(
+   Regex("""(?i)\\s*[-|:]?\\s*(?:episode|ep\\.?)\\s*#?\\s*\\d+(?:\\.\\d+)?(?:\\s*\\(\\s*(?:\\d{3,4}p?|4k)\\s*\\))?(?:\\s+multi-subtitles?)?\\s*$"""),
    ""
   ).trim().ifBlank { raw.trim() }
+  // Some cards concatenate the same series name twice. Collapse only an
+  // exact repeated half, preserving legitimate titles such as "Go Go Squid".
+  val words=cleaned.split(Regex("""\\s+""")).filter { it.isNotBlank() }
+  if(words.size>=2 && words.size%2==0){
+   val half=words.size/2
+   if(words.take(half).joinToString(" ").equals(words.drop(half).joinToString(" "),true)){
+    return words.take(half).joinToString(" ")
+   }
+  }
+  return cleaned
  }
  private fun title(e:Element):String {
   val raw=e.selectFirst(".tt,.entry-title,.post-title,h2,h3")?.text()?.trim()?.takeIf { it.isNotBlank() }
