@@ -33,6 +33,8 @@ jobs:
         run: python3 -m py_compile .github/scripts/source_monitor.py .github/scripts/player_script_probe.py
       - name: Run offline player-discovery regression tests
         run: python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
+      - name: Run episode and catalogue regression tests
+        run: python3 -m unittest discover -s .github/scripts -p 'test_catalogue_*.py' -v
       - name: Inspect external player scripts and static AJAX endpoints
         run: python3 .github/scripts/player_script_probe.py
       - name: Archive eleven-provider player discovery report
