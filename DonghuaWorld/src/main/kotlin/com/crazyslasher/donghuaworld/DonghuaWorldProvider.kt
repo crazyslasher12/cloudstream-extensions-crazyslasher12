@@ -336,10 +336,21 @@ class DonghuaWorldProvider : MainAPI() {
    .getOrDefault(embedPath).trim('/')
   if(!claimPath.startsWith("@") || !claimPath.contains("/")) return false
   val claimUri="lbry://$claimPath"
-  // Match Odysee's own client request: get() needs the canonical claim URI
-  // and save_file=false. The signed iframe query authenticates the embed page;
-  // it is not part of the SDK get() payload.
+  // The site's iframe handoff can be signed. Preserve the signature tuple
+  // when converting /embed/<claim> into the SDK get() request; otherwise
+  // the embed URL is discovered correctly but its authenticated claim is lost.
+  val queryParams=runCatching {
+   URI(candidate).rawQuery.orEmpty().split("&").mapNotNull { part ->
+    val key=part.substringBefore("=")
+    val value=part.substringAfter("=", "")
+    if(key.isBlank()) null else
+     URLDecoder.decode(key,"UTF-8") to URLDecoder.decode(value.replace("+","%2B"),"UTF-8")
+   }.toMap()
+  }.getOrDefault(emptyMap())
   val apiParams=JSONObject().put("uri",claimUri).put("save_file",false)
+  listOf("signature","signature_ts","r").forEach { key ->
+   queryParams[key]?.takeIf { it.isNotBlank() }?.let { apiParams.put(key,it) }
+  }
   val endpoint="https://api.na-backend.odysee.com/api/v1/proxy?m=get"
   val payload=JSONObject().apply {
    put("jsonrpc","2.0")
