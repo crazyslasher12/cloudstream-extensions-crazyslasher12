@@ -248,7 +248,12 @@ class ChineseAnimeProvider : MainAPI() {
         val declaredTvSeries = Regex(
             "(?i)\\bType\\s*:\\s*(?:TV|TV Series|OVA|ONA)\\b"
         ).containsMatchIn(seriesDocument.text())
-        if (episodes.isNotEmpty() || declaredTvSeries) {
+        val declaredMovie = Regex("(?i)\\bMovie\\b").containsMatchIn(
+            seriesDocument.select(".typez, .type, .anime-type, .single-info .spe span").text()
+        )
+        // A missing/changed episode widget is not evidence that a donghua is a
+        // movie. Only an explicit movie marker may select the movie response.
+        if (episodes.isNotEmpty() || declaredTvSeries || !declaredMovie) {
             return newTvSeriesLoadResponse(title, seriesUrl, TvType.Anime, episodes) {
                 posterUrl = image
                 this.plot = plot
