@@ -589,16 +589,15 @@ override suspend fun loadLinks(
                 found = true
                 continue
             }
-            var emitted = false
-            runCatching {
-                withTimeoutOrNull(10_000L) {
-                    loadExtractor(candidate, referer = pageUrl, subtitleCallback = subtitleCallback) {
-                        emitted = true
-                        callback(it)
-                    }
-                }
-            }
-            if (emitted) found = true
+            val emitted = runCatching {
+                com.crazyslasher.common.CloudStreamLinkResolver.loadExtractorWithEmission(
+                    candidate,
+                    referer = pageUrl,
+                    subtitleCallback = subtitleCallback,
+                    callback = callback
+                )
+            }.getOrDefault(false)
+            found = emitted || found
         }
         return found
     }
