@@ -485,7 +485,8 @@ override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(S
     ".play-box,.play-item,.player-option,.server-item,.server-tab,[onclick],"+
     "select[name*=player],select[name*=server],select[data-post],select[data-id],"+
     ".play-box select,.player select,.servers select,.server select,.player-list select,"+
-    "select option,.play-box option,.player option,.servers option,.server option,.player-list option"
+    "select[data-post] option,select[data-id] option,select[name*=player] option,select[name*=server] option,"+
+    ".play-box option,.player option,.servers option,.server option,.player-list option"
   ).filterNot { it.isPlayerNoise() }
   val nonce=Regex("""(?i)(?:nonce|_wpnonce)\s*[:=]\s*['"]([^'"]+)""")
    .find(d.html())?.groupValues?.getOrNull(1).orEmpty()
