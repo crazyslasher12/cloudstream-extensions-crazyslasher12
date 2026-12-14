@@ -98,6 +98,23 @@ class PlayerScriptProbeTests(unittest.TestCase):
         found = PROBE.extract_urls(token, "https://example.invalid/watch")
         self.assertIn("https://bysejikuar.com/d/abc123", found)
 
+    def test_resolves_donghuanation_player_config_payloads(self):
+        self.assertEqual(
+            PROBE.player_config_candidates(
+                '{"provider":"dailymotion","video_id":"k123abc","player_id":"xplayer"}',
+                "https://donghuanation.com/watch/episode",
+            ),
+            ["https://geo.dailymotion.com/player/xplayer.html?video=k123abc"],
+        )
+        payload = base64.urlsafe_b64encode(
+            b'{"u":"https://xianxiaplayer.online/embed/abc"}'
+        ).decode().rstrip("=")
+        found = PROBE.player_config_candidates(
+            json.dumps({"embed_url": f"/stream/embed/{payload}"}),
+            "https://donghuanation.com/watch/episode",
+        )
+        self.assertEqual(found, ["https://xianxiaplayer.online/embed/abc"])
+
     def test_counts_rumble_hls_variants_from_embed_metadata(self):
         body = """{
           "ua": {"hls": {
