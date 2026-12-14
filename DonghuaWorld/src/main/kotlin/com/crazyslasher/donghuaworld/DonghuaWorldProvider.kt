@@ -54,10 +54,22 @@ class DonghuaWorldProvider : MainAPI() {
    .replace(Regex("""(?i)^\s*(?:\(\s*\d{3,4}p?\s*\)|4k)\s*"""), "")
    .replace(Regex("""(?i)^\s*(?:multi-)?sub(?:titles?)?\s*[-|:]?\s*"""), "")
    .trim()
-  return value.replace(
+  val withoutEpisode = value.replace(
    Regex("""(?i)\s*[-|:]?\s*(?:episode|ep\.?)\s*#?\s*\d+(?:\.\d+)?(?:\s*\(\s*(?:\d{3,4}p?|4k)\s*\))?(?:\s+multi-subtitles?)?\s*$"""),
    ""
-  ).trim().ifBlank { raw.trim() }
+  ).trim()
+  val words = withoutEpisode.split(Regex("""\s+""")).filter { it.isNotBlank() }
+  // The homepage can concatenate a poster title and its linked title.
+  // Collapse only an exactly repeated multi-word prefix, keeping season suffixes.
+  for (length in (words.size / 2) downTo 2) {
+   val first = words.take(length).joinToString(" ")
+   val second = words.drop(length).take(length).joinToString(" ")
+   if (first.equals(second, true)) {
+    return (words.take(length) + words.drop(length * 2)).joinToString(" ").trim()
+     .ifBlank { raw.trim() }
+   }
+  }
+  return withoutEpisode.ifBlank { raw.trim() }
  }
  private fun title(e:Element):String {
   val raw=e.selectFirst(".tt,.entry-title,.post-title,h2,h3")?.text()?.trim()?.takeIf { it.isNotBlank() }
