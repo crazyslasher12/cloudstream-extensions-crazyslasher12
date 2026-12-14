@@ -175,7 +175,12 @@ class Anime4iProvider : MainAPI() {
         }
         val image = poster(seriesDocument) ?: poster(document)
         val plot = seriesDocument.selectFirst(".entry-content, .synopsis, .description, .desc")?.text()?.trim()
-        if (episodes.isNotEmpty()) return newTvSeriesLoadResponse(seriesTitle, seriesUrl, TvType.Anime, episodes) {
+        val declaredMovie = Regex("(?i)\\bMovie\\b").containsMatchIn(
+            seriesDocument.select(".typez, .type, .anime-type, .infox .spe span").text()
+        ) || url.contains("/movie/", true)
+        if (episodes.isNotEmpty() || !declaredMovie) return newTvSeriesLoadResponse(
+            seriesTitle, seriesUrl, TvType.Anime, episodes
+        ) {
             posterUrl = image
             this.plot = plot
         }
