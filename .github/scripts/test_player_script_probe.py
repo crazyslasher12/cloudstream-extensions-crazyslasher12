@@ -158,6 +158,18 @@ class PlayerScriptProbeTests(unittest.TestCase):
             PROBE.extract_urls("https://s.w.org/wp-includes/image.png", "https://donghuaworld.live/watch", allow_unknown=True),
             [],
         )
+        for blocked in (
+            "https://t.me/share",
+            "https://telegram.im/share",
+            "https://www.whatsapp.com/",
+            "https://www.dmca.com/Protection/",
+            "https://www.googletagmanager.com/gtm.js",
+        ):
+            with self.subTest(blocked=blocked):
+                self.assertEqual(
+                    PROBE.extract_urls(blocked, "https://misterdonghua.com/watch", allow_unknown=True),
+                    [],
+                )
         ad = "https://ads.example.invalid/tracker"
         self.assertEqual(
             PROBE.extract_urls(ad, "https://donghuaworld.live/watch", allow_unknown=True),
