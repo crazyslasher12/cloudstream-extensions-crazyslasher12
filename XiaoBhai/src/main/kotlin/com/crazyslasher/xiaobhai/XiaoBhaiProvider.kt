@@ -465,7 +465,14 @@ class XiaoBhaiProvider : MainAPI() {
             value.contains("multi sub") || value.contains("multi-sub") || value.contains("multi-subtitle")
     }
 
-    override suspend fun loadLinks(
+    private fun cleanSubtitleLabel(raw: String): String = raw
+    .replace(Regex("(?i)\\benglish\\s+(?:subtitles?|subs?)\\b"), "English")
+    .replace(Regex("(?i)\\beng\\s+sub\\b"), "English")
+    .replace(Regex("(?i)\\bmulti\\s+subtitles?\\b"), "Multi")
+    .replace(Regex("\\s+"), " ").trim()
+    .ifBlank { "English" }
+
+override suspend fun loadLinks(
         data: String,
         isCasting: Boolean,
         subtitleCallback: (SubtitleFile) -> Unit,
@@ -554,7 +561,7 @@ class XiaoBhaiProvider : MainAPI() {
             val raw = track.attr("src").ifBlank { track.attr("data-src") }
             absoluteUrl(raw, pageUrl)?.let {
                 subtitleCallback(newSubtitleFile(
-                    track.attr("label").ifBlank { track.attr("srclang").ifBlank { "Subtitle" } }, it
+                    cleanSubtitleLabel(track.attr("label").ifBlank { track.attr("srclang").ifBlank { "English" } }), it
                 ))
             }
         }
