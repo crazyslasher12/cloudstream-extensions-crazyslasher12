@@ -91,7 +91,7 @@ open class Vtbe : ExtractorApi() {
         val packed = response.selectFirst("script:containsData(function(p,a,c,k,e,d))")?.data()
             ?: return null
         val unpacked = JsUnpacker(packed).unpack() ?: return null
-        val stream = Regex("""sources:\\[\\{file:"(.*?)"""")
+        val stream = Regex("sources:\\[\\{file:\\"(.*?)\\"")
             .find(unpacked)?.groupValues?.getOrNull(1) ?: return null
         return listOf(newExtractorLink(name, name, stream, ExtractorLinkType.M3U8) {
             this.referer = referer ?: ""
