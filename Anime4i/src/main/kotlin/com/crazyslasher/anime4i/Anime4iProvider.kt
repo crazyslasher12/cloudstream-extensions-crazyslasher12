@@ -93,6 +93,11 @@ class Anime4iProvider : MainAPI() {
     }
     override suspend fun quickSearch(query: String): List<SearchResponse> = search(query)
 
+    private fun cleanSubtitleLabel(raw: String): String = raw
+        .replace(Regex("(?i)\\benglish\\s+(?:subtitles?|subs?)\\b"), "English")
+        .replace(Regex("\\s+"), " ").trim()
+        .ifBlank { "English" }
+
     private fun title(document: Document): String =
         document.selectFirst("h1.entry-title, h1")?.text()?.trim()
             ?: document.selectFirst("meta[property=og:title]")?.attr("content")?.trim()
@@ -320,7 +325,7 @@ class Anime4iProvider : MainAPI() {
                             val subtitleUrl = urls.optString(0)
                             if (subtitleUrl.isNotBlank()) {
                                 subtitleCallback(newSubtitleFile(
-                                    entry.optString("label").ifBlank { key }, subtitleUrl
+                                    cleanSubtitleLabel(entry.optString("label").ifBlank { key }), subtitleUrl
                                 ))
                             }
                         }
