@@ -688,7 +688,7 @@ def inspect(name, page_url):
             # same-host JavaScript file. Inspect a small bounded set of scripts
             # without executing them; follow only URLs and static same-host API
             # endpoints found in their source.
-            for script_src in nested_probe.script_urls[:3]:
+            for script_src in (nested_probe.script_urls[:2] if host(candidate) == "secure.9anime.cx" else []):
                 script_url = urljoin(candidate, unescape(script_src))
                 if host(script_url) != host(candidate):
                     continue
