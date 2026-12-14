@@ -478,7 +478,8 @@ class DonghuaZoneProvider : MainAPI() {
         wrapperUrl: String,
         episodeUrl: String,
         subtitleCallback: (SubtitleFile) -> Unit,
-        callback: (ExtractorLink) -> Unit
+        callback: (ExtractorLink) -> Unit,
+        depth: Int = 0
     ): Boolean {
         val response = runCatching {
             app.get(wrapperUrl, referer = episodeUrl, timeout = 12)
@@ -494,7 +495,7 @@ class DonghuaZoneProvider : MainAPI() {
             "vidhide", "vidmoly", "filelions", "mp4upload", "dood", "mixdrop",
             "voe.sx", "streamsb", "streamhub", "gdriveplayer", "uqload",
             "vidplay", "mycloud", "vidguard", "streamruby", "streamup",
-            "streamvid", "upstream", "streamtape", "streamwish"
+            "streamvid", "upstream", "streamtape", "streamwish", "workers.dev"
         )
         val directMediaPattern = Regex(
             """(?i)(?:https?:)?//[^\s"'<>\\]+?\.(?:m3u8|mp4|m4v|webm|mpd)(?:\?[^\s"'<>\\]*)?"""
@@ -540,8 +541,11 @@ class DonghuaZoneProvider : MainAPI() {
             val scriptUrl = absoluteUrl(script.attr("src"), wrapperUrl) ?: return@mapNotNull null
             val host = runCatching { URI(scriptUrl).host.orEmpty().lowercase() }.getOrDefault("")
             val wrapperHost = runCatching { URI(wrapperUrl).host.orEmpty().lowercase() }.getOrDefault("")
-            if (host != wrapperHost ||
-                !Regex("(?i)(player|video|embed|source|stream)").containsMatchIn(scriptUrl)
+            val trustedWrapperScriptHost = host == wrapperHost ||
+                host.endsWith(".9anime.cx") || host.endsWith(".workers.dev")
+            if (!trustedWrapperScriptHost ||
+                !Regex("(?i)(player|video|embed|source|stream|\\.js)").containsMatchIn(scriptUrl) ||
+                host.contains("doubleclick") || host.contains("googlesyndication")
             ) null else scriptUrl
         }.distinct().take(3)
 
@@ -578,6 +582,14 @@ class DonghuaZoneProvider : MainAPI() {
                     quality = Qualities.Unknown.value
                 })
                 found = true
+                continue
+            }
+
+            if (host.endsWith(".workers.dev") && depth < 1) {
+                val resolved = resolveNineAnimeWrapper(
+                    candidate, wrapperUrl, subtitleCallback, callback, depth + 1
+                )
+                found = resolved || found
                 continue
             }
 
