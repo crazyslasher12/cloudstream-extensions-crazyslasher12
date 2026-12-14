@@ -126,7 +126,7 @@ def is_player(url):
 
 
 def extract_urls(payload, base, allow_unknown=False):
-    normalized = unescape(payload).replace(r"\/", "/").replace(r"\u002F", "/").replace(r"\x2F", "/")
+    normalized = unescape(str(payload or "")).replace(r"\/", "/").replace(r"\u002F", "/").replace(r"\x2F", "/")
     scan_texts = [normalized]
     # Some server tabs store an entire iframe document as a Base64 value attribute.
     for token in re.findall(r"(?i)[A-Za-z0-9+/_=-]{32,}", normalized):

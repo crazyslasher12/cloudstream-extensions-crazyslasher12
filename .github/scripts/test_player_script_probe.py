@@ -188,6 +188,17 @@ class PlayerScriptProbeTests(unittest.TestCase):
             [],
         )
 
+    def test_missing_control_attribute_values_are_ignored(self):
+        controls = [
+            {"label": "Dark Server", "attrs": {"value": None, "data-src": None}},
+            {"label": "Rumble", "attrs": {"href": None, "data-embed": None}},
+        ]
+        self.assertEqual(
+            PROBE.control_player_candidates(controls, "https://donghuaworld.live/watch"),
+            set(),
+        )
+        self.assertEqual(PROBE.extract_urls(None, "https://donghuaworld.live/watch"), [])
+
     def test_ignores_unrecognized_and_ad_hosts(self):
         html = '<iframe src="https://ads.example.invalid/track"></iframe>'
         page = PROBE.PageProbe()
