@@ -16,6 +16,28 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertEqual(len(PROBE.SOURCES), 11)
         self.assertEqual(len({name for name, _ in PROBE.SOURCES}), 11)
 
+    def test_all_provider_modules_use_shared_emission_resolver(self):
+        root = pathlib.Path(__file__).parents[2]
+        modules = {
+            "Anime4i": "Anime4i/src/main/kotlin/com/crazyslasher/anime4i/Anime4iProvider.kt",
+            "ChineseAnime": "ChineseAnime/src/main/kotlin/com/crazyslasher/chineseanime/ChineseAnimeProvider.kt",
+            "ChineseAnimeTV": "ChineseAnimeTV/src/main/kotlin/com/crazyslasher/chineseanimetv/ChineseAnimeTVProvider.kt",
+            "DonghuaNation": "DonghuaNation/src/main/kotlin/com/crazyslasher/donghuanation/DonghuaNationProvider.kt",
+            "DonghuaWorld": "DonghuaWorld/src/main/kotlin/com/crazyslasher/donghuaworld/DonghuaWorldProvider.kt",
+            "DonghuaZone": "DonghuaZone/src/main/kotlin/com/crazyslasher/donghuazone/DonghuaZoneProvider.kt",
+            "LMAnime": "LMAnime/src/main/kotlin/com/crazyslasher/lmanime/LMANIMEProvider.kt",
+            "MisterDonghua": "MisterDonghua/src/main/kotlin/com/crazyslasher/misterdonghua/MisterDonghuaProvider.kt",
+            "MyDonghua": "MyDonghua/src/main/kotlin/com/crazyslasher/mydonghua/MyDonghuaProvider.kt",
+            "NarulDonghua": "NarulDonghua/src/main/kotlin/com/crazyslasher/naruldonghua/NarulDonghuaProvider.kt",
+            "XiaoBhai": "XiaoBhai/src/main/kotlin/com/crazyslasher/xiaobhai/XiaoBhaiProvider.kt",
+        }
+        self.assertEqual(set(modules), {name for name, _ in PROBE.SOURCES})
+        for name, relative in modules.items():
+            source = (root / relative).read_text(encoding="utf-8")
+            with self.subTest(provider=name):
+                self.assertIn("override suspend fun loadLinks", source)
+                self.assertIn("CloudStreamLinkResolver.loadExtractorWithEmission", source)
+
     def test_host_matching_rejects_suffix_spoofing(self):
         self.assertTrue(PROBE.is_player("https://geo.dailymotion.com/player/x.html"))
         self.assertTrue(PROBE.is_player("https://bysejikuar.com/d/abc"))
