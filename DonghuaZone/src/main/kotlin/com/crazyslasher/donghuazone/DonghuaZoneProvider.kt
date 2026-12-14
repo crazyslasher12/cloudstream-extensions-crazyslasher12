@@ -678,16 +678,19 @@ class DonghuaZoneProvider : MainAPI() {
         // servers only after a tab click, while the initial iframe is the only
         // source present in static HTML. A failed/default player must not hide it.
         doc.select(
-            "#player iframe[src], #player iframe[data-src], #player iframe[data-lazy-src], " +
-                ".player iframe[src], .player iframe[data-src], .player iframe[data-lazy-src], " +
-                ".post-body iframe[src], .post-body iframe[data-src], .post-body iframe[data-lazy-src], " +
-                ".entry-content iframe[src], .entry-content iframe[data-src], .entry-content iframe[data-lazy-src]"
+            "iframe[src], iframe[data-src], iframe[data-lazy-src], " +
+                "video[src], video source[src], source[src]"
         ).filterNot { it.isPlayerNoise() }.forEach { frame ->
             val raw = frame.attr("src").ifBlank { frame.attr("data-src") }
                 .ifBlank { frame.attr("data-lazy-src") }
             val candidate = absoluteUrl(raw, pageUrl) ?: return@forEach
             val host = runCatching { URI(candidate).host.orEmpty().lowercase() }.getOrDefault("")
-            if (supportedPlayerHosts.any { host.contains(it) }) candidates.add(candidate)
+            // Blogger layouts may put the active iframe outside the expected
+            // player wrapper. Keep the scan host-restricted and independent
+            // of language-tab detection so a valid player is not discarded.
+            if (supportedPlayerHosts.any { host == it || host.endsWith(".$it") }) {
+                candidates.add(candidate)
+            }
         }
 
         // If language-specific controls yielded no usable embed, fall back to the
