@@ -189,8 +189,10 @@ class ChineseAnimeProvider : MainAPI() {
             ) return@mapNotNull null
             if (label.contains("Previous", true) || label.contains("Next", true)) return@mapNotNull null
             val numberText = anchor.selectFirst(".epl-num")?.text()?.trim()
-            val number = numberText?.substringBefore(" ")?.toIntOrNull()
-                ?: episodeNumber(href, label)
+            // The site occasionally mislabels its visible index (for example,
+            // "688" beside "Episode 668"). Trust the explicit post URL/title first.
+            val number = episodeNumber(href, label)
+                ?: numberText?.substringBefore(" ")?.toIntOrNull()
             newEpisode(href) {
                 name = number?.let { "Episode $it" } ?: "Episode"
                 episode = number
