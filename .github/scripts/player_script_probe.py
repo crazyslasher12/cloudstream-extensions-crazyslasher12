@@ -14,7 +14,7 @@ import sys
 from html import unescape
 from html.parser import HTMLParser
 from urllib.error import HTTPError, URLError
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import parse_qs, unquote, urljoin, urlsplit
 from urllib.request import Request, urlopen
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -221,6 +221,42 @@ def player_config_candidates(body, base):
     return sorted(found)
 
 
+def odysee_request_params(candidate):
+    """Preserve the signed embed query when preparing Odysee's get request."""
+    parsed = urlsplit(candidate)
+    raw_path = parsed.path
+    if "/embed/" not in raw_path:
+        return None
+    claim_path = unquote(raw_path.split("/embed/", 1)[1]).strip("/")
+    if not claim_path.startswith("@") or "/" not in claim_path:
+        return None
+    params = {"uri": "lbry://" + claim_path}
+    query = parse_qs(parsed.query)
+    for key in ("signature", "signature_ts", "r"):
+        if query.get(key):
+            params[key] = query[key][0]
+    return params
+
+
+def post_json(url, payload, referer):
+    headers = {
+        "User-Agent": UA,
+        "Accept": "application/json",
+        "Content-Type": "application/json-rpc",
+        "Origin": "https://odysee.com",
+        "Referer": referer,
+        "X-Requested-With": "XMLHttpRequest",
+    }
+    request = Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
+    try:
+        with urlopen(request, timeout=12) as response:
+            return {"status": response.status, "body": response.read(1_000_000).decode("utf-8", "replace")}
+    except HTTPError as exc:
+        return {"status": exc.code, "body": exc.read(500_000).decode("utf-8", "replace")}
+    except (URLError, TimeoutError, OSError):
+        return {"status": 0, "body": ""}
+
+
 def rumble_hls_count(body):
     """Count HLS URLs exposed by the same Rumble embedJS response used by providers."""
     try:
@@ -400,6 +436,25 @@ def inspect(name, page_url):
         video_match = re.search(r"[?&]video=([kx][A-Za-z0-9]+)", candidate, re.I)
         if not video_match:
             video_match = re.search(r"/(?:video|embed/video)/([kx][A-Za-z0-9]+)", candidate, re.I)
+        if "odysee.com" in host(candidate):
+            params = odysee_request_params(candidate)
+            if params:
+                payload = {"jsonrpc": "2.0", "method": "get", "params": params, "id": 1}
+                metadata = post_json(
+                    "https://api.na-backend.odysee.com/api/v1/proxy?m=get",
+                    payload,
+                    candidate,
+                )
+                probe_result["odysee_metadata_status"] = metadata["status"]
+                try:
+                    parsed = json.loads(metadata["body"])
+                    resolved = parsed.get("result") or parsed.get("data") or {}
+                    stream = resolved.get("streaming_url", "") if isinstance(resolved, dict) else ""
+                    probe_result["odysee_stream_available"] = bool(
+                        isinstance(stream, str) and stream.startswith(("https://", "http://"))
+                    )
+                except (ValueError, TypeError):
+                    probe_result["odysee_stream_available"] = False
         rumble_match = re.search(r"rumble\.com/embed/(v[a-z0-9]+)", candidate, re.I)
         if "rumble.com" in host(candidate) and rumble_match:
             embed_id = rumble_match.group(1)
