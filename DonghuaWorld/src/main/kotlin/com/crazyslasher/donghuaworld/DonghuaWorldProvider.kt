@@ -482,19 +482,30 @@ override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(S
   val ajaxEndpoint=abs("/wp-admin/admin-ajax.php",u)
   val playerNodes=d.select(
    "[data-post],[data-nume],[data-type],[data-player],[data-server],[data-id],[data-nonce],"+
-    ".play-box,.play-item,.player-option,.server-item,.server-tab,[onclick]"
+    ".play-box,.play-item,.player-option,.server-item,.server-tab,[onclick],"+
+    "select[name*=player],select[name*=server],select[data-post],select[data-id],"+
+    ".play-box select,.player select,.servers select,.server select,.player-list select,"+
+    ".play-box option,.player option,.servers option,.server option,.player-list option"
   ).filterNot { it.isPlayerNoise() }
   val nonce=Regex("""(?i)(?:nonce|_wpnonce)\s*[:=]\s*['"]([^'"]+)""")
    .find(d.html())?.groupValues?.getOrNull(1).orEmpty()
-  for(node in playerNodes.take(8)){
+  for(node in playerNodes.take(40)){
    val label=(node.text()+" "+node.attr("title")+" "+node.attr("class")+" "+node.attr("onclick")).lowercase()
-   if(label.isBlank() && node.attributes().size()<2) continue
+   val ancestors=listOf(node)+node.parents()
+   // Some themes keep the post ID on SELECT and the server ID only on OPTION.
+   // Resolve both together so a hidden second player is not lost.
+   val context=ancestors.firstOrNull { it.hasAttr("data-post") || it.hasAttr("data-id") ||
+    it.hasAttr("data-nume") || it.hasAttr("data-server") || it.hasAttr("data-type") } ?: node
+   if(label.isBlank() && node.attributes().size()<2 && context===node) continue
    val post=node.attr("data-post").ifBlank { node.attr("data-id") }
+    .ifBlank { context.attr("data-post").ifBlank { context.attr("data-id") } }
+   val optionValue=if(node.tagName()=="option") node.attr("value") else ""
    val nume=node.attr("data-nume").ifBlank { node.attr("data-server") }
-   val type=node.attr("data-type").ifBlank { "movie" }
-   val nodeNonce=node.attr("data-nonce").ifBlank { nonce }
-   val candidateValues=listOf(post,nume,node.attr("data-player"),node.attr("data-server"))
-   candidateValues.filter { it.isNotBlank() }.forEach { mirrors.addAll(findUrls(it,u)) }
+    .ifBlank { context.attr("data-nume").ifBlank { context.attr("data-server") } }
+    .ifBlank { optionValue }
+   val type=node.attr("data-type").ifBlank { context.attr("data-type") }.ifBlank { "movie" }
+   val nodeNonce=node.attr("data-nonce").ifBlank { context.attr("data-nonce") }.ifBlank { nonce }
+      candidateValues.filter { it.isNotBlank() }.forEach { mirrors.addAll(findUrls(it,u)) }
    if(ajaxEndpoint!=null && post.isNotBlank() && nume.isNotBlank()){
     val payloads=listOf(
      mapOf("action" to "doo_player_ajax","post" to post,"nume" to nume,"type" to type),
