@@ -439,7 +439,7 @@ jobs:
                       position = wrapper_html.lower().find(token.lower())
                       if position >= 0:
                           snippet = wrapper_html[max(0, position - 60):position + 150]
-                          snippet = re.sub(r"/media/v1\\.[A-Za-z0-9._~-]+", "/media/v1.<redacted>", snippet, flags=re.I)
+                          snippet = re.sub(r"/media/v1\.[A-Za-z0-9._~-]+", "/media/v1.<redacted>", snippet, flags=re.I)
                           snippet = re.sub(r"([?&][^=\s\"'<>]+)=([^&\s\"'<>]+)", r"\1=<redacted>", snippet)
                           html_hints.append(re.sub(r"\s+", " ", snippet)[:180])
                   if html_hints:
