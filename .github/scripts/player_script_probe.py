@@ -266,6 +266,33 @@ def xianxia_config_urls(html):
     return list(dict.fromkeys(match.group(0).rstrip("\\") for match in pattern.finditer(html or "")))
 
 
+def dailymotion_metadata_summary(body):
+    try:
+        root = json.loads(body)
+    except (ValueError, TypeError):
+        return {"hls_auto_count": 0, "subtitle_count": 0, "subtitle_labels": []}
+    qualities = root.get("qualities") or {}
+    auto = qualities.get("auto") or []
+    hls_count = sum(
+        1 for item in auto
+        if isinstance(item, dict) and ".m3u8" in str(item.get("url", "")).lower()
+    ) if isinstance(auto, list) else 0
+    subtitle_data = ((root.get("subtitles") or {}).get("data") or {})
+    labels = []
+    if isinstance(subtitle_data, dict):
+        for key, entry in subtitle_data.items():
+            if not isinstance(entry, dict):
+                continue
+            urls = entry.get("urls") or []
+            if isinstance(urls, list) and any(isinstance(url, str) and url.startswith(("https://", "http://")) for url in urls):
+                labels.append(str(entry.get("label") or key))
+    return {
+        "hls_auto_count": hls_count,
+        "subtitle_count": len(labels),
+        "subtitle_labels": sorted(set(labels)),
+    }
+
+
 def xianxia_stream_urls(body):
     try:
         root = json.loads(body)
@@ -597,15 +624,7 @@ def inspect(name, page_url):
             metadata_url = f"https://www.dailymotion.com/player/metadata/video/{video_id}"
             metadata = get(metadata_url, candidate)
             probe_result["metadata_status"] = metadata["status"]
-            try:
-                parsed = json.loads(metadata["body"])
-                qualities = parsed.get("qualities") or {}
-                probe_result["hls_auto_count"] = sum(
-                    1 for item in qualities.get("auto", [])
-                    if isinstance(item, dict) and ".m3u8" in item.get("url", "").lower()
-                )
-            except (ValueError, TypeError):
-                probe_result["hls_auto_count"] = 0
+            probe_result.update(dailymotion_metadata_summary(metadata["body"]))
         result["player_probes"].append(probe_result)
 
         # Some advertised hosts are only wrapper pages. Inspect one layer of
