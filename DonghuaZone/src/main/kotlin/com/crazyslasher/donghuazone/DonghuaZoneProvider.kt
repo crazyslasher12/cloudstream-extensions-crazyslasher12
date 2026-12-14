@@ -406,7 +406,7 @@ class DonghuaZoneProvider : MainAPI() {
     private fun isEnglishOrMulti(label: String): Boolean {
         val value = label.lowercase()
         return value.contains("english") || (value.contains("eng") && value.contains("sub")) ||
-            value.contains("multi sub") || value.contains("multi-sub")
+            value.contains("multi")
     }
 
     private suspend fun loadDailymotionLinks(
@@ -483,8 +483,9 @@ class DonghuaZoneProvider : MainAPI() {
         val optionElements = doc.select(
             ".mobius option, select option, .player-tabs a, .player-tabs button, " +
                 ".player-options a, .player-options button, .server-tabs a, .server-tabs button, " +
+                ".player-tabs *, .player-options *, .server-tabs *, .mobius *, " +
                 ".post-body button, .post-body a[onclick], .entry-content button, " +
-                "button, a[onclick], [role=tab]"
+                "[data-language], [data-lang], button, a[onclick], [role=tab]"
         )
         var foundLanguageChoices = false
         var hasLanguageControls = false
