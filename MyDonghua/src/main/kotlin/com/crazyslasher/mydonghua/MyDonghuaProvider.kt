@@ -363,7 +363,9 @@ override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(S
      val isDailymotion=m.contains("dailymotion.com",true)||m.contains("dai.ly",true)
      val resolved=if(isDailymotion) loadDailymotionLinks(m,subtitleCallback,callback) else false
      found=resolved||found
-     if(loadExtractorWithEmission(m,referer=u,subtitleCallback,callback)) found=true
+     // Run the site/host-specific resolver first and use CloudStream's
+     // registered extractor as a fallback, not a duplicate second pass.
+     if(!resolved && loadExtractorWithEmission(m,referer=u,subtitleCallback,callback)) found=true
     }
    }catch(_:Exception){}
   }
