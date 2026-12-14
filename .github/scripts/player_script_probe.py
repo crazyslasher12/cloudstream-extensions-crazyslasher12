@@ -346,7 +346,7 @@ def inspect(name, page_url):
         video_match = re.search(r"[?&]video=([kx][A-Za-z0-9]+)", candidate, re.I)
         if not video_match:
             video_match = re.search(r"/(?:video|embed/video)/([kx][A-Za-z0-9]+)", candidate, re.I)
-        rumble_match = re.search(r"rumble\\.com/embed/(v[a-z0-9]+)", candidate, re.I)
+        rumble_match = re.search(r"rumble\.com/embed/(v[a-z0-9]+)", candidate, re.I)
         if "rumble.com" in host(candidate) and rumble_match:
             embed_id = rumble_match.group(1)
             endpoint = f"https://rumble.com/embedJS/u3/?request=video&ver=2&v={embed_id}"
