@@ -563,7 +563,32 @@ class DonghuaZoneProvider : MainAPI() {
         }.distinct().take(6)
 
         var ajaxProbeCount = 0
+        val inlineEndpointPattern = Regex(
+            """(?i)(?:(?:ajaxurl|playerUrl|embedUrl)\s*[:=]\s*|["'](?:url|endpoint)["']\s*:\s*)["']([^"']*(?:/feeds/|/ajax/|/player/|/embed/|/wp-json/)[^"']*)["']"""
+        )
+        for (script in doc.select("script")) {
+            val inlineBody = script.data().ifBlank { script.html() }
+            for (match in inlineEndpointPattern.findAll(inlineBody).take(2)) {
+                if (ajaxProbeCount >= 3) break
+                val endpoint = absoluteUrl(match.groupValues[1], pageUrl) ?: continue
+                val endpointHost = runCatching { URI(endpoint).host.orEmpty().lowercase() }.getOrDefault("")
+                if (endpointHost !in allowedScriptHosts || endpoint.contains("{") ||
+                    endpoint.contains("}") || endpoint.contains(36.toChar())
+                ) continue
+                ajaxProbeCount++
+                val responseBody = withTimeoutOrNull(1800L) {
+                    runCatching { app.get(endpoint, referer = pageUrl).text }.getOrNull()
+                } ?: continue
+                extractFrameUrls(responseBody, pageUrl).forEach { candidate ->
+                    val host = runCatching { URI(candidate).host.orEmpty().lowercase() }.getOrDefault("")
+                    if (supportedPlayerHosts.any { host.contains(it) }) candidates.add(candidate)
+                }
+            }
+            if (ajaxProbeCount >= 3) break
+        }
+
         for (scriptUrl in externalPlayerScripts) {
+            if (ajaxProbeCount >= 3) break
             val body = withTimeoutOrNull(2500L) {
                 runCatching { app.get(scriptUrl, referer = pageUrl).text }.getOrNull()
             } ?: continue
