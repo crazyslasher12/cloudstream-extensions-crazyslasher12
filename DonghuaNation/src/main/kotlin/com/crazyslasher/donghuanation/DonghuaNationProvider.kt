@@ -390,7 +390,7 @@ class DonghuaNationProvider : MainAPI() {
                     val subtitleUrl = urls.optString(0)
                     if (subtitleUrl.isNotBlank()) {
                         subtitleCallback(
-                            newSubtitleFile(entry.optString("label").ifBlank { key }, subtitleUrl)
+                            newSubtitleFile(cleanSubtitleLabel(entry.optString("label").ifBlank { key }), subtitleUrl)
                         )
                     }
                 }
@@ -503,14 +503,21 @@ class DonghuaNationProvider : MainAPI() {
                 val subtitleUrl = track.optString("src").trim()
                 val label = track.optString("label").ifBlank { track.optString("srclang") }
                 if (subtitleUrl.isNotBlank() && label.isNotBlank()) {
-                    subtitleCallback(newSubtitleFile(label, subtitleUrl))
+                    subtitleCallback(newSubtitleFile(cleanSubtitleLabel(label), subtitleUrl))
                 }
             }
         }
         return found
     }
 
-    override suspend fun loadLinks(
+    private fun cleanSubtitleLabel(raw: String): String = raw
+    .replace(Regex("(?i)\\benglish\\s+(?:subtitles?|subs?)\\b"), "English")
+    .replace(Regex("(?i)\\beng\\s+sub\\b"), "English")
+    .replace(Regex("(?i)\\bmulti\\s+subtitles?\\b"), "Multi")
+    .replace(Regex("\\s+"), " ").trim()
+    .ifBlank { "English" }
+
+override suspend fun loadLinks(
         data: String,
         isCasting: Boolean,
         subtitleCallback: (SubtitleFile) -> Unit,
