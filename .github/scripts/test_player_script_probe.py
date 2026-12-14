@@ -252,6 +252,17 @@ class PlayerScriptProbeTests(unittest.TestCase):
             },
         )
 
+    def test_mirrors_site_rumble_media_and_subtitle_extraction(self):
+        body = '''
+        {"file":"https://cdn.example/video.m3u8","label":"Auto"}
+        {"file":"https://cdn.example/video.mp4","label":"MP4"}
+        {"file":"https://cdn.example/en.vtt","label":"English"}
+        '''
+        self.assertEqual(
+            PROBE.rumble_embed_summary(body),
+            {"rumble_file_count": 2, "rumble_subtitle_labels": ["English"]},
+        )
+
     def test_counts_rumble_hls_variants_from_embed_metadata(self):
         body = """{
           "ua": {"hls": {
