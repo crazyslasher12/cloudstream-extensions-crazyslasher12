@@ -142,7 +142,7 @@ def extract_urls(payload, base, allow_unknown=False):
                 continue
             parsed_host = host(absolute)
             blocked = ("doubleclick", "googlesyndication", "google-analytics", "adservice", "ads.", "adserver",
-                       "s.w.org", "w.org", "wordpress.org", "schema.org", "histats.com", "googleapis.com", "gstatic.com", "googleusercontent.com",
+                       "s.w.org", "w.org", "wordpress.org", "schema.org", "histats.com", "t.me", "telegram", "whatsapp", "dmca", "googletagmanager", "googleapis.com", "gstatic.com", "googleusercontent.com",
                        "facebook", "instagram", "twitter", "gravatar", "disqus", "tracker")
             known_player = is_player(absolute)
             valid_host = bool(re.fullmatch(
