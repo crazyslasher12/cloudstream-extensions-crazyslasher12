@@ -2,7 +2,7 @@ name: Build CloudStream collection
 
 on:
   push:
-    branches: [main]
+    branches: [main, cloudstream-2.0]
     paths-ignore:
       - "README.md"
       - "builds/**"
