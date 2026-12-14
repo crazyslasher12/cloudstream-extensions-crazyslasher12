@@ -350,6 +350,54 @@ class Anime4iProvider : MainAPI() {
             if (isPlayer(candidate)) fixUrlNull(candidate)?.let(candidates::add)
         }
 
+        // Player tabs are sometimes wired from a separate theme/player script.
+        // Inspect a small, same-origin allowlisted set rather than assuming the
+        // initially rendered iframe is the complete server list.
+        val providerHost = runCatching { java.net.URI(mainUrl).host.orEmpty() }.getOrDefault("")
+        val externalPlayerScripts = document.select("script[src]").mapNotNull { script ->
+            val scriptUrl = fixUrlNull(script.attr("src")) ?: return@mapNotNull null
+            val uri = runCatching { java.net.URI(scriptUrl) }.getOrNull() ?: return@mapNotNull null
+            val path = uri.path.orEmpty()
+            if (!uri.host.equals(providerHost, true) ||
+                !Regex("""(?i)(player|video|embed|server|theme|custom|main|ajax)""").containsMatchIn(path)
+            ) return@mapNotNull null
+            scriptUrl
+        }.distinct().take(6)
+
+        var ajaxProbeCount = 0
+        for (scriptUrl in externalPlayerScripts) {
+            val body = withTimeoutOrNull(2500L) {
+                runCatching { app.get(scriptUrl, referer = pageUrl).text }.getOrNull()
+            } ?: continue
+            if (Regex("""(?i)(player|server|mirror|embed|iframe|dailymotion|ok\.ru|rumble|ajax|admin-ajax|wp-json)""")
+                    .containsMatchIn(body)
+            ) {
+                collect(body, pageUrl, allowExternal = true)
+            }
+
+            // Only probe explicit, static same-origin GET endpoints found in
+            // player configuration. Dynamic templates and POST-only AJAX calls
+            // are deliberately not guessed or executed.
+            val endpointPattern = Regex(
+                """(?i)(?:(?:ajaxurl|playerUrl|embedUrl)\s*[:=]\s*|["'](?:url|endpoint)["']\s*:\s*)["']([^"']*(?:admin-ajax\.php|wp-json/|/ajax/|/player/|/embed/)[^"']*)["']"""
+            )
+            for (match in endpointPattern.findAll(body).take(3)) {
+                if (ajaxProbeCount >= 3) break
+                val endpoint = fixUrlNull(match.groupValues[1]) ?: continue
+                val endpointUri = runCatching { java.net.URI(endpoint) }.getOrNull() ?: continue
+                if (!endpointUri.host.equals(providerHost, true) ||
+                    endpoint.contains("{") || endpoint.contains("}") ||
+                    endpoint.contains("$")
+                ) continue
+                ajaxProbeCount++
+                val responseBody = withTimeoutOrNull(1800L) {
+                    runCatching { app.get(endpoint, referer = pageUrl).text }.getOrNull()
+                } ?: continue
+                collect(responseBody, pageUrl, allowExternal = true)
+            }
+            if (ajaxProbeCount >= 3) break
+        }
+
         var found = false
         for (embed in candidates) runCatching {
             val lowerEmbed = embed.lowercase()
