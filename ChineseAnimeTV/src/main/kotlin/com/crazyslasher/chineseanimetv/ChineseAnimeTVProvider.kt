@@ -314,6 +314,36 @@ class ChineseAnimeTVProvider : MainAPI() {
   }
   return found
  }
+ private suspend fun loadRumbleLinks(candidate:String,callback:(ExtractorLink)->Unit):Boolean {
+  val embedId=Regex("""rumble\.com/embed/(v[a-z0-9]+)""",RegexOption.IGNORE_CASE)
+   .find(candidate)?.groupValues?.getOrNull(1)?:return false
+  val endpoint="https://rumble.com/embedJS/u3/?request=video&ver=2&v="+URLEncoder.encode(embedId,"UTF-8")
+  val body=runCatching { app.get(endpoint,referer="https://rumble.com/").text.trim() }
+   .getOrNull()?.takeIf { it.isNotBlank() && it!="false" && !it.startsWith("<") }?:return false
+  val root=runCatching { JSONObject(body) }.getOrNull()?:return false
+  val streams=linkedMapOf<String,String>()
+  val variants=root.optJSONObject("ua")?.optJSONObject("hls")
+  if(variants!=null){
+   val keys=variants.keys()
+   while(keys.hasNext()){
+    val key=keys.next()
+    val stream=variants.optJSONObject(key)?.optString("url").orEmpty()
+    if(stream.startsWith("https://")||stream.startsWith("http://")) streams.putIfAbsent(key.ifBlank { "Rumble" },stream)
+   }
+  }
+  val fallback=root.optJSONObject("u")?.optJSONObject("hls")?.optString("url").orEmpty()
+  if(fallback.startsWith("https://")||fallback.startsWith("http://")) streams.putIfAbsent("Rumble",fallback)
+  var emitted=false
+  for((label,stream) in streams){
+   callback(newExtractorLink(name,"Rumble $label",stream){
+    type=ExtractorLinkType.M3U8
+    referer="https://rumble.com/"
+    quality=Qualities.Unknown.value
+   })
+   emitted=true
+  }
+  return emitted
+ }
  override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(SubtitleFile)->Unit,callback:(ExtractorLink)->Unit):Boolean {
   val start = abs(data) ?: return false
   val playerHosts = listOf("dailymotion.com","dai.ly","youtube.com","youtu.be","youtube-nocookie.com","rumble.com","ok.ru","odnoklassniki","filemoon","hlswish","streamwish","streamplay","gdriveplayer","drive.google","vidhide","mp4upload","dood","doodstream","streamtape","mixdrop","vidmoly","filelions","streamsb","streamhub","voe.sx","googlevideo","mega.nz","mega.co.nz","vidplay","mycloud","vidguard","streamruby","uqload","streamup","streamvid","upstream")
@@ -398,7 +428,12 @@ class ChineseAnimeTVProvider : MainAPI() {
      found = true
     } else {
      val isDailymotion=lower.contains("dailymotion.com")||lower.contains("dai.ly")
-     val resolved=if(isDailymotion) loadDailymotionLinks(embed,subtitleCallback,callback) else false
+     val isRumble=lower.contains("rumble.com")
+     val resolved=when {
+      isDailymotion -> loadDailymotionLinks(embed,subtitleCallback,callback)
+      isRumble -> loadRumbleLinks(embed,callback)
+      else -> false
+     }
      found=resolved||found
      if(!resolved && !lower.contains("youtube.com")) {
       val videoId=Regex("""(?i)(?:[?&]video=|/(?:video|embed/video|crawler/video)/)([kx][A-Za-z0-9]+)""")
