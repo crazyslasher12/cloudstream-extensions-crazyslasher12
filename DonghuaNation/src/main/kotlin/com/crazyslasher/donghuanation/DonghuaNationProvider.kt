@@ -532,7 +532,10 @@ override suspend fun loadLinks(
             .distinctBy { it.attr("data-player-config-url") }
 
         var found = false
-        for (button in buttons) {
+        val orderedButtons = buttons.sortedBy { button ->
+            if (button.text().contains("dailymotion", true)) 2 else 0
+        }
+        for (button in orderedButtons) {
             val configUrl = absoluteUrl(button.attr("data-player-config-url"), watchUrl) ?: continue
             val serverName = button.text().trim()
             if (serverName.isBlank()) continue
