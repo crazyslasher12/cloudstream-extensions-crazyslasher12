@@ -7,6 +7,9 @@ import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import java.net.URI
 import java.net.URLEncoder
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
 
 class XiaoBhaiProvider : MainAPI() {
@@ -33,7 +36,8 @@ class XiaoBhaiProvider : MainAPI() {
     }
 
     private fun cleanTitle(value: String): String =
-        value.replace(Regex("\\s+"), " ")
+        value.replace(Regex("(?i)\\btext\\s*mode\\b"), " ")
+            .replace(Regex("\\s+"), " ")
             .replace(Regex("(?i)\\s*[-|]\\s*Xiao\\s*Bhai\\s*Donghua.*$"), "")
             .trim()
 
@@ -240,20 +244,28 @@ class XiaoBhaiProvider : MainAPI() {
                 val key = normalize(label)
                 if (key.length >= 3) posterBySeries.putIfAbsent(key, poster)
             }
+            val posterLookups = mutableListOf<SearchResponse>()
             for (entry in latest) {
                 if (!entry.posterUrl.isNullOrBlank()) continue
-                val entryTitle = entry.name.orEmpty()
-                val seriesTitle = seriesTitleFromEpisode(entryTitle)
+                val seriesTitle = seriesTitleFromEpisode(entry.name.orEmpty())
                 val key = normalize(seriesTitle)
                 val matched = posterBySeries.entries.firstOrNull { (candidate, _) ->
                     candidate == key || candidate.contains(key) || key.contains(candidate)
                 }?.value
                 if (!matched.isNullOrBlank()) {
                     entry.posterUrl = matched
-                } else {
-                    val recovered = resolveEpisodePoster(entry.url)
-                    if (!recovered.isNullOrBlank()) entry.posterUrl = recovered
+                } else if (posterLookups.size < 4) {
+                    // Keep poster recovery bounded: at most four concurrent
+                    // requests, rather than serial 8-second waits per episode.
+                    posterLookups.add(entry)
                 }
+            }
+            coroutineScope {
+                posterLookups.map { entry ->
+                    async {
+                        resolveEpisodePoster(entry.url)?.let { entry.posterUrl = it }
+                    }
+                }.awaitAll()
             }
             results = latest
         } else {
