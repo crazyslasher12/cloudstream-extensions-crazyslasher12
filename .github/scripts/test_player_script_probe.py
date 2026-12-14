@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Offline regression tests for the player diagnostic parser."""
 import base64
+import json
 import importlib.util
 import pathlib
 import unittest
