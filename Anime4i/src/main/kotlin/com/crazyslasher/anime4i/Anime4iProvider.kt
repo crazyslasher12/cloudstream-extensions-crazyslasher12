@@ -535,45 +535,6 @@ class Anime4iProvider : MainAPI() {
                 } || found
             }
         }
-        // Recovery pass: if every discovered source failed to emit a playable
-        // link, reload the episode page and rescan its live HTML for late or
-        // previously missed iframe/server payloads before reporting no links.
-        if (!found) {
-            val beforeRecovery = candidates.toSet()
-            val recoveryHtml = withTimeoutOrNull(4_000L) {
-                runCatching { app.get(pageUrl, referer = mainUrl).text }.getOrNull()
-            }.orEmpty()
-            if (recoveryHtml.isNotBlank()) {
-                collect(recoveryHtml, pageUrl, allowExternal = false)
-                val recoveryDoc = Jsoup.parse(recoveryHtml, pageUrl)
-                recoveryDoc.select("*").forEach { element ->
-                    element.attributes().forEach { attribute ->
-                        val key = attribute.key.lowercase()
-                        if (key in setOf("src", "data-src", "data-lazy-src", "data-url",
-                                "data-embed", "data-em", "data-link", "data-iframe",
-                                "data-video", "data-server", "data-player", "value",
-                                "href", "onclick")) {
-                            collect(attribute.value, pageUrl, allowExternal = false)
-                        }
-                    }
-                }
-                val recoveryCandidates = candidates.filterNot { it in beforeRecovery }
-                for (embed in recoveryCandidates) {
-                    runCatching {
-                        if (embed.contains("ok.ru", true) || embed.contains("odnoklassniki", true)) {
-                            found = loadOkRuLinks(embed, pageUrl, subtitleCallback, callback) || found
-                        } else {
-                            found = loadExtractorWithEmission(
-                                embed, referer = pageUrl, subtitleCallback = subtitleCallback
-                            ) {
-                                found = true
-                                callback(it)
-                            } || found
-                        }
-                    }
-                }
-            }
-        }
         return found
     }
     /**
