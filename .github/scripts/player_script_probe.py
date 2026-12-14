@@ -701,11 +701,16 @@ def inspect(name, page_url):
                 if script_response["status"] != 200 or not script_response["body"]:
                     continue
                 nested_urls.update(extract_urls(script_response["body"], candidate, allow_unknown=True))
-                for endpoint_match in ENDPOINT.finditer(script_response["body"]):
+                probe_result.setdefault("nested_script_endpoint_results", [])
+                for endpoint_match in list(ENDPOINT.finditer(script_response["body"]))[:2]:
                     endpoint_url = urljoin(candidate, unescape(endpoint_match.group(1)))
                     if host(endpoint_url) != host(candidate) or re.search(r"[$\\{\\}]", endpoint_url):
                         continue
                     endpoint_response = get(endpoint_url, candidate)
+                    probe_result["nested_script_endpoint_results"].append({
+                        "path": urlsplit(endpoint_url).path,
+                        "status": endpoint_response["status"],
+                    })
                     if endpoint_response["status"] == 200 and endpoint_response["body"]:
                         nested_urls.update(extract_urls(endpoint_response["body"], endpoint_url, allow_unknown=True))
             for nested in nested_urls:
