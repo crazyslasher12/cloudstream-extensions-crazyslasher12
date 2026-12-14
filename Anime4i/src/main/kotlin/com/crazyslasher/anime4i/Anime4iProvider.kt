@@ -303,7 +303,7 @@ class Anime4iProvider : MainAPI() {
         }
         val selectors = "iframe,video,source,embed,object,select option,a[href],button," +
             "[data-em],[data-embed],[data-url],[data-link],[data-server],[data-player]," +
-            "[data-iframe],[data-video],[onclick]"
+            "[data-iframe],[data-video],[data-index],[value],[onclick]"
         document.select(selectors).filterNot { it.isPlayerNoise() }.forEach { element ->
             val inPlayer = (listOf(element) + element.parents()).any { parent ->
                 parent.id().lowercase() in setOf("player", "embed", "embed_holder", "pembed") ||
@@ -318,9 +318,11 @@ class Anime4iProvider : MainAPI() {
             }.trim()
             // Anime4i exposes Dailymotion and Okru as side-by-side server buttons,
             // not a select menu. Their controls may sit outside the usual player wrapper.
-            val isNamedServerChoice = element.tagName() in setOf("a", "button") &&
+            val isNamedServerChoice =
                 Regex("(?i)\\b(dailymotion|ok\\.ru|okru|odnoklassniki|rumble)\\b")
-                    .containsMatchIn(controlLabel)
+                    .containsMatchIn(controlLabel) &&
+                    (element.tagName() in setOf("a", "button", "option") ||
+                        element.hasAttr("data-index") || element.hasAttr("value") || inPlayer)
             val isServerChoice = element.tagName() == "option" ||
                 (element.tagName() == "a" && inPlayer) || isNamedServerChoice
             if (isFrame || isServerChoice || inPlayer || isNamedServerChoice) {
