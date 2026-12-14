@@ -391,6 +391,24 @@ def post_json(url, payload, referer):
         return {"status": 0, "body": ""}
 
 
+def rumble_embed_summary(body):
+    """Mirror the repository's SiteRumbleExtractor file/subtitle discovery."""
+    media = re.findall(
+        r"""["']file["']\s*:\s*["'](https?://[^"']+\.(?:mp4|m3u8)(?:[^"']*)?)["']""",
+        body or "",
+        re.I,
+    )
+    subtitles = re.findall(
+        r"""["']file["']\s*:\s*["'](https?://[^"']+\.vtt[^"']*)["']\s*,\s*["']label["']\s*:\s*["']([^"']+)["']""",
+        body or "",
+        re.I,
+    )
+    return {
+        "rumble_file_count": len(set(media)),
+        "rumble_subtitle_labels": sorted({label for _, label in subtitles}),
+    }
+
+
 def rumble_hls_count(body):
     """Count HLS URLs exposed by the same Rumble embedJS response used by providers."""
     try:
@@ -612,6 +630,8 @@ def inspect(name, page_url):
                     )
                 except (ValueError, TypeError):
                     probe_result["odysee_stream_available"] = False
+        if "rumble.com" in host(candidate):
+            probe_result.update(rumble_embed_summary(response["body"]))
         rumble_match = re.search(r"rumble\.com/embed/(v[a-z0-9]+)", candidate, re.I)
         if "rumble.com" in host(candidate) and rumble_match:
             embed_id = rumble_match.group(1)
