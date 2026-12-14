@@ -365,7 +365,30 @@ class Anime4iProvider : MainAPI() {
         }.distinct().take(6)
 
         var ajaxProbeCount = 0
+        val inlineEndpointPattern = Regex(
+            """(?i)(?:(?:ajaxurl|playerUrl|embedUrl)\s*[:=]\s*|["'](?:url|endpoint)["']\s*:\s*)["']([^"']*(?:admin-ajax\.php|wp-json/|/ajax/|/player/|/embed/)[^"']*)["']"""
+        )
+        for (script in document.select("script")) {
+            val inlineBody = script.data().ifBlank { script.html() }
+            for (match in inlineEndpointPattern.findAll(inlineBody).take(2)) {
+                if (ajaxProbeCount >= 3) break
+                val endpoint = fixUrlNull(match.groupValues[1]) ?: continue
+                val endpointUri = runCatching { java.net.URI(endpoint) }.getOrNull() ?: continue
+                if (!endpointUri.host.equals(providerHost, true) ||
+                    endpoint.contains("{") || endpoint.contains("}") ||
+                    endpoint.contains(36.toChar())
+                ) continue
+                ajaxProbeCount++
+                val responseBody = withTimeoutOrNull(1800L) {
+                    runCatching { app.get(endpoint, referer = pageUrl).text }.getOrNull()
+                } ?: continue
+                collect(responseBody, pageUrl, allowExternal = false)
+            }
+            if (ajaxProbeCount >= 3) break
+        }
+
         for (scriptUrl in externalPlayerScripts) {
+            if (ajaxProbeCount >= 3) break
             val body = withTimeoutOrNull(2500L) {
                 runCatching { app.get(scriptUrl, referer = pageUrl).text }.getOrNull()
             } ?: continue
