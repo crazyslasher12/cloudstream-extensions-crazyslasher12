@@ -684,6 +684,25 @@ def inspect(name, page_url):
             for payload in nested_probe.media_payloads:
                 nested_urls.update(extract_urls(payload, candidate, allow_unknown=True))
             nested_urls.update(control_player_candidates(nested_probe.controls, candidate))
+            # Some wrapper pages load the actual player configuration from a
+            # same-host JavaScript file. Inspect a small bounded set of scripts
+            # without executing them; follow only URLs and static same-host API
+            # endpoints found in their source.
+            for script_src in nested_probe.script_urls[:3]:
+                script_url = urljoin(candidate, unescape(script_src))
+                if host(script_url) != host(candidate):
+                    continue
+                script_response = get(script_url, candidate)
+                if script_response["status"] != 200 or not script_response["body"]:
+                    continue
+                nested_urls.update(extract_urls(script_response["body"], candidate, allow_unknown=True))
+                for endpoint_match in ENDPOINT.finditer(script_response["body"]):
+                    endpoint_url = urljoin(candidate, unescape(endpoint_match.group(1)))
+                    if host(endpoint_url) != host(candidate) or re.search(r"[$\\{\\}]", endpoint_url):
+                        continue
+                    endpoint_response = get(endpoint_url, candidate)
+                    if endpoint_response["status"] == 200 and endpoint_response["body"]:
+                        nested_urls.update(extract_urls(endpoint_response["body"], endpoint_url, allow_unknown=True))
             for nested in nested_urls:
                 if nested not in candidates and nested not in nested_candidates:
                     nested_candidates.add(nested)
