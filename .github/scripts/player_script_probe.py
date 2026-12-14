@@ -146,7 +146,7 @@ def extract_urls(payload, base, allow_unknown=False):
                        "facebook", "instagram", "twitter", "gravatar", "disqus", "tracker")
             known_player = is_player(absolute)
             valid_host = bool(re.fullmatch(
-                r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+",
+                r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+",
                 parsed_host, re.I
             ))
             labelled_external = (
@@ -180,7 +180,7 @@ def player_config_routes(controls, page_url):
         raw = control["attrs"].get("data-player-config-url", "")
         if not raw:
             continue
-        cleaned = unescape(raw).replace(r"\\/", "/").replace(r"\\\"", "").replace('"', "").strip()
+        cleaned = unescape(raw).replace("\\/", "/").replace("\\\"", "").replace('"', "").strip()
         absolute = urljoin(page_url, cleaned)
         parsed = urlsplit(absolute)
         if host(absolute) == host(page_url) and "player-config" in parsed.path.lower():
