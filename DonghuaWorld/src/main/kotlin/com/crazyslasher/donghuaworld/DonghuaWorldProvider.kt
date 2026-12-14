@@ -55,12 +55,12 @@ class DonghuaWorldProvider : MainAPI() {
    .replace(Regex("""(?i)^\s*(?:multi-)?sub(?:titles?)?\s*[-|:]?\s*"""), "")
    .trim()
   val cleaned=value.replace(
-   Regex("""(?i)\\s*[-|:]?\\s*(?:episode|ep\\.?)\\s*#?\\s*\\d+(?:\\.\\d+)?(?:\\s*\\(\\s*(?:\\d{3,4}p?|4k)\\s*\\))?(?:\\s+multi-subtitles?)?\\s*$"""),
+   Regex("""(?i)\s*[-|:]?\s*(?:episode|ep\.?)\s*#?\s*\d+(?:\.\d+)?(?:\s*\(\s*(?:\d{3,4}p?|4k)\s*\))?(?:\s+multi-subtitles?)?\s*$"""),
    ""
   ).trim().ifBlank { raw.trim() }
   // Some cards concatenate the same series name twice. Collapse only an
   // exact repeated half, preserving legitimate titles such as "Go Go Squid".
-  val words=cleaned.split(Regex("""\\s+""")).filter { it.isNotBlank() }
+  val words=cleaned.split(Regex("""\s+""")).filter { it.isNotBlank() }
   if(words.size>=2 && words.size%2==0){
    val half=words.size/2
    if(words.take(half).joinToString(" ").equals(words.drop(half).joinToString(" "),true)){
