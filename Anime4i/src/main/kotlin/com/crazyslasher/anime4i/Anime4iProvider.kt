@@ -195,6 +195,36 @@ class Anime4iProvider : MainAPI() {
         }
     }
 
+    private suspend fun loadOkRuLinks(
+        candidate: String,
+        pageUrl: String,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit
+    ): Boolean {
+        val videoId = Regex(
+            """(?i)(?:ok\\.ru|odnoklassniki\\.ru)/(?:video|videoembed)/(\\d+)"""
+        ).find(candidate)?.groupValues?.getOrNull(1)
+        val attempts = linkedSetOf(candidate)
+        if (!videoId.isNullOrBlank()) {
+            // OK.ru exposes both watch-page and embed-page forms. Try both
+            // explicitly so a site-side player wrapper cannot hide the mirror.
+            attempts.add("https://ok.ru/videoembed/$videoId")
+            attempts.add("https://ok.ru/video/$videoId")
+        }
+        var emitted = false
+        for (url in attempts) {
+            if (loadExtractorWithEmission(
+                    url,
+                    referer = pageUrl,
+                    subtitleCallback = subtitleCallback
+                ) { callback(it) }) {
+                emitted = true
+                break
+            }
+        }
+        return emitted
+    }
+
     override suspend fun loadLinks(
         data: String,
         isCasting: Boolean,
@@ -322,6 +352,13 @@ class Anime4iProvider : MainAPI() {
 
         var found = false
         for (embed in candidates) runCatching {
+            val lowerEmbed = embed.lowercase()
+            if (lowerEmbed.contains("ok.ru") || lowerEmbed.contains("odnoklassniki")) {
+                found = loadOkRuLinks(
+                    embed, pageUrl, subtitleCallback, callback
+                ) || found
+                return@runCatching
+            }
             // Anime4i's current player uses geo.dailymotion.com/player/<id>.html
             // with the actual video ID in the query string. CloudStream extractors
             // do not consistently recognise this player-wrapper URL, so resolve
@@ -368,7 +405,7 @@ class Anime4iProvider : MainAPI() {
                             }
                         }
                     }
-                    if (autoUrl.isNotBlank()) {
+                    if (autoUrl.isNotBlank() && autoUrl.contains(".m3u8", true)) {
                         val metadataId = metadata.optString("id").ifBlank { videoId }
                         val resolvedReferer = "https://geo.dailymotion.com/player/$playerId.html?video=$metadataId"
                         val headers = linkedMapOf("Referer" to resolvedReferer)
