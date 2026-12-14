@@ -1,0 +1,276 @@
+#!/usr/bin/env python3
+"""Inspect external player scripts and static player AJAX endpoints.
+
+This is a diagnostic only: it never guesses dynamic parameters or claims that an
+HTTP 200 embed is playable. It reports the source page, discovered player hosts,
+and whether Dailymotion metadata actually exposes an HLS stream.
+"""
+from __future__ import annotations
+import base64
+import json
+import re
+import sys
+from html import unescape
+from html.parser import HTMLParser
+from urllib.error import HTTPError, URLError
+from urllib.parse import urljoin, urlsplit
+from urllib.request import Request, urlopen
+
+UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+      "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+PLAYER_HOSTS = (
+    "dailymotion.com", "dai.ly", "ok.ru", "odnoklassniki", "rumble.com",
+    "filemoon", "streamwish", "streamtape", "vidhide", "vidmoly",
+    "filelions", "mp4upload", "dood", "mixdrop", "voe.sx", "streamsb",
+    "streamhub", "gdriveplayer", "googlevideo", "uqload", "vidplay",
+    "mycloud", "vidguard", "streamruby", "streamup", "streamvid", "upstream",
+)
+SCRIPT_PATH = re.compile(r"(player|video|embed|server|theme|custom|widget|main|ajax)", re.I)
+ENDPOINT = re.compile(
+    r"""(?i)(?:(?:ajaxurl|playerUrl|embedUrl)\s*[:=]\s*|["'](?:url|endpoint)["']\s*:\s*)["']([^"']*(?:admin-ajax\.php|wp-json/|/ajax/|/player/|/embed/)[^"']*)["']"""
+)
+URL_PATTERN = re.compile(r"""(?i)(?:https?:)?//[^\s"'<>\\]+""")
+SOURCES = (
+    ("Anime4i", "https://anime4i.com/beyond-times-gaze-episode-52-english-subtitles"),
+    ("DonghuaZone", "https://www.donghuazone.com/2026/09/battle-through-heavens-season-5-episode_0199801964.html"),
+)
+
+
+class PageProbe(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.script_urls = []
+        self.script_bodies = []
+        self.payloads = []
+        self.controls = []
+        self._control_stack = []
+        self._script = False
+        self._current_script = []
+
+    def handle_starttag(self, tag, attrs):
+        values = dict(attrs)
+        if tag == "script":
+            self._script = True
+            self._current_script = []
+            if values.get("src"):
+                self.script_urls.append(values["src"])
+        if tag in ("iframe", "video", "source", "embed", "object", "button", "option", "a"):
+            for key, value in values.items():
+                if key in ("src", "href", "onclick", "value", "data-src", "data-url",
+                           "data-embed", "data-player", "data-server", "data-id") and value:
+                    self.payloads.append(value)
+        if tag in ("button", "option") or values.get("role") in ("button", "tab"):
+            self._control_stack.append({"tag": tag, "attrs": values, "parts": []})
+        for key, value in values.items():
+            if key.startswith("data-") and value:
+                self.payloads.append(value)
+
+    def handle_data(self, data):
+        if self._script and data.strip():
+            self._current_script.append(data)
+        for control in self._control_stack:
+            control["parts"].append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "script" and self._script:
+            self.script_bodies.append("\n".join(self._current_script))
+            self._current_script = []
+            self._script = False
+        if self._control_stack and self._control_stack[-1]["tag"] == tag:
+            control = self._control_stack.pop()
+            label = " ".join(" ".join(control["parts"]).split())
+            self.controls.append({"label": label, "tag": tag, "attrs": control["attrs"]})
+
+
+def get(url, referer=None):
+    headers = {"User-Agent": UA, "Accept": "text/html,application/json,*/*"}
+    if referer:
+        headers["Referer"] = referer
+    try:
+        with urlopen(Request(url, headers=headers), timeout=12) as response:
+            body = response.read(2_000_000).decode("utf-8", "replace")
+            return {"status": response.status, "url": response.geturl(),
+                    "type": response.headers.get("Content-Type", ""), "body": body, "error": ""}
+    except HTTPError as exc:
+        body = exc.read(500_000).decode("utf-8", "replace")
+        return {"status": exc.code, "url": exc.geturl(),
+                "type": exc.headers.get("Content-Type", ""), "body": body, "error": str(exc)}
+    except (URLError, TimeoutError, OSError) as exc:
+        return {"status": 0, "url": url, "type": "", "body": "", "error": str(exc)}
+
+
+def host(url):
+    return (urlsplit(url).hostname or "").lower()
+
+
+def is_player(url):
+    parsed_host = host(url)
+    return any(item in parsed_host for item in PLAYER_HOSTS) or ".m3u8" in url.lower() or ".mp4" in url.lower()
+
+
+def extract_urls(payload, base):
+    normalized = unescape(payload).replace(r"\/", "/").replace(r"\u002F", "/").replace(r"\x2F", "/")
+    scan_texts = [normalized]
+    # Some server tabs store an entire iframe document as a Base64 value attribute.
+    for token in re.findall(r"(?i)[A-Za-z0-9+/_=-]{32,}", normalized):
+        try:
+            padded = token + "=" * ((4 - len(token) % 4) % 4)
+            decoded = base64.urlsafe_b64decode(padded).decode("utf-8", "replace")
+            if "<iframe" in decoded.lower() or "http" in decoded.lower():
+                scan_texts.append(decoded.replace(r"\/", "/"))
+        except (ValueError, UnicodeError):
+            continue
+    found = []
+    for text in scan_texts:
+        for match in URL_PATTERN.finditer(text):
+            value = match.group(0).rstrip("),;]")
+            try:
+                absolute = urljoin(base, value)
+            except ValueError:
+                continue
+            if is_player(absolute):
+                found.append(absolute)
+    return found
+
+def inspect(name, page_url):
+    page = get(page_url)
+    result = {
+        "provider": name, "page_status": page["status"], "page_final_url": page["url"],
+        "external_scripts_checked": 0, "static_ajax_endpoints_checked": 0,
+        "candidate_players": [], "player_probes": [], "warnings": [],
+        "control_labels": [], "control_details": [], "external_script_paths": [],
+        "static_ajax_urls": [], "inline_player_hints": [],
+    }
+    if page["status"] != 200 or not page["body"]:
+        result["warnings"].append("Episode page did not return readable HTTP 200 HTML.")
+        return result
+
+    probe = PageProbe()
+    probe.feed(page["body"])
+    result["control_labels"] = [item["label"] for item in probe.controls if item["label"]]
+    result["control_details"] = [
+        {
+            "label": item["label"],
+            "tag": item["tag"],
+            "attrs": {
+                key: value for key, value in item["attrs"].items()
+                if key in ("id", "class", "onclick", "href", "value", "aria-controls", "data-target")
+                or key.startswith("data-")
+            },
+        }
+        for item in probe.controls
+        if item["label"] and re.search(r"(dailymotion|okru|english|multi|sub)", item["label"], re.I)
+    ]
+    for body in probe.script_bodies:
+        if re.search(r"(okru|dailymotion|player|server|ajax)", body, re.I):
+            hints = []
+            for term in ("okru", "dailymotion", "admin-ajax", "ajaxurl", "player", "server"):
+                match = re.search(term, body, re.I)
+                if match:
+                    hints.append(re.sub(r"\\s+", " ", body[max(0, match.start()-90):match.end()+160])[:260])
+            if hints:
+                result["inline_player_hints"].extend(hints[:8])
+    candidates = set()
+    for payload in probe.payloads + probe.script_bodies:
+        candidates.update(extract_urls(payload, page_url))
+
+    page_host = host(page_url)
+    allowed_script_hosts = {page_host}
+    if name == "DonghuaZone":
+        allowed_script_hosts.update({"www.blogger.com", "blogger.googleusercontent.com", "www.gstatic.com"})
+
+    scripts = []
+    for raw in probe.script_urls:
+        script_url = urljoin(page_url, unescape(raw))
+        parsed = urlsplit(script_url)
+        if host(script_url) in allowed_script_hosts and SCRIPT_PATH.search(parsed.path):
+            scripts.append(script_url)
+    scripts = list(dict.fromkeys(scripts))[:8]
+    result["external_script_paths"] = [urlsplit(item).path for item in scripts]
+
+    ajax_urls = []
+    for inline_body in probe.script_bodies:
+        for match in ENDPOINT.finditer(inline_body):
+            try:
+                endpoint = urljoin(page_url, unescape(match.group(1)))
+            except ValueError:
+                continue
+            if host(endpoint) in allowed_script_hosts and not re.search(r"[$\{\}]", endpoint):
+                ajax_urls.append(endpoint)
+
+    for script_url in scripts:
+        script = get(script_url, page_url)
+        result["external_scripts_checked"] += 1
+        if script["status"] != 200 or not script["body"]:
+            result["warnings"].append(f"External player script unavailable: HTTP {script['status']}")
+            continue
+        candidates.update(extract_urls(script["body"], page_url))
+        for match in ENDPOINT.finditer(script["body"]):
+            endpoint = urljoin(page_url, unescape(match.group(1)))
+            if host(endpoint) in allowed_script_hosts and not re.search(r"[$\{\}]", endpoint):
+                ajax_urls.append(endpoint)
+
+    ajax_urls = list(dict.fromkeys(ajax_urls))[:3]
+    result["static_ajax_urls"] = [urlsplit(item).path for item in ajax_urls]
+    for endpoint in ajax_urls:
+        response = get(endpoint, page_url)
+        result["static_ajax_endpoints_checked"] += 1
+        if response["status"] == 200 and response["body"]:
+            candidates.update(extract_urls(response["body"], page_url))
+        else:
+            result["warnings"].append(f"Static player endpoint returned HTTP {response['status']}")
+
+    candidates = sorted(candidates)
+    result["candidate_players"] = [
+        {"host": host(url), "url": url.split("?", 1)[0], "kind": "direct" if re.search(r"\.(m3u8|mp4)(?:$|[?#])", url, re.I) else "embed"}
+        for url in candidates
+    ]
+
+    for candidate in candidates[:12]:
+        response = get(candidate, page_url)
+        probe_result = {"host": host(candidate), "http_status": response["status"],
+                        "content_type": response["type"], "dead_player_message": False}
+        probe_result["dead_player_message"] = bool(
+            re.search(r"video cannot be played|video unavailable|not available in your region",
+                      response["body"][:100_000], re.I)
+        )
+        video_match = re.search(r"[?&]video=([kx][A-Za-z0-9]+)", candidate, re.I)
+        if not video_match:
+            video_match = re.search(r"/(?:video|embed/video)/([kx][A-Za-z0-9]+)", candidate, re.I)
+        if "dailymotion.com" in host(candidate) and video_match:
+            video_id = video_match.group(1)
+            metadata_url = f"https://www.dailymotion.com/player/metadata/video/{video_id}"
+            metadata = get(metadata_url, candidate)
+            probe_result["metadata_status"] = metadata["status"]
+            try:
+                parsed = json.loads(metadata["body"])
+                qualities = parsed.get("qualities") or {}
+                probe_result["hls_auto_count"] = sum(
+                    1 for item in qualities.get("auto", [])
+                    if isinstance(item, dict) and ".m3u8" in item.get("url", "").lower()
+                )
+            except (ValueError, TypeError):
+                probe_result["hls_auto_count"] = 0
+        result["player_probes"].append(probe_result)
+
+    if not candidates:
+        result["warnings"].append("No recognized player URL was found in page markup, external scripts, or static GET responses.")
+    return result
+
+
+def main():
+    results = [inspect(name, url) for name, url in SOURCES]
+    print(json.dumps(results, indent=2))
+    # Source/CDN blocks are diagnostic outcomes, not a compilation failure.
+    # Keep the workflow green unless the diagnostic itself crashes.
+    for item in results:
+        if item["page_status"] != 200:
+            print(f"WARN: {item['provider']} source page probe inconclusive (HTTP {item['page_status']})")
+        for player in item["player_probes"]:
+            if player.get("dead_player_message") or player.get("hls_auto_count") == 0 and player["host"].endswith("dailymotion.com"):
+                print(f"WARN: {item['provider']} has a player that appears unavailable or has no HLS metadata: {player['host']}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

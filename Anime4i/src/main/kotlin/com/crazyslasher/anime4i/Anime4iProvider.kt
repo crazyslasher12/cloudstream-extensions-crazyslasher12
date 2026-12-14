@@ -303,7 +303,7 @@ class Anime4iProvider : MainAPI() {
         }
         val selectors = "iframe,video,source,embed,object,select option,a[href],button," +
             "[data-em],[data-embed],[data-url],[data-link],[data-server],[data-player]," +
-            "[data-iframe],[data-video],[onclick]"
+            "[data-iframe],[data-video],[data-index],[value],[onclick]"
         document.select(selectors).filterNot { it.isPlayerNoise() }.forEach { element ->
             val inPlayer = (listOf(element) + element.parents()).any { parent ->
                 parent.id().lowercase() in setOf("player", "embed", "embed_holder", "pembed") ||
@@ -318,9 +318,11 @@ class Anime4iProvider : MainAPI() {
             }.trim()
             // Anime4i exposes Dailymotion and Okru as side-by-side server buttons,
             // not a select menu. Their controls may sit outside the usual player wrapper.
-            val isNamedServerChoice = element.tagName() in setOf("a", "button") &&
+            val isNamedServerChoice =
                 Regex("(?i)\\b(dailymotion|ok\\.ru|okru|odnoklassniki|rumble)\\b")
-                    .containsMatchIn(controlLabel)
+                    .containsMatchIn(controlLabel) &&
+                    (element.tagName() in setOf("a", "button", "option") ||
+                        element.hasAttr("data-index") || element.hasAttr("value") || inPlayer)
             val isServerChoice = element.tagName() == "option" ||
                 (element.tagName() == "a" && inPlayer) || isNamedServerChoice
             if (isFrame || isServerChoice || inPlayer || isNamedServerChoice) {
@@ -348,6 +350,67 @@ class Anime4iProvider : MainAPI() {
         Regex("""(?i)https?://[^\s"'<>]+""").findAll(document.html()).forEach { match ->
             val candidate = match.value.trimEnd(')', ',', ';')
             if (isPlayer(candidate)) fixUrlNull(candidate)?.let(candidates::add)
+        }
+
+        // Discover player URLs hidden in separate same-origin theme/player scripts.
+        val providerHost = runCatching { java.net.URI(mainUrl).host.orEmpty() }.getOrDefault("")
+        val externalPlayerScripts = document.select("script[src]").mapNotNull { script ->
+            val scriptUrl = fixUrlNull(script.attr("src")) ?: return@mapNotNull null
+            val uri = runCatching { java.net.URI(scriptUrl) }.getOrNull() ?: return@mapNotNull null
+            if (!uri.host.equals(providerHost, true) ||
+                !Regex("""(?i)(player|video|embed|server|theme|custom|main|ajax)""")
+                    .containsMatchIn(uri.path.orEmpty())
+            ) return@mapNotNull null
+            scriptUrl
+        }.distinct().take(4)
+
+        val endpointPattern = Regex(
+            """(?i)(?:(?:ajaxurl|playerUrl|embedUrl)\s*[:=]\s*|["'](?:url|endpoint)["']\s*:\s*)["']([^"']*(?:admin-ajax\.php|wp-json/|/ajax/|/player/|/embed/)[^"']*)["']"""
+        )
+        var ajaxProbeCount = 0
+
+        // Inspect inline player configuration and only follow explicit static GET endpoints.
+        for (script in document.select("script")) {
+            val body = script.data().ifBlank { script.html() }
+            for (match in endpointPattern.findAll(body).take(2)) {
+                if (ajaxProbeCount >= 2) break
+                val endpoint = fixUrlNull(match.groupValues[1]) ?: continue
+                val endpointUri = runCatching { java.net.URI(endpoint) }.getOrNull() ?: continue
+                if (!endpointUri.host.equals(providerHost, true) ||
+                    endpoint.contains("{") || endpoint.contains("}") || endpoint.contains(36.toChar())
+                ) continue
+                ajaxProbeCount++
+                val responseBody = withTimeoutOrNull(1500L) {
+                    runCatching { app.get(endpoint, referer = pageUrl).text }.getOrNull()
+                } ?: continue
+                collect(responseBody, pageUrl, allowExternal = false)
+            }
+            if (ajaxProbeCount >= 2) break
+        }
+
+        // External player scripts can reveal the actual server tab targets.
+        for (scriptUrl in externalPlayerScripts) {
+            val body = withTimeoutOrNull(1800L) {
+                runCatching { app.get(scriptUrl, referer = pageUrl).text }.getOrNull()
+            } ?: continue
+            if (Regex("""(?i)(player|server|mirror|embed|iframe|dailymotion|ok\.ru|rumble|ajax)""")
+                    .containsMatchIn(body)
+            ) collect(body, pageUrl, allowExternal = false)
+
+            for (match in endpointPattern.findAll(body).take(2)) {
+                if (ajaxProbeCount >= 2) break
+                val endpoint = fixUrlNull(match.groupValues[1]) ?: continue
+                val endpointUri = runCatching { java.net.URI(endpoint) }.getOrNull() ?: continue
+                if (!endpointUri.host.equals(providerHost, true) ||
+                    endpoint.contains("{") || endpoint.contains("}") || endpoint.contains(36.toChar())
+                ) continue
+                ajaxProbeCount++
+                val responseBody = withTimeoutOrNull(1500L) {
+                    runCatching { app.get(endpoint, referer = pageUrl).text }.getOrNull()
+                } ?: continue
+                collect(responseBody, pageUrl, allowExternal = false)
+            }
+            if (ajaxProbeCount >= 2) break
         }
 
         var found = false

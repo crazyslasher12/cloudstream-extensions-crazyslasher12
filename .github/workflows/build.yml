@@ -29,8 +29,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Validate autonomous monitor script
-        run: python3 -m py_compile .github/scripts/source_monitor.py
+      - name: Validate autonomous monitor and player diagnostic scripts
+        run: python3 -m py_compile .github/scripts/source_monitor.py .github/scripts/player_script_probe.py
+      - name: Inspect external player scripts and static AJAX endpoints
+        run: python3 .github/scripts/player_script_probe.py
       - name: Verify preinstalled Android SDK
         run: |
           test -d "$ANDROID_HOME/platforms/android-35"
