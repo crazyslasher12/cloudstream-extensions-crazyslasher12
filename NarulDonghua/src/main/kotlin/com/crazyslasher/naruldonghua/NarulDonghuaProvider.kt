@@ -187,7 +187,7 @@ class NarulDonghuaProvider : MainAPI() {
    "https://geo.dailymotion.com/player/$playerId.html?video=$videoId"
    else "https://www.dailymotion.com/embed/video/$videoId"
   val metadataUrl="https://www.dailymotion.com/player/metadata/video/$videoId"
-  val body=runCatching { app.get(metadataUrl,referer=playerReferer).text }
+  val body=runCatching { app.get(metadataUrl,referer=playerReferer,timeout=10).text }
    .getOrNull()?.takeIf { it.isNotBlank() }
   val metadata=body?.let { runCatching { JSONObject(it) }.getOrNull() }
   var found=false
@@ -265,7 +265,7 @@ override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(S
   }
   suspend fun scanPage(page:String):Set<String> {
    val out = linkedSetOf<String>()
-   val doc = runCatching { app.get(page,referer=if(page==start) mainUrl else start).document }.getOrNull() ?: return out
+   val doc = runCatching { app.get(page,referer=if(page==start) mainUrl else start,timeout=12).document }.getOrNull() ?: return out
    doc.select("iframe,video,source,embed,object,track,select option,[data-em],[data-embed],[data-url],[data-link],[data-server],[data-player],[data-iframe],[data-video],[data-embed-url],[data-host],[data-id],[data-index],[data-type],[data-post],[data-hash],[onclick],a[href],button,[role=tab]").forEach { el ->
     if(el.isPlayerNoise()) return@forEach
     val attrs = (listOf("src","data-src","data-lazy-src","data-url","data-embed","data-em","data-link","data-iframe","data-video","data-server","data-embed-url","data-player","data-host","data-id","data-index","data-type","data-post","data-hash","data-content","value","href","onclick","content") + el.attributes().map { it.key }.filter { it.startsWith("data-") }).distinct()
@@ -298,7 +298,8 @@ override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(S
   }
   val candidates = scanPage(start)
   var found = false
-  for (embed in candidates) {
+  for (embed in candidates.take(6)) {
+   kotlinx.coroutines.withTimeoutOrNull(12_000L) {
    try {
     val lower = embed.lowercase()
     val directType = when {
@@ -318,9 +319,11 @@ override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(S
        override val mainUrl = "https://bysejikuar.com"
       }
       var emitted = false
-      byse.getUrl(embed, start, subtitleCallback) {
-       emitted = true
-       callback(it)
+      kotlinx.coroutines.withTimeoutOrNull(8_000L) {
+       byse.getUrl(embed, start, subtitleCallback) {
+        emitted = true
+        callback(it)
+       }
       }
       if (emitted) found = true
     } else if (lower.contains("dailymotion.com") || lower.contains("dai.ly")) {
@@ -331,6 +334,7 @@ override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(S
      found = true
     }
    } catch (_:Exception) { }
+   }
   }
   return found
 }
