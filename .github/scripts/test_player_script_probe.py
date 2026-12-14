@@ -136,6 +136,28 @@ class PlayerScriptProbeTests(unittest.TestCase):
         )
         self.assertEqual(found, ["https://xianxiaplayer.online/embed/abc"])
 
+    def test_discovers_tokenized_xianxia_config_and_media_sources(self):
+        html = (
+            '<script>const cfg = "https://xianxiaplayer.online/api/v1/embed/abc-123/'
+            'config?token=secret123";</script>'
+        )
+        self.assertEqual(
+            PROBE.xianxia_config_urls(html),
+            ["https://xianxiaplayer.online/api/v1/embed/abc-123/config?token=secret123"],
+        )
+        summary = PROBE.xianxia_config_summary(json.dumps({
+            "data": {
+                "sources": [
+                    {"src": "https://cdn.example/video.m3u8", "type": "application/x-mpegURL"},
+                    {"src": "https://cdn.example/video.mp4", "type": "video/mp4"},
+                ],
+                "tracks": [{"src": "https://cdn.example/en.vtt", "label": "English"}],
+            }
+        }))
+        self.assertEqual(summary["source_count"], 2)
+        self.assertEqual(summary["track_count"], 1)
+        self.assertEqual(summary["stream_hosts"], ["cdn.example"])
+
     def test_preserves_signed_odysee_embed_parameters(self):
         candidate = (
             "https://odysee.com/$/embed/%40channel%3A9/video"
