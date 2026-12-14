@@ -415,7 +415,14 @@ class ChineseAnimeTVProvider : MainAPI() {
   }
   val candidates = scanPage(start)
   var found = false
-  for (embed in candidates) {
+  val orderedCandidates = candidates.sortedWith(compareBy<String> { candidate ->
+   when {
+    candidate.contains("gdriveplayer", true) -> 0
+    candidate.contains("dailymotion.com", true) || candidate.contains("dai.ly", true) -> 2
+    else -> 1
+   }
+  })
+  for (embed in orderedCandidates) {
    try {
     val lower = embed.lowercase()
     val directType = when {
