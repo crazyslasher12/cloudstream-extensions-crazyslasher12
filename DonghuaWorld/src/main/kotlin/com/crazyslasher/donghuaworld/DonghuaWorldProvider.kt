@@ -384,8 +384,9 @@ class DonghuaWorldProvider : MainAPI() {
      result=JSONObject().put("streaming_url",streamCandidate)
      break
     }
-    if(result?.optJSONObject("result")?.has("streaming_url")==true){
-     result=result.optJSONObject("result")
+    val nestedResult=result?.optJSONObject("result")
+    if(nestedResult?.optString("streaming_url")?.isNotBlank()==true){
+     result=nestedResult
      break
     }
     val retryable=response.code==429 || response.code in 500..599
