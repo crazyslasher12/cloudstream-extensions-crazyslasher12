@@ -64,7 +64,7 @@ class PlayerScriptProbeTests(unittest.TestCase):
 
     def test_follows_same_site_player_config_endpoints(self):
         controls = [
-            {"attrs": {"data-player-config-url": "/api/player-config?episode_id=772&server_id=4498"}},
+            {"attrs": {"data-player-config-url": r\'\\\"/api/player-config?episode_id=772&server_id=4498\\\"\'}},
             {"attrs": {"data-player-config-url": "https://donghuanation.com/api/player-config?server_id=2"}},
             {"attrs": {"data-player-config-url": "https://evil.example/player-config"}},
             {"attrs": {"data-player-config-url": "/wp-admin/admin-ajax.php"}},
@@ -115,6 +115,14 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertEqual(
             PROBE.extract_urls(url, "https://donghuaworld.live/watch", allow_unknown=True),
             [url],
+        )
+        self.assertEqual(
+            PROBE.extract_urls("https://$", "https://donghuaworld.live/watch", allow_unknown=True),
+            [],
+        )
+        self.assertEqual(
+            PROBE.extract_urls("https://s.w.org/wp-includes/image.png", "https://donghuaworld.live/watch", allow_unknown=True),
+            [],
         )
         ad = "https://ads.example.invalid/tracker"
         self.assertEqual(
