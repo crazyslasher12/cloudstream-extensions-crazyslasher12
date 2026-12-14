@@ -497,7 +497,7 @@ def inspect(name, page_url):
         {
             "host": host(url),
             "url": url.split("?", 1)[0],
-            "kind": "direct" if re.search(r"\\.(?:m3u8|mp4|mkv|webm)(?:$|[?#])", url, re.I) else "embed",
+            "kind": "direct" if re.search(r"\.(?:m3u8|mp4|mkv|webm)(?:$|[?#])", url, re.I) else "embed",
         }
         for url in sorted(candidates)
     ]
