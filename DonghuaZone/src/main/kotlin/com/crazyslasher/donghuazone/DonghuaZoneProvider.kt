@@ -765,9 +765,9 @@ class DonghuaZoneProvider : MainAPI() {
                 for (embed in recoveryCandidates) {
                     try {
                         val directType = when {
-                            Regex("""\\.m3u8(?:$|[?#])""").containsMatchIn(embed.lowercase()) ->
+                            Regex("""\.m3u8(?:$|[?#])""").containsMatchIn(embed.lowercase()) ->
                                 ExtractorLinkType.M3U8
-                            Regex("""\\.(?:mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(embed.lowercase()) ->
+                            Regex("""\.(?:mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(embed.lowercase()) ->
                                 ExtractorLinkType.VIDEO
                             else -> null
                         }
