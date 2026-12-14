@@ -52,6 +52,7 @@ class PageProbe(HTMLParser):
         self.script_urls = []
         self.script_bodies = []
         self.payloads = []
+        self.media_payloads = []
         self.controls = []
         self._control_stack = []
         self._script = False
@@ -64,6 +65,10 @@ class PageProbe(HTMLParser):
             self._current_script = []
             if values.get("src"):
                 self.script_urls.append(values["src"])
+        if tag in ("iframe", "video", "source", "embed", "object"):
+            for key in ("src", "data-src", "data-url", "data-embed"):
+                if values.get(key):
+                    self.media_payloads.append(values[key])
         if tag in ("iframe", "video", "source", "embed", "object", "button", "option", "a"):
             for key, value in values.items():
                 if key in ("src", "href", "onclick", "value", "data-src", "data-url",
@@ -157,6 +162,24 @@ def extract_urls(payload, base, allow_unknown=False):
             if known_player or labelled_external:
                 found.append(absolute)
     return found
+
+def control_player_candidates(controls, base):
+    """Allow unknown hosts only when an explicit server/player control advertises them."""
+    found = set()
+    player_label = re.compile(
+        r"(dailymotion|ok\\.?ru|okru|rumble|odysee|dark|av player|server|player|mirror|"
+        r"vid.?hide|mp4upload|myplayer|xianxia|magaplay|ab-ads|\\bdm\\b)",
+        re.I,
+    )
+    for control in controls:
+        label = control.get("label", "")
+        if not player_label.search(label):
+            continue
+        for key, value in control.get("attrs", {}).items():
+            if key in ("href", "onclick", "value") or key.startswith("data-"):
+                found.update(extract_urls(value, base, allow_unknown=True))
+    return found
+
 
 def mirror_page_routes(controls, page_url):
     """Find site-owned /v/<server>/ routes advertised by player selectors."""
@@ -349,7 +372,10 @@ def inspect(name, page_url):
             mirror_probe.feed(mirror["body"])
             route_candidates = set()
             for payload in mirror_probe.payloads + mirror_probe.script_bodies:
+                route_candidates.update(extract_urls(payload, mirror_url))
+            for payload in mirror_probe.media_payloads:
                 route_candidates.update(extract_urls(payload, mirror_url, allow_unknown=True))
+            route_candidates.update(control_player_candidates(mirror_probe.controls, mirror_url))
             route_hosts = sorted({host(url) for url in route_candidates})
             candidates.update(route_candidates)
         result["mirror_page_results"].append({
@@ -366,12 +392,7 @@ def inspect(name, page_url):
     # DonghuaWorld labels its non-default choices "Dark Server" and "AV Player".
     # Their hostnames can change, so retain external URLs only when they are
     # explicitly attached to those labelled controls; never widen page-wide URL scraping.
-    for control in probe.controls:
-        if re.search(r"\b(?:dark\s+server|av\s+player)\b", control["label"], re.I):
-            attrs = control["attrs"]
-            for key, value in attrs.items():
-                if key in ("href", "onclick", "value") or key.startswith("data-"):
-                    candidates.update(extract_urls(value, page_url, allow_unknown=True))
+    candidates.update(control_player_candidates(probe.controls, page_url))
 
     page_host = host(page_url)
     allowed_script_hosts = {page_host}
@@ -485,12 +506,17 @@ def inspect(name, page_url):
         if response["status"] == 200 and response["body"]:
             nested_probe = PageProbe()
             nested_probe.feed(response["body"])
+            nested_urls = set()
             for payload in nested_probe.payloads + nested_probe.script_bodies:
-                for nested in extract_urls(payload, candidate, allow_unknown=True):
-                    if nested not in candidates and nested not in nested_candidates:
-                        nested_candidates.add(nested)
-                        candidates.add(nested)
-                        candidate_queue.append(nested)
+                nested_urls.update(extract_urls(payload, candidate))
+            for payload in nested_probe.media_payloads:
+                nested_urls.update(extract_urls(payload, candidate, allow_unknown=True))
+            nested_urls.update(control_player_candidates(nested_probe.controls, candidate))
+            for nested in nested_urls:
+                if nested not in candidates and nested not in nested_candidates:
+                    nested_candidates.add(nested)
+                    candidates.add(nested)
+                    candidate_queue.append(nested)
 
     result["nested_player_candidates"] = sorted(nested_candidates)
     result["candidate_players"] = [
