@@ -511,6 +511,19 @@ class Anime4iProvider : MainAPI() {
         })
         for (embed in orderedCandidates) runCatching {
             val lowerEmbed = embed.lowercase()
+            if (lowerEmbed.contains("odysee.com") || lowerEmbed.contains("lbry.tv")) {
+                val resolved = loadOdyseeLinks(embed, callback)
+                found = resolved || found
+                if (!resolved) {
+                    found = loadExtractorWithEmission(
+                        embed, referer = pageUrl, subtitleCallback = subtitleCallback
+                    ) {
+                        found = true
+                        callback(it)
+                    } || found
+                }
+                return@runCatching
+            }
             if (lowerEmbed.contains("ok.ru") || lowerEmbed.contains("odnoklassniki")) {
                 val resolved = loadOkRuLinks(
                     embed, pageUrl, subtitleCallback, callback
