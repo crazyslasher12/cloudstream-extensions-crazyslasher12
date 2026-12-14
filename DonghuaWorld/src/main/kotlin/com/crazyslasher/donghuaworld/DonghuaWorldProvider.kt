@@ -318,8 +318,10 @@ class DonghuaWorldProvider : MainAPI() {
   val rawPath=runCatching { URI(candidate).rawPath.orEmpty() }.getOrDefault("")
   val embedPath=rawPath.substringAfter("/embed/","")
   if(embedPath.isBlank()) return false
-  val claimPath=runCatching { java.net.URLDecoder.decode(embedPath,"UTF-8") }.getOrDefault(embedPath)
-   .trim('/')
+  // URLDecoder treats '+' as a space; preserve literal plus characters in
+  // claim names while decoding the %2F separator used by Odysee embeds.
+  val claimPath=runCatching { URLDecoder.decode(embedPath,"UTF-8").replace(" ","+") }
+   .getOrDefault(embedPath).trim('/')
   if(!claimPath.startsWith("@") || !claimPath.contains("/")) return false
   val claimUri="lbry://$claimPath"
   // Odysee signs embedded player URLs. The signature and timestamp are
@@ -367,7 +369,25 @@ class DonghuaWorldProvider : MainAPI() {
     val body=runCatching { response.text }.getOrDefault("")
     val parsed=runCatching { JSONObject(body) }.getOrNull()
     result=parsed?.optJSONObject("result") ?: parsed?.optJSONObject("data")
-    if(result!=null) break
+    // SDK proxy versions differ slightly in response nesting. Normalize the
+    // common get() shapes before deciding that the Odysee mirror is unusable.
+    val resultValue=result?.optJSONObject("value")
+    val firstOutput=result?.optJSONArray("outputs")?.optJSONObject(0)
+    val outputValue=firstOutput?.optJSONObject("value")
+    val streamCandidate=listOfNotNull(
+     result?.optString("streaming_url")?.takeIf { it.isNotBlank() && it!="null" },
+     resultValue?.optString("streaming_url")?.takeIf { it.isNotBlank() && it!="null" },
+     firstOutput?.optString("streaming_url")?.takeIf { it.isNotBlank() && it!="null" },
+     outputValue?.optString("streaming_url")?.takeIf { it.isNotBlank() && it!="null" }
+    ).firstOrNull()
+    if(streamCandidate!=null){
+     result=JSONObject().put("streaming_url",streamCandidate)
+     break
+    }
+    if(result?.optJSONObject("result")?.has("streaming_url")==true){
+     result=result.optJSONObject("result")
+     break
+    }
     val retryable=response.code==429 || response.code in 500..599
     if(!retryable) return false
     if(attempt<1){
@@ -552,7 +572,7 @@ override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(S
      found=true
     }else{
      val isDailymotion=m.contains("dailymotion.com",true)||m.contains("dai.ly",true)
-     val isOdysee=m.contains("odysee.com",true)
+     val isOdysee=m.contains("odysee.com",true)||m.contains("lbry.tv",true)
      val resolved=when {
       isDailymotion -> loadDailymotionLinks(m,u,subtitleCallback,callback)
       isOdysee -> loadOdyseeLinks(m,u,callback)
