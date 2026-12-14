@@ -127,7 +127,8 @@ def inspect(name, page_url):
         "provider": name, "page_status": page["status"], "page_final_url": page["url"],
         "external_scripts_checked": 0, "static_ajax_endpoints_checked": 0,
         "candidate_players": [], "player_probes": [], "warnings": [],
-        "control_labels": [], "external_script_paths": [], "static_ajax_urls": [],
+        "control_labels": [], "control_details": [], "external_script_paths": [],
+        "static_ajax_urls": [], "inline_player_hints": [],
     }
     if page["status"] != 200 or not page["body"]:
         result["warnings"].append("Episode page did not return readable HTTP 200 HTML.")
@@ -136,6 +137,27 @@ def inspect(name, page_url):
     probe = PageProbe()
     probe.feed(page["body"])
     result["control_labels"] = [item["label"] for item in probe.controls if item["label"]]
+    result["control_details"] = [
+        {
+            "label": item["label"],
+            "attrs": {
+                key: value for key, value in item["attrs"].items()
+                if key in ("id", "class", "onclick", "href", "value", "aria-controls", "data-target")
+                or key.startswith("data-")
+            },
+        }
+        for item in probe.controls
+        if item["label"] and re.search(r"(dailymotion|okru|english|multi|sub)", item["label"], re.I)
+    ]
+    for body in probe.script_bodies:
+        if re.search(r"(okru|dailymotion|player|server|ajax)", body, re.I):
+            hints = []
+            for term in ("okru", "dailymotion", "admin-ajax", "ajaxurl", "player", "server"):
+                match = re.search(term, body, re.I)
+                if match:
+                    hints.append(re.sub(r"\\s+", " ", body[max(0, match.start()-90):match.end()+160])[:260])
+            if hints:
+                result["inline_player_hints"].extend(hints[:8])
     candidates = set()
     for payload in probe.payloads + probe.script_bodies:
         candidates.update(extract_urls(payload, page_url))
