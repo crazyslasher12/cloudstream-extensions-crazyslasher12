@@ -119,7 +119,7 @@ def is_player(url):
     )
 
 
-def extract_urls(payload, base):
+def extract_urls(payload, base, allow_unknown=False):
     normalized = unescape(payload).replace(r"\/", "/").replace(r"\u002F", "/").replace(r"\x2F", "/")
     scan_texts = [normalized]
     # Some server tabs store an entire iframe document as a Base64 value attribute.
@@ -139,7 +139,16 @@ def extract_urls(payload, base):
                 absolute = urljoin(base, value)
             except ValueError:
                 continue
-            if is_player(absolute):
+            parsed_host = host(absolute)
+            blocked = ("doubleclick", "googlesyndication", "google-analytics", "adservice",
+                       "facebook", "instagram", "twitter", "gravatar", "disqus", "tracker")
+            known_player = is_player(absolute)
+            labelled_external = (
+                allow_unknown and parsed_host and parsed_host != host(base)
+                and not any(token in parsed_host for token in blocked)
+                and urlsplit(absolute).scheme in ("http", "https")
+            )
+            if known_player or labelled_external:
                 found.append(absolute)
     return found
 
@@ -170,7 +179,7 @@ def inspect(name, page_url):
             },
         }
         for item in probe.controls
-        if item["label"] and re.search(r"(dailymotion|okru|english|multi|sub)", item["label"], re.I)
+        if item["label"] and re.search(r"(dailymotion|okru|english|multi|sub|dark|av player|odysee|rumble)", item["label"], re.I)
     ]
     for body in probe.script_bodies:
         if re.search(r"(okru|dailymotion|player|server|ajax)", body, re.I):
@@ -184,6 +193,15 @@ def inspect(name, page_url):
     candidates = set()
     for payload in probe.payloads + probe.script_bodies:
         candidates.update(extract_urls(payload, page_url))
+    # DonghuaWorld labels its non-default choices "Dark Server" and "AV Player".
+    # Their hostnames can change, so retain external URLs only when they are
+    # explicitly attached to those labelled controls; never widen page-wide URL scraping.
+    for control in probe.controls:
+        if re.search(r"\\b(?:dark\\s+server|av\\s+player)\\b", control["label"], re.I):
+            attrs = control["attrs"]
+            for key, value in attrs.items():
+                if key in ("href", "onclick", "value") or key.startswith("data-"):
+                    candidates.update(extract_urls(value, page_url, allow_unknown=True))
 
     page_host = host(page_url)
     allowed_script_hosts = {page_host}
