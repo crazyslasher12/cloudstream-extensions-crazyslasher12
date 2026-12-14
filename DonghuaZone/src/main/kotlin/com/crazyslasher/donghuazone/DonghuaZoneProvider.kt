@@ -322,8 +322,11 @@ class DonghuaZoneProvider : MainAPI() {
                 season = 1
             }
         }
-        val isEpisode = episodeNumber(title) != null
-        return if (isEpisode || episodes.size > 1) {
+        val isEpisode = episodeNumber(title) != null || episodeNumber(pageUrl) != null
+        val declaredMovie = Regex("(?i)\\bMovie\\b").containsMatchIn(
+            doc.select(".type, .anime-type, .typez, .post-meta, .info").text()
+        ) || pageUrl.contains("/movie/", true)
+        return if (isEpisode || episodes.isNotEmpty() || !declaredMovie) {
             newAnimeLoadResponse(series, pageUrl, TvType.Anime) {
                 posterUrl = poster
                 this.plot = plot
