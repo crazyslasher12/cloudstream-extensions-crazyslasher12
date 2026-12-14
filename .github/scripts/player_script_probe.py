@@ -282,7 +282,7 @@ def inspect(name, page_url):
     result = {
         "provider": name, "page_status": page["status"], "page_final_url": page["url"],
         "external_scripts_checked": 0, "static_ajax_endpoints_checked": 0,
-        "candidate_players": [], "player_probes": [], "warnings": [],
+        "candidate_players": [], "player_probes": [], "nested_player_candidates": [], "warnings": [],
         "control_labels": [], "control_details": [], "mirror_pages_followed": [], "mirror_page_results": [], "player_config_routes_followed": [], "player_config_results": [], "external_script_paths": [],
         "static_ajax_urls": [], "inline_player_hints": [],
     }
@@ -419,13 +419,14 @@ def inspect(name, page_url):
         else:
             result["warnings"].append(f"Static player endpoint returned HTTP {response['status']}")
 
-    candidates = sorted(candidates)
-    result["candidate_players"] = [
-        {"host": host(url), "url": url.split("?", 1)[0], "kind": "direct" if re.search(r"\.(m3u8|mp4)(?:$|[?#])", url, re.I) else "embed"}
-        for url in candidates
-    ]
-
-    for candidate in candidates[:8]:
+    candidate_queue = sorted(candidates)[:8]
+    probed_candidates = set()
+    nested_candidates = set()
+    while candidate_queue and len(probed_candidates) < 12:
+        candidate = candidate_queue.pop(0)
+        if candidate in probed_candidates:
+            continue
+        probed_candidates.add(candidate)
         response = get(candidate, page_url)
         probe_result = {"host": host(candidate), "http_status": response["status"],
                         "content_type": response["type"], "dead_player_message": False}
@@ -478,6 +479,28 @@ def inspect(name, page_url):
                 probe_result["hls_auto_count"] = 0
         result["player_probes"].append(probe_result)
 
+        # Some advertised hosts are only wrapper pages. Inspect one layer of
+        # their iframe/video/script payloads to find the actual media host while
+        # keeping the crawl bounded and excluding known social/ad destinations.
+        if response["status"] == 200 and response["body"]:
+            nested_probe = PageProbe()
+            nested_probe.feed(response["body"])
+            for payload in nested_probe.payloads + nested_probe.script_bodies:
+                for nested in extract_urls(payload, candidate, allow_unknown=True):
+                    if nested not in candidates and nested not in nested_candidates:
+                        nested_candidates.add(nested)
+                        candidates.add(nested)
+                        candidate_queue.append(nested)
+
+    result["nested_player_candidates"] = sorted(nested_candidates)
+    result["candidate_players"] = [
+        {
+            "host": host(url),
+            "url": url.split("?", 1)[0],
+            "kind": "direct" if re.search(r"\\.(?:m3u8|mp4|mkv|webm)(?:$|[?#])", url, re.I) else "embed",
+        }
+        for url in sorted(candidates)
+    ]
     if not candidates:
         result["warnings"].append("No recognized player URL was found in page markup, external scripts, or static GET responses.")
     return result
