@@ -266,6 +266,43 @@ def xianxia_config_urls(html):
     return list(dict.fromkeys(match.group(0).rstrip("\\") for match in pattern.finditer(html or "")))
 
 
+def xianxia_stream_urls(body):
+    try:
+        root = json.loads(body)
+    except (ValueError, TypeError):
+        return []
+    data = root.get("data") if isinstance(root, dict) else {}
+    sources = data.get("sources") if isinstance(data, dict) else []
+    if not isinstance(sources, list):
+        return []
+    return list(dict.fromkeys(
+        item.get("src", "").strip() for item in sources
+        if isinstance(item, dict) and isinstance(item.get("src", ""), str)
+        and item.get("src", "").strip().startswith(("https://", "http://"))
+    ))
+
+
+def probe_stream(url, referer):
+    headers = {
+        "User-Agent": UA,
+        "Accept": "*/*",
+        "Referer": referer,
+        "Range": "bytes=0-65535",
+    }
+    try:
+        with urlopen(Request(url, headers=headers), timeout=12) as response:
+            body = response.read(65536)
+            return {
+                "status": response.status,
+                "content_type": response.headers.get("Content-Type", ""),
+                "hls_manifest": body.lstrip().startswith(b"#EXTM3U"),
+            }
+    except HTTPError as exc:
+        return {"status": exc.code, "content_type": exc.headers.get("Content-Type", ""), "hls_manifest": False}
+    except (URLError, TimeoutError, OSError, HTTPException):
+        return {"status": 0, "content_type": "", "hls_manifest": False}
+
+
 def xianxia_config_summary(body):
     try:
         root = json.loads(body)
@@ -512,9 +549,15 @@ def inspect(name, page_url):
             for config_url in list(dict.fromkeys(config_urls))[:3]:
                 config_response = get(config_url, candidate)
                 summary = xianxia_config_summary(config_response["body"])
+                streams = xianxia_stream_urls(config_response["body"])
+                stream_probe = (
+                    probe_stream(streams[0], "https://xianxiaplayer.online/")
+                    if streams else {"status": 0, "content_type": "", "hls_manifest": False}
+                )
                 result["xianxia_config_results"].append({
                     "path": urlsplit(config_url).path,
                     "status": config_response["status"],
+                    "stream_probe": stream_probe,
                     **summary,
                 })
                 if config_response["status"] == 200:
