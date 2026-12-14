@@ -163,7 +163,7 @@ def mirror_page_routes(controls, page_url):
                 continue
             absolute = urljoin(page_url, unescape(raw))
             parsed = urlsplit(absolute)
-            if host(absolute) == host(page_url) and re.search(r"/v/\\d+/?$", parsed.path, re.I):
+            if host(absolute) == host(page_url) and re.search(r"/v/\d+/?$", parsed.path, re.I):
                 routes.add(absolute)
     return sorted(routes)
 
