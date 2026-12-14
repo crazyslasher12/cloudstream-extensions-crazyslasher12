@@ -19,6 +19,17 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertEqual(len(PROBE.SOURCES), 11)
         self.assertEqual(len({name for name, _ in PROBE.SOURCES}), 11)
 
+    def test_anime4i_has_signed_odysee_resolution_with_generic_fallback(self):
+        root = pathlib.Path(__file__).parents[2]
+        source = (
+            root / "Anime4i/src/main/kotlin/com/crazyslasher/anime4i/Anime4iProvider.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn("private suspend fun loadOdyseeLinks", source)
+        self.assertIn("api.na-backend.odysee.com/api/v1/proxy?m=get", source)
+        self.assertIn('queryParams[key]', source)
+        self.assertIn('lowerEmbed.contains("odysee.com")', source)
+        self.assertIn("loadExtractorWithEmission(", source)
+
     def test_chineseanime_episode_posts_resolve_to_series_and_never_movie(self):
         root = pathlib.Path(__file__).parents[2]
         source = (
