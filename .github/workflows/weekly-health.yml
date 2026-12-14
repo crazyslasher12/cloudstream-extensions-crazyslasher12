@@ -184,7 +184,9 @@ jobs:
           ]
 
           donghuazone_dailymotion_embed = None
-          donghuazone_multisub_wrapper = None
+          # Stable diagnostic fixture recovered from the Beyond Times Gaze 52
+          # Multi Sub control; the live page can be rate-limited independently.
+          donghuazone_multisub_wrapper = "https://secure.9anime.cx/videos/gAFe6a94xLAMkeC"
           donghuazone_player_page_available = False
           page_cache = {}
           for label, url, mode, pattern, minimum in checks:
