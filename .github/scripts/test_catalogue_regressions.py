@@ -17,6 +17,17 @@ EPISODE_RE = re.compile(
 )
 
 
+def normalize_repeated_title(value):
+    """Collapse duplicated multi-word title prefixes without dropping suffixes."""
+    words = (value or "").split()
+    for size in range(len(words) // 2, 1, -1):
+        if [word.casefold() for word in words[:size]] == [
+            word.casefold() for word in words[size:size * 2]
+        ]:
+            return " ".join(words[:size] + words[size * 2:])
+    return " ".join(words)
+
+
 def episode_number(label, href=""):
     """Return a numeric episode key, preferring visible labels over URL slugs."""
     for value in (label or "", href or ""):
@@ -99,6 +110,17 @@ def classify_detail(*, explicit_movie=False, episode_page=False,
 
 class CatalogueRegressionTests(unittest.TestCase):
     BASE = "https://example-donghua.test/show/"
+
+    def test_donghuaworld_title_normalization_removes_repeated_titles(self):
+        self.assertEqual(normalize_repeated_title("Martial Master Martial Master"), "Martial Master")
+        self.assertEqual(
+            normalize_repeated_title("Beyond Times Gaze Beyond Times Gaze Season 2"),
+            "Beyond Times Gaze Season 2",
+        )
+        self.assertEqual(
+            normalize_repeated_title("Battle Through the Heavens Season 5"),
+            "Battle Through the Heavens Season 5",
+        )
 
     def test_extracts_episode_numbers_from_labels_and_slugs(self):
         self.assertEqual(episode_number("Episode 12 English Sub"), 12.0)
