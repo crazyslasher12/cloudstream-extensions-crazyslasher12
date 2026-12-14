@@ -124,6 +124,24 @@ jobs:
           test -s /tmp/cs-build/Anime4i.cs3
           test -s /tmp/cs-build/XiaoBhai.cs3
           ls -la /tmp/cs-build
+
+      - name: Publish isolated CloudStream 2.0 test repository
+        if: github.event_name == 'push' && github.ref == 'refs/heads/cloudstream-2.0'
+        run: |
+          mkdir -p /tmp/cs-2.0-test
+          cp /tmp/cs-build/* /tmp/cs-2.0-test/
+          sed -i 's#/builds/#/cloudstream-2.0-builds/#g' /tmp/cs-2.0-test/plugins.json
+          sed -i 's#/builds/plugins.json#/cloudstream-2.0-builds/plugins.json#g' /tmp/cs-2.0-test/repo.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --orphan cloudstream-2.0-builds
+          git rm -rf . || true
+          git clean -fdx
+          cp /tmp/cs-2.0-test/* .
+          git add .
+          git commit -m "Publish isolated CloudStream 2.0 test repository"
+          git push origin cloudstream-2.0-builds --force
+
       - name: Publish builds branch
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
