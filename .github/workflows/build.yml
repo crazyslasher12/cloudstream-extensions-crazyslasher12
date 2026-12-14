@@ -75,33 +75,33 @@ jobs:
           if git fetch origin builds --quiet; then
             git show FETCH_HEAD:plugins.json > /tmp/previous-plugins.json
             python3 - <<'PY'
-            import json
-            from pathlib import Path
+          import json
+          from pathlib import Path
 
-            previous = json.loads(Path("/tmp/previous-plugins.json").read_text())
-            current = json.loads(Path("build/plugins.json").read_text())
-            old = {item["internalName"]: item for item in previous}
+          previous = json.loads(Path("/tmp/previous-plugins.json").read_text())
+          current = json.loads(Path("build/plugins.json").read_text())
+          old = {item["internalName"]: item for item in previous}
 
-            errors = []
-            for item in current:
-                prior = old.get(item["internalName"])
-                if prior is None:
-                    continue
-                if item["version"] < prior["version"]:
-                    errors.append(
-                        f'{item["internalName"]}: version regressed '
-                        f'{prior["version"]} -> {item["version"]}'
-                    )
-                elif item["fileHash"] != prior.get("fileHash") and item["version"] <= prior["version"]:
-                    errors.append(
-                        f'{item["internalName"]}: package changed without a higher '
-                        f'CloudStream version ({prior["version"]} -> {item["version"]})'
-                    )
+          errors = []
+          for item in current:
+              prior = old.get(item["internalName"])
+              if prior is None:
+                  continue
+              if item["version"] < prior["version"]:
+                  errors.append(
+                      f'{item["internalName"]}: version regressed '
+                      f'{prior["version"]} -> {item["version"]}'
+                  )
+              elif item["fileHash"] != prior.get("fileHash") and item["version"] <= prior["version"]:
+                  errors.append(
+                      f'{item["internalName"]}: package changed without a higher '
+                      f'CloudStream version ({prior["version"]} -> {item["version"]})'
+                  )
 
-            if errors:
-                raise SystemExit("\\n".join(errors))
-            print("Published package comparison passed: changed packages have higher versions.")
-            PY
+          if errors:
+              raise SystemExit("\n".join(errors))
+          print("Published package comparison passed: changed packages have higher versions.")
+          PY
           else
             echo "No prior builds branch exists; skipping previous-index comparison."
           fi
