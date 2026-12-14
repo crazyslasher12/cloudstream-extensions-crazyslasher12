@@ -299,7 +299,16 @@ override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(S
   }
   val candidates = scanPage(start)
   var found = false
-  for (embed in candidates.take(12)) {
+  val orderedCandidates = candidates.sortedWith(compareBy<String> { candidate ->
+   when {
+    candidate.contains("bysejikuar.com",true) || candidate.contains("ok.ru",true) ||
+     candidate.contains("odnoklassniki",true) || candidate.contains("rumble.com",true) ||
+     candidate.contains("mp4upload.com",true) -> 0
+    candidate.contains("dailymotion.com",true) || candidate.contains("dai.ly",true) -> 2
+    else -> 1
+   }
+  })
+  for (embed in orderedCandidates.take(12)) {
    kotlinx.coroutines.withTimeoutOrNull(30_000L) {
    try {
     val lower = embed.lowercase()
