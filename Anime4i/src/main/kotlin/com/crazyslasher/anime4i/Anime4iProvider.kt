@@ -264,6 +264,11 @@ class Anime4iProvider : MainAPI() {
                 }
             }
         }
+        // Include explicit streaming anchors even when they are outside player-class wrappers.
+        document.select("a[href]").filterNot { it.isPlayerNoise() }.forEach { anchor ->
+            val href = fixUrlNull(anchor.attr("href")) ?: return@forEach
+            if (isPlayer(href)) candidates.add(href)
+        }
         document.select("script").forEach { script ->
             collect(script.data().ifBlank { script.html() }.replace("\\/", "/"), pageUrl)
         }
