@@ -407,7 +407,7 @@ class DonghuaZoneProvider : MainAPI() {
     private fun isEnglishOrMulti(label: String): Boolean {
         val value = label.lowercase()
         return value.contains("english") || (value.contains("eng") && value.contains("sub")) ||
-            (value.contains("multi") && (value.contains("sub") || value.trim() == "multi"))
+            value.contains("multi")
     }
 
     private suspend fun loadDailymotionLinks(
