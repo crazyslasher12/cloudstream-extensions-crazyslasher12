@@ -464,9 +464,17 @@ override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(S
    val inServerMenu=(listOf(e)+e.parents()).any { parent ->
     parent.hasClass("mirror") || parent.hasClass("server") || parent.hasClass("servers") || parent.hasClass("player-list")
    }
+   // Odysee is sometimes exposed as a plain anchor labelled only "iframe",
+   // not as a server tab or iframe element. Detect the actual linked host so
+   // the signed embed URL reaches the Odysee resolver below.
+   val isOdyseeTarget = listOf("href","src","data-src","data-url","data-embed","data-em")
+    .any { attribute ->
+     val value=e.attr(attribute)
+     value.contains("odysee.com",true) || value.contains("lbry.tv",true)
+    }
    val relevant=e.tagName() in listOf("iframe","video","source","option") || inServerMenu ||
-    listOf("server","dailymotion","ok.ru","rumble","gdrive","player","dark","av").any { label.contains(it) } ||
-    playerAttrs.any { e.hasAttr(it) }
+    listOf("server","dailymotion","ok.ru","rumble","gdrive","player","dark","av","odysee","lbry").any { label.contains(it) } ||
+    isOdyseeTarget || playerAttrs.any { e.hasAttr(it) }
    if(relevant)listOf("src","data-src","data-url","data-embed","data-hash","data-em","data-link","data-iframe","data-video","data-server","data-embed-url","data-player","data-host","href","onclick","value")
     .map { e.attr(it) }.filter { it.isNotBlank() }.forEach { mirrors.addAll(findUrls(it,u)) }
   }
