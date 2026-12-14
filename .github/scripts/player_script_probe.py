@@ -293,7 +293,7 @@ def main():
         results = list(pool.map(lambda item: inspect(*item), SOURCES))
     report = json.dumps(results, indent=2)
     with open("player-probe-output.json", "w", encoding="utf-8") as output:
-        output.write(report + "\\n")
+        output.write(report + "\n")
     print(report)
     # Source/CDN blocks are diagnostic outcomes, not a compilation failure.
     # Keep the workflow green unless the diagnostic itself crashes.
