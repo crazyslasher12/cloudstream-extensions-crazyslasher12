@@ -320,7 +320,7 @@ class ChineseAnimeProvider : MainAPI() {
                 for (index in 0 until urls.length()) {
                     val subtitleUrl = urls.optString(index)
                     if (subtitleUrl.startsWith("https://") || subtitleUrl.startsWith("http://")) {
-                        subtitleCallback(newSubtitleFile(label, subtitleUrl))
+                        subtitleCallback(newSubtitleFile(cleanSubtitleLabel(label), subtitleUrl))
                     }
                 }
             }
@@ -370,7 +370,14 @@ class ChineseAnimeProvider : MainAPI() {
         return emitted
     }
 
-    override suspend fun loadLinks(
+    private fun cleanSubtitleLabel(raw: String): String = raw
+    .replace(Regex("(?i)\\benglish\\s+(?:subtitles?|subs?)\\b"), "English")
+    .replace(Regex("(?i)\\beng\\s+sub\\b"), "English")
+    .replace(Regex("(?i)\\bmulti\\s+subtitles?\\b"), "Multi")
+    .replace(Regex("\\s+"), " ").trim()
+    .ifBlank { "English" }
+
+override suspend fun loadLinks(
         data: String,
         isCasting: Boolean,
         subtitleCallback: (SubtitleFile) -> Unit,
