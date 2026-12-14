@@ -38,7 +38,7 @@ SOURCES = (
     ("ChineseAnimeTV", "https://chineseanimetv.com/watch/a-good-day-to-ascend-episode-24"),
     ("DonghuaNation", "https://donghuanation.com/watch/martial-universe-season-7-episode-5"),
     ("DonghuaWorld", "https://donghuaworld.live/beyond-times-gaze-episode-52/"),
-    ("DonghuaZone", "https://www.donghuazone.com/2026/09/battle-through-heavens-season-5-episode_0199801964.html"),
+    ("DonghuaZone", "https://www.donghuazone.com/2026/11/beyond-times-gaze-episode-48-4k-indo.html"),
     ("LMAnime", "https://lmanime.com/jade-dynasty-episode-96/"),
     ("MisterDonghua", "https://misterdonghua.com/shrouding-the-heavens-episode-193-mister-donghua/"),
     ("MyDonghua", "https://mydonghua.com/watch/a-record-of-a-mortals-journey-to-immortality.html/204"),
@@ -372,6 +372,32 @@ def odysee_request_params(candidate):
     return params
 
 
+def odysee_stream_url(payload):
+    """Read the streaming URL from current and legacy Odysee get() response shapes."""
+    if not isinstance(payload, dict):
+        return ""
+    root = payload.get("result") or payload.get("data") or payload
+    if not isinstance(root, dict):
+        return ""
+    output = (root.get("outputs") or [{}])[0]
+    if not isinstance(output, dict):
+        output = {}
+    candidates = (
+        root.get("streaming_url"),
+        (root.get("value") or {}).get("streaming_url")
+            if isinstance(root.get("value"), dict) else None,
+        output.get("streaming_url"),
+        (output.get("value") or {}).get("streaming_url")
+            if isinstance(output.get("value"), dict) else None,
+        (root.get("result") or {}).get("streaming_url")
+            if isinstance(root.get("result"), dict) else None,
+        (root.get("data") or {}).get("streaming_url")
+            if isinstance(root.get("data"), dict) else None,
+    )
+    return next((item for item in candidates
+                 if isinstance(item, str) and item.startswith(("https://", "http://"))), "")
+
+
 def post_json(url, payload, referer):
     headers = {
         "User-Agent": UA,
@@ -623,11 +649,10 @@ def inspect(name, page_url):
                 probe_result["odysee_metadata_status"] = metadata["status"]
                 try:
                     parsed = json.loads(metadata["body"])
-                    resolved = parsed.get("result") or parsed.get("data") or {}
-                    stream = resolved.get("streaming_url", "") if isinstance(resolved, dict) else ""
-                    probe_result["odysee_stream_available"] = bool(
-                        isinstance(stream, str) and stream.startswith(("https://", "http://"))
-                    )
+                    stream = odysee_stream_url(parsed)
+                    probe_result["odysee_stream_available"] = bool(stream)
+                    if stream:
+                        probe_result["odysee_stream_host"] = host(stream)
                 except (ValueError, TypeError):
                     probe_result["odysee_stream_available"] = False
         if "rumble.com" in host(candidate):
