@@ -214,7 +214,10 @@ class LMANIMEProvider : MainAPI() {
             .find(seriesDocument.select(".single-info .spe span, .bigcontent .infox .spe span").text())
             ?.value?.toIntOrNull()
 
-        if (episodes.isNotEmpty()) {
+        val declaredMovie = Regex("(?i)\\bMovie\\b").containsMatchIn(
+            seriesDocument.select(".typez, .type, .anime-type, .single-info .spe span").text()
+        ) || url.contains("/movie/", true)
+        if (episodes.isNotEmpty() || !declaredMovie) {
             return newTvSeriesLoadResponse(title, seriesUrl, TvType.Anime, episodes) {
                 posterUrl = image
                 this.plot = plot
