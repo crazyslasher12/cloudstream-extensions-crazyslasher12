@@ -12,7 +12,7 @@ from urllib.parse import urljoin, urlsplit, urlunsplit
 
 
 EPISODE_RE = re.compile(
-    r"(?:episode|ep|第)\\s*[-_.:# ]*([0-9]+(?:\\.[0-9]+)?)",
+    r"(?:episode|ep|第)\s*[-_.:# ]*([0-9]+(?:\.[0-9]+)?)",
     re.IGNORECASE,
 )
 
