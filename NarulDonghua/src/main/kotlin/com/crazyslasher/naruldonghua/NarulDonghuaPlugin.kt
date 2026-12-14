@@ -1,5 +1,6 @@
 package com.crazyslasher.naruldonghua
 
+import com.crazyslasher.common.OdyseeExtractor
 import com.lagradost.cloudstream3.extractors.Dailymotion
 import com.lagradost.cloudstream3.extractors.Geodailymotion
 import com.lagradost.cloudstream3.extractors.Odnoklassniki
@@ -9,6 +10,8 @@ import com.lagradost.cloudstream3.plugins.BasePlugin
 @CloudstreamPlugin
 class NarulDonghuaPlugin : BasePlugin() {
     override fun load() {
+        registerExtractorAPI(OdyseeExtractor())
+        registerExtractorAPI(OdyseeExtractor("https://lbry.tv"))
         // Register all common site-provided mirrors; only links found on the page are offered.
         registerExtractorAPI(Dailymotion())
         registerExtractorAPI(Geodailymotion())

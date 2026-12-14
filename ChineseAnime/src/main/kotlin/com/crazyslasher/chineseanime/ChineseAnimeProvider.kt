@@ -67,7 +67,13 @@ class ChineseAnimeProvider : MainAPI() {
         ) "$cleanTitle $badge" else cleanTitle
 
         val typeText = anchor.selectFirst("div.typez")?.text()?.trim()
-        val type = if (typeText.equals("Movie", true)) TvType.AnimeMovie else TvType.Anime
+        val isEpisodePost = href.contains("-episode-", true) ||
+            Regex("(?i)\\bEpisode\\s+\\d+\\b").containsMatchIn(title)
+        val type = if (typeText.equals("Movie", true) && !isEpisodePost) {
+            TvType.AnimeMovie
+        } else {
+            TvType.Anime
+        }
         return newAnimeSearchResponse(displayTitle, href, type) {
             posterUrl = this@toResult.poster()
             addDubStatus(dubExist = false, subExist = true)
@@ -183,8 +189,10 @@ class ChineseAnimeProvider : MainAPI() {
             ) return@mapNotNull null
             if (label.contains("Previous", true) || label.contains("Next", true)) return@mapNotNull null
             val numberText = anchor.selectFirst(".epl-num")?.text()?.trim()
-            val number = numberText?.substringBefore(" ")?.toIntOrNull()
-                ?: episodeNumber(href, label)
+            // The site occasionally mislabels its visible index (for example,
+            // "688" beside "Episode 668"). Trust the explicit post URL/title first.
+            val number = episodeNumber(href, label)
+                ?: numberText?.substringBefore(" ")?.toIntOrNull()
             newEpisode(href) {
                 name = number?.let { "Episode $it" } ?: "Episode"
                 episode = number
@@ -214,13 +222,23 @@ class ChineseAnimeProvider : MainAPI() {
             Regex("(?i)\\bEpisode\\s+\\d+").containsMatchIn(heading) ||
             document.selectFirst("#singlepisode") != null
 
+        val allEpisodesUrl = document.select("a[href]").firstOrNull {
+            !it.isCommunityElement() && it.text().contains("All Episodes", true)
+        }?.attr("href")
+        val navigationSeriesUrl = document.select(
+            "#singlepisode .headlist .det h2 a, #singlepisode .headlist .det h3 a, " +
+                ".naveps .nvsc a, .navepsx .nvsc a"
+        ).firstOrNull { link ->
+            val label = link.text().trim()
+            val href = link.attr("href")
+            !link.isCommunityElement() &&
+                !label.contains("Prev", true) &&
+                !label.contains("Next", true) &&
+                !href.contains("-episode-", true)
+        }?.attr("href")
+
         val seriesUrl = if (isEpisode) {
-            (document.selectFirst(
-                "#singlepisode .headlist .det h2 a, #singlepisode .headlist .det h3 a, " +
-                    ".naveps .nvsc a, .navepsx .nvsc a"
-            ) ?: document.select("a[href]").firstOrNull {
-                !it.isCommunityElement() && it.text().contains("All Episodes", true)
-            })?.attr("href")?.let { fixUrl(it) }
+            (allEpisodesUrl ?: navigationSeriesUrl)?.let { fixUrl(it) }
                 ?.takeIf { it.isNotBlank() && !it.contains("-episode-", true) }
                 ?: url.replace(Regex("(?i)-episode-\\d+.*$"), "/")
         } else url
@@ -232,8 +250,19 @@ class ChineseAnimeProvider : MainAPI() {
         val title = pageTitle(seriesDocument)
             .replace(Regex("(?i)\\s+Episode\\s+\\d+.*$"), "")
             .trim()
-        val episodes = parseEpisodes(seriesDocument, title).ifEmpty {
+        val parsedEpisodes = parseEpisodes(seriesDocument, title).ifEmpty {
             if (seriesDocument === document) emptyList() else parseEpisodes(document, title)
+        }
+        val episodes = parsedEpisodes.ifEmpty {
+            if (isEpisode) {
+                val number = episodeNumber(url, heading)
+                listOf(newEpisode(url) {
+                    name = number?.let { "Episode $it" } ?: "Episode"
+                    episode = number
+                })
+            } else {
+                emptyList()
+            }
         }
         val image = poster(seriesDocument) ?: poster(document)
         val plot = seriesDocument.selectFirst("div.desc.mindes, .bixbox.synp .entry-content, div.desc p")
@@ -253,7 +282,7 @@ class ChineseAnimeProvider : MainAPI() {
         )
         // A missing/changed episode widget is not evidence that a donghua is a
         // movie. Only an explicit movie marker may select the movie response.
-        if (episodes.isNotEmpty() || declaredTvSeries || !declaredMovie) {
+        if (isEpisode || episodes.isNotEmpty() || declaredTvSeries || !declaredMovie) {
             return newTvSeriesLoadResponse(title, seriesUrl, TvType.Anime, episodes) {
                 posterUrl = image
                 this.plot = plot
@@ -568,19 +597,8 @@ override suspend fun loadLinks(
         referer: String? = null,
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
-    ): Boolean {
-        var emitted = false
-        withTimeoutOrNull(10_000L) {
-            loadExtractor(
-                url = url,
-                referer = referer,
-                subtitleCallback = subtitleCallback
-            ) {
-                emitted = true
-                callback(it)
-            }
-        }
-        return emitted
-    }
+    ): Boolean = com.crazyslasher.common.CloudStreamLinkResolver.loadExtractorWithEmission(
+        url, referer, subtitleCallback, callback
+    )
 
 }

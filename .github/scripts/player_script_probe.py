@@ -8,12 +8,14 @@ and whether Dailymotion metadata actually exposes an HLS stream.
 from __future__ import annotations
 import base64
 import json
+from http.client import HTTPException
+from concurrent.futures import ThreadPoolExecutor
 import re
 import sys
 from html import unescape
 from html.parser import HTMLParser
 from urllib.error import HTTPError, URLError
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import parse_qs, unquote, urljoin, urlsplit
 from urllib.request import Request, urlopen
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -23,7 +25,7 @@ PLAYER_HOSTS = (
     "filemoon", "streamwish", "streamtape", "vidhide", "vidmoly",
     "filelions", "mp4upload", "dood", "mixdrop", "voe.sx", "streamsb",
     "streamhub", "gdriveplayer", "googlevideo", "uqload", "vidplay",
-    "mycloud", "vidguard", "streamruby", "streamup", "streamvid", "upstream",
+    "mycloud", "vidguard", "streamruby", "streamup", "streamvid", "upstream", "odysee.com", "bysejikuar.com", "xianxiaplayer.online", "abyssplayer.com",
 )
 SCRIPT_PATH = re.compile(r"(player|video|embed|server|theme|custom|widget|main|ajax)", re.I)
 ENDPOINT = re.compile(
@@ -32,7 +34,16 @@ ENDPOINT = re.compile(
 URL_PATTERN = re.compile(r"""(?i)(?:https?:)?//[^\s"'<>\\]+""")
 SOURCES = (
     ("Anime4i", "https://anime4i.com/beyond-times-gaze-episode-52-english-subtitles"),
+    ("ChineseAnime", "https://chineseanime.in/2026/12/13/martial-master-episode-717-multiple-subtitles/"),
+    ("ChineseAnimeTV", "https://chineseanimetv.com/watch/a-good-day-to-ascend-episode-24"),
+    ("DonghuaNation", "https://donghuanation.com/watch/martial-universe-season-7-episode-5"),
+    ("DonghuaWorld", "https://donghuaworld.live/beyond-times-gaze-episode-52/"),
     ("DonghuaZone", "https://www.donghuazone.com/2026/09/battle-through-heavens-season-5-episode_0199801964.html"),
+    ("LMAnime", "https://lmanime.com/jade-dynasty-episode-96/"),
+    ("MisterDonghua", "https://misterdonghua.com/shrouding-the-heavens-episode-193-mister-donghua/"),
+    ("MyDonghua", "https://mydonghua.com/watch/a-record-of-a-mortals-journey-to-immortality.html/204"),
+    ("NarulDonghua", "https://naruldonghua.com/the-demon-hunter-chang-yuan-tu-episode-107-multi-sub/"),
+    ("XiaoBhai", "https://xiaobhaidonghua.com/martial-master-episode-717-subtitle-multi/"),
 )
 
 
@@ -42,6 +53,7 @@ class PageProbe(HTMLParser):
         self.script_urls = []
         self.script_bodies = []
         self.payloads = []
+        self.media_payloads = []
         self.controls = []
         self._control_stack = []
         self._script = False
@@ -54,12 +66,16 @@ class PageProbe(HTMLParser):
             self._current_script = []
             if values.get("src"):
                 self.script_urls.append(values["src"])
+        if tag in ("iframe", "video", "source", "embed", "object"):
+            for key in ("src", "data-src", "data-url", "data-embed"):
+                if values.get(key):
+                    self.media_payloads.append(values[key])
         if tag in ("iframe", "video", "source", "embed", "object", "button", "option", "a"):
             for key, value in values.items():
                 if key in ("src", "href", "onclick", "value", "data-src", "data-url",
                            "data-embed", "data-player", "data-server", "data-id") and value:
                     self.payloads.append(value)
-        if tag in ("button", "option") or values.get("role") in ("button", "tab"):
+        if tag in ("button", "option") or values.get("role") in ("button", "tab") or (tag == "a" and values.get("onclick")):
             self._control_stack.append({"tag": tag, "attrs": values, "parts": []})
         for key, value in values.items():
             if key.startswith("data-") and value:
@@ -95,7 +111,7 @@ def get(url, referer=None):
         body = exc.read(500_000).decode("utf-8", "replace")
         return {"status": exc.code, "url": exc.geturl(),
                 "type": exc.headers.get("Content-Type", ""), "body": body, "error": str(exc)}
-    except (URLError, TimeoutError, OSError) as exc:
+    except (URLError, TimeoutError, OSError, HTTPException) as exc:
         return {"status": 0, "url": url, "type": "", "body": "", "error": str(exc)}
 
 
@@ -104,12 +120,26 @@ def host(url):
 
 
 def is_player(url):
+    parsed = urlsplit(url)
     parsed_host = host(url)
-    return any(item in parsed_host for item in PLAYER_HOSTS) or ".m3u8" in url.lower() or ".mp4" in url.lower()
+    path = parsed.path.lower()
+    if parsed_host.endswith(".dailymotion.com") or parsed_host == "dailymotion.com":
+        if parsed_host == "geo.dailymotion.com":
+            return "/player/" in path and path.endswith(".html")
+        if parsed_host in ("www.dailymotion.com", "dailymotion.com"):
+            return "/video/" in path or "/embed/video/" in path
+        return False
+    if parsed_host == "dai.ly":
+        return bool(path.strip("/"))
+    known_host = any(
+        parsed_host == item or parsed_host.endswith("." + item)
+        for item in PLAYER_HOSTS if item not in ("dailymotion.com", "dai.ly")
+    )
+    return known_host or bool(re.search(r"\.(?:m3u8|mp4|mkv|webm)(?:$|[?#])", url, re.I))
 
 
-def extract_urls(payload, base):
-    normalized = unescape(payload).replace(r"\/", "/").replace(r"\u002F", "/").replace(r"\x2F", "/")
+def extract_urls(payload, base, allow_unknown=False):
+    normalized = unescape(str(payload or "")).replace(r"\/", "/").replace(r"\u002F", "/").replace(r"\x2F", "/")
     scan_texts = [normalized]
     # Some server tabs store an entire iframe document as a Base64 value attribute.
     for token in re.findall(r"(?i)[A-Za-z0-9+/_=-]{32,}", normalized):
@@ -128,17 +158,284 @@ def extract_urls(payload, base):
                 absolute = urljoin(base, value)
             except ValueError:
                 continue
-            if is_player(absolute):
+            parsed_host = host(absolute)
+            blocked = ("doubleclick", "googlesyndication", "google-analytics", "adservice", "ads.", "adserver",
+                       "s.w.org", "w.org", "wordpress.org", "schema.org", "histats.com", "t.me", "telegram", "whatsapp", "dmca", "googletagmanager", "googleapis.com", "gstatic.com", "googleusercontent.com",
+                       "facebook", "instagram", "twitter", "gravatar", "disqus", "tracker")
+            known_player = is_player(absolute)
+            valid_host = bool(re.fullmatch(
+                r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+",
+                parsed_host, re.I
+            ))
+            labelled_external = (
+                allow_unknown and valid_host and parsed_host != host(base)
+                and not any(token in parsed_host for token in blocked)
+                and urlsplit(absolute).scheme in ("http", "https")
+            )
+            if known_player or labelled_external:
                 found.append(absolute)
     return found
+
+def control_player_candidates(controls, base):
+    """Allow unknown hosts only when an explicit server/player control advertises them."""
+    found = set()
+    player_label = re.compile(
+        r"(dailymotion|ok\.?ru|okru|rumble|odysee|dark|av player|server|player|mirror|"
+        r"vid.?hide|mp4upload|myplayer|xianxia|magaplay|ab-ads|\bdm\b)",
+        re.I,
+    )
+    for control in controls:
+        label = control.get("label", "")
+        if not player_label.search(label):
+            continue
+        for key, value in control.get("attrs", {}).items():
+            if key in ("href", "onclick", "value") or key.startswith("data-"):
+                found.update(extract_urls(value, base, allow_unknown=True))
+    return found
+
+
+def mirror_page_routes(controls, page_url):
+    """Find site-owned /v/<server>/ routes advertised by player selectors."""
+    routes = set()
+    for control in controls:
+        for key in ("value", "href", "data-url", "data-src"):
+            raw = control["attrs"].get(key, "")
+            if not raw:
+                continue
+            absolute = urljoin(page_url, unescape(raw))
+            parsed = urlsplit(absolute)
+            if host(absolute) == host(page_url) and re.search(r"/v/\d+/?$", parsed.path, re.I):
+                routes.add(absolute)
+    return sorted(routes)
+
+
+def player_config_routes(controls, page_url):
+    """Find same-site JSON endpoints explicitly attached to player controls."""
+    routes = set()
+    for control in controls:
+        raw = control["attrs"].get("data-player-config-url", "")
+        if not raw:
+            continue
+        cleaned = unescape(raw).replace("\\/", "/").replace("\\\"", "").replace('"', "").strip()
+        absolute = urljoin(page_url, cleaned)
+        parsed = urlsplit(absolute)
+        if host(absolute) == host(page_url) and "player-config" in parsed.path.lower():
+            routes.add(absolute)
+    return sorted(routes)
+
+
+def player_config_candidates(body, base):
+    """Resolve provider-config JSON the same way the CloudStream provider does."""
+    try:
+        config = json.loads(body)
+    except (ValueError, TypeError):
+        return []
+    if not isinstance(config, dict):
+        return []
+    found = set()
+    provider = str(config.get("provider", "")).lower()
+    video_id = str(config.get("video_id", "")).strip()
+    if provider == "dailymotion" and video_id:
+        player_id = str(config.get("player_id") or "x1j18a").strip()
+        found.add(f"https://geo.dailymotion.com/player/{player_id}.html?video={video_id}")
+    raw_embed = str(config.get("embed_url", "")).strip()
+    if raw_embed:
+        absolute = urljoin(base, unescape(raw_embed).replace("\\/", "/"))
+        if "/stream/embed/" in absolute:
+            token = absolute.split("/stream/embed/", 1)[1].split("?", 1)[0].strip("/")
+            try:
+                padded = token.replace("-", "+").replace("_", "/")
+                padded += "=" * ((4 - len(padded) % 4) % 4)
+                decoded = base64.urlsafe_b64decode(padded).decode("utf-8", "replace")
+                target = json.loads(decoded).get("u", "")
+                if target:
+                    absolute = urljoin(absolute, target)
+            except (ValueError, TypeError, UnicodeError):
+                pass
+        if host(absolute) and host(absolute) != host(base):
+            found.add(absolute)
+    return sorted(found)
+
+
+def xianxia_config_urls(html):
+    """Find tokenized Xianxia config URLs embedded in its player page."""
+    pattern = re.compile(
+        r"""https://xianxiaplayer\.online/api/v1/embed/[A-Za-z0-9-]+/config\?token=[^"'<>\s]+""",
+        re.I,
+    )
+    return list(dict.fromkeys(match.group(0).rstrip("\\") for match in pattern.finditer(html or "")))
+
+
+def dailymotion_metadata_summary(body):
+    try:
+        root = json.loads(body)
+    except (ValueError, TypeError):
+        return {"hls_auto_count": 0, "subtitle_count": 0, "subtitle_labels": []}
+    qualities = root.get("qualities") or {}
+    auto = qualities.get("auto") or []
+    hls_count = sum(
+        1 for item in auto
+        if isinstance(item, dict) and ".m3u8" in str(item.get("url", "")).lower()
+    ) if isinstance(auto, list) else 0
+    subtitle_data = ((root.get("subtitles") or {}).get("data") or {})
+    labels = []
+    if isinstance(subtitle_data, dict):
+        for key, entry in subtitle_data.items():
+            if not isinstance(entry, dict):
+                continue
+            urls = entry.get("urls") or []
+            if isinstance(urls, list) and any(isinstance(url, str) and url.startswith(("https://", "http://")) for url in urls):
+                labels.append(str(entry.get("label") or key))
+    return {
+        "hls_auto_count": hls_count,
+        "subtitle_count": len(labels),
+        "subtitle_labels": sorted(set(labels)),
+    }
+
+
+def xianxia_stream_urls(body):
+    try:
+        root = json.loads(body)
+    except (ValueError, TypeError):
+        return []
+    data = root.get("data") if isinstance(root, dict) else {}
+    sources = data.get("sources") if isinstance(data, dict) else []
+    if not isinstance(sources, list):
+        return []
+    return list(dict.fromkeys(
+        item.get("src", "").strip() for item in sources
+        if isinstance(item, dict) and isinstance(item.get("src", ""), str)
+        and item.get("src", "").strip().startswith(("https://", "http://"))
+    ))
+
+
+def probe_stream(url, referer):
+    headers = {
+        "User-Agent": UA,
+        "Accept": "*/*",
+        "Referer": referer,
+        "Range": "bytes=0-65535",
+    }
+    try:
+        with urlopen(Request(url, headers=headers), timeout=12) as response:
+            body = response.read(65536)
+            return {
+                "status": response.status,
+                "content_type": response.headers.get("Content-Type", ""),
+                "hls_manifest": body.lstrip().startswith(b"#EXTM3U"),
+            }
+    except HTTPError as exc:
+        return {"status": exc.code, "content_type": exc.headers.get("Content-Type", ""), "hls_manifest": False}
+    except (URLError, TimeoutError, OSError, HTTPException):
+        return {"status": 0, "content_type": "", "hls_manifest": False}
+
+
+def xianxia_config_summary(body):
+    try:
+        root = json.loads(body)
+    except (ValueError, TypeError):
+        return {"source_count": 0, "track_count": 0, "source_types": [], "stream_hosts": []}
+    data = root.get("data") if isinstance(root, dict) else {}
+    data = data if isinstance(data, dict) else {}
+    sources = data.get("sources") or []
+    tracks = data.get("tracks") or []
+    if not isinstance(sources, list):
+        sources = []
+    if not isinstance(tracks, list):
+        tracks = []
+    stream_urls = [
+        item.get("src", "") for item in sources
+        if isinstance(item, dict) and isinstance(item.get("src", ""), str)
+    ]
+    return {
+        "source_count": len(stream_urls),
+        "track_count": len(tracks),
+        "source_types": sorted({str(item.get("type", "")) for item in sources if isinstance(item, dict)}),
+        "stream_hosts": sorted({host(url) for url in stream_urls if host(url)}),
+    }
+
+
+def odysee_request_params(candidate):
+    """Preserve the signed embed query when preparing Odysee's get request."""
+    parsed = urlsplit(candidate)
+    raw_path = parsed.path
+    if "/embed/" not in raw_path:
+        return None
+    claim_path = unquote(raw_path.split("/embed/", 1)[1]).strip("/")
+    if not claim_path.startswith("@") or "/" not in claim_path:
+        return None
+    params = {"uri": "lbry://" + claim_path}
+    query = parse_qs(parsed.query)
+    for key in ("signature", "signature_ts", "r"):
+        if query.get(key):
+            params[key] = query[key][0]
+    return params
+
+
+def post_json(url, payload, referer):
+    headers = {
+        "User-Agent": UA,
+        "Accept": "application/json",
+        "Content-Type": "application/json-rpc",
+        "Origin": "https://odysee.com",
+        "Referer": referer,
+        "X-Requested-With": "XMLHttpRequest",
+    }
+    request = Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
+    try:
+        with urlopen(request, timeout=12) as response:
+            return {"status": response.status, "body": response.read(1_000_000).decode("utf-8", "replace")}
+    except HTTPError as exc:
+        return {"status": exc.code, "body": exc.read(500_000).decode("utf-8", "replace")}
+    except (URLError, TimeoutError, OSError, HTTPException):
+        return {"status": 0, "body": ""}
+
+
+def rumble_embed_summary(body):
+    """Mirror the repository's SiteRumbleExtractor file/subtitle discovery."""
+    media = re.findall(
+        r"""["']file["']\s*:\s*["'](https?://[^"']+\.(?:mp4|m3u8)(?:[^"']*)?)["']""",
+        body or "",
+        re.I,
+    )
+    subtitles = re.findall(
+        r"""["']file["']\s*:\s*["'](https?://[^"']+\.vtt[^"']*)["']\s*,\s*["']label["']\s*:\s*["']([^"']+)["']""",
+        body or "",
+        re.I,
+    )
+    return {
+        "rumble_file_count": len(set(media)),
+        "rumble_subtitle_labels": sorted({label for _, label in subtitles}),
+    }
+
+
+def rumble_hls_count(body):
+    """Count HLS URLs exposed by the same Rumble embedJS response used by providers."""
+    try:
+        root = json.loads(body)
+    except (ValueError, TypeError):
+        return 0
+    streams = set()
+    variants = (root.get("ua") or {}).get("hls") or {}
+    if isinstance(variants, dict):
+        for item in variants.values():
+            if isinstance(item, dict):
+                url = item.get("url", "")
+                if isinstance(url, str) and url.startswith(("https://", "http://")):
+                    streams.add(url)
+    fallback = ((root.get("u") or {}).get("hls") or {}).get("url", "")
+    if isinstance(fallback, str) and fallback.startswith(("https://", "http://")):
+        streams.add(fallback)
+    return len(streams)
+
 
 def inspect(name, page_url):
     page = get(page_url)
     result = {
         "provider": name, "page_status": page["status"], "page_final_url": page["url"],
         "external_scripts_checked": 0, "static_ajax_endpoints_checked": 0,
-        "candidate_players": [], "player_probes": [], "warnings": [],
-        "control_labels": [], "control_details": [], "external_script_paths": [],
+        "candidate_players": [], "player_probes": [], "nested_player_candidates": [], "xianxia_config_results": [], "warnings": [],
+        "control_labels": [], "control_details": [], "mirror_pages_followed": [], "mirror_page_results": [], "player_config_routes_followed": [], "player_config_results": [], "external_script_paths": [],
         "static_ajax_urls": [], "inline_player_hints": [],
     }
     if page["status"] != 200 or not page["body"]:
@@ -159,7 +456,7 @@ def inspect(name, page_url):
             },
         }
         for item in probe.controls
-        if item["label"] and re.search(r"(dailymotion|okru|english|multi|sub)", item["label"], re.I)
+        if item["label"] and re.search(r"(dailymotion|okru|english|multi|sub|dark|av player|odysee|rumble|vid.?hide|server|myplayer|xianxia|magaplay|ab-ads|\bdm\b)", item["label"], re.I)
     ]
     for body in probe.script_bodies:
         if re.search(r"(okru|dailymotion|player|server|ajax)", body, re.I):
@@ -174,6 +471,58 @@ def inspect(name, page_url):
     for payload in probe.payloads + probe.script_bodies:
         candidates.update(extract_urls(payload, page_url))
 
+    # Some WordPress themes expose a same-site /v/<server>/ URL in each
+    # select option. The actual player is on that mirror page, not the episode
+    # page; following only those explicitly advertised routes mirrors the
+    # provider's own resolution flow without crawling arbitrary site links.
+    config_routes = player_config_routes(probe.controls, page_url)
+    result["player_config_routes_followed"] = config_routes
+    for config_url in config_routes[:8]:
+        config = get(config_url, page_url)
+        config_candidates = player_config_candidates(config["body"], page_url) if config["status"] == 200 else []
+        result["player_config_results"].append({
+            "path": urlsplit(config_url).path,
+            "status": config["status"],
+            "candidate_hosts": sorted({host(url) for url in config_candidates}),
+        })
+        candidates.update(config_candidates)
+        if config["status"] != 200:
+            result["warnings"].append(
+                f"Player config endpoint returned HTTP {config['status']}: {urlsplit(config_url).path}"
+            )
+
+    mirror_pages = mirror_page_routes(probe.controls, page_url)
+    result["mirror_pages_followed"] = mirror_pages
+    for mirror_url in mirror_pages[:8]:
+        mirror = get(mirror_url, page_url)
+        route_hosts = []
+        if mirror["status"] == 200 and mirror["body"]:
+            mirror_probe = PageProbe()
+            mirror_probe.feed(mirror["body"])
+            route_candidates = set()
+            for payload in mirror_probe.payloads + mirror_probe.script_bodies:
+                route_candidates.update(extract_urls(payload, mirror_url))
+            for payload in mirror_probe.media_payloads:
+                route_candidates.update(extract_urls(payload, mirror_url, allow_unknown=True))
+            route_candidates.update(control_player_candidates(mirror_probe.controls, mirror_url))
+            route_hosts = sorted({host(url) for url in route_candidates})
+            candidates.update(route_candidates)
+        result["mirror_page_results"].append({
+            "path": urlsplit(mirror_url).path,
+            "status": mirror["status"],
+            "final_url": mirror["url"],
+            "candidate_hosts": route_hosts,
+        })
+        if mirror["status"] != 200 or not mirror["body"]:
+            result["warnings"].append(
+                f"Advertised mirror route returned HTTP {mirror['status']}: {urlsplit(mirror_url).path}"
+            )
+
+    # DonghuaWorld labels its non-default choices "Dark Server" and "AV Player".
+    # Their hostnames can change, so retain external URLs only when they are
+    # explicitly attached to those labelled controls; never widen page-wide URL scraping.
+    candidates.update(control_player_candidates(probe.controls, page_url))
+
     page_host = host(page_url)
     allowed_script_hosts = {page_host}
     if name == "DonghuaZone":
@@ -185,7 +534,7 @@ def inspect(name, page_url):
         parsed = urlsplit(script_url)
         if host(script_url) in allowed_script_hosts and SCRIPT_PATH.search(parsed.path):
             scripts.append(script_url)
-    scripts = list(dict.fromkeys(scripts))[:8]
+    scripts = list(dict.fromkeys(scripts))[:5]
     result["external_script_paths"] = [urlsplit(item).path for item in scripts]
 
     ajax_urls = []
@@ -210,7 +559,7 @@ def inspect(name, page_url):
             if host(endpoint) in allowed_script_hosts and not re.search(r"[$\{\}]", endpoint):
                 ajax_urls.append(endpoint)
 
-    ajax_urls = list(dict.fromkeys(ajax_urls))[:3]
+    ajax_urls = list(dict.fromkeys(ajax_urls))[:2]
     result["static_ajax_urls"] = [urlsplit(item).path for item in ajax_urls]
     for endpoint in ajax_urls:
         response = get(endpoint, page_url)
@@ -220,13 +569,14 @@ def inspect(name, page_url):
         else:
             result["warnings"].append(f"Static player endpoint returned HTTP {response['status']}")
 
-    candidates = sorted(candidates)
-    result["candidate_players"] = [
-        {"host": host(url), "url": url.split("?", 1)[0], "kind": "direct" if re.search(r"\.(m3u8|mp4)(?:$|[?#])", url, re.I) else "embed"}
-        for url in candidates
-    ]
-
-    for candidate in candidates[:12]:
+    candidate_queue = sorted(candidates)[:8]
+    probed_candidates = set()
+    nested_candidates = set()
+    while candidate_queue and len(probed_candidates) < 12:
+        candidate = candidate_queue.pop(0)
+        if candidate in probed_candidates:
+            continue
+        probed_candidates.add(candidate)
         response = get(candidate, page_url)
         probe_result = {"host": host(candidate), "http_status": response["status"],
                         "content_type": response["type"], "dead_player_message": False}
@@ -237,30 +587,105 @@ def inspect(name, page_url):
         video_match = re.search(r"[?&]video=([kx][A-Za-z0-9]+)", candidate, re.I)
         if not video_match:
             video_match = re.search(r"/(?:video|embed/video)/([kx][A-Za-z0-9]+)", candidate, re.I)
+        if host(candidate) == "xianxiaplayer.online":
+            config_urls = xianxia_config_urls(response["body"])
+            if "/api/v1/embed/" in urlsplit(candidate).path and urlsplit(candidate).path.endswith("/config"):
+                config_urls = [candidate] + config_urls
+            for config_url in list(dict.fromkeys(config_urls))[:3]:
+                config_response = get(config_url, candidate)
+                summary = xianxia_config_summary(config_response["body"])
+                streams = xianxia_stream_urls(config_response["body"])
+                stream_probe = (
+                    probe_stream(streams[0], "https://xianxiaplayer.online/")
+                    if streams else {"status": 0, "content_type": "", "hls_manifest": False}
+                )
+                result["xianxia_config_results"].append({
+                    "path": urlsplit(config_url).path,
+                    "status": config_response["status"],
+                    "stream_probe": stream_probe,
+                    **summary,
+                })
+                if config_response["status"] == 200:
+                    for stream_url in extract_urls(config_response["body"], config_url, allow_unknown=True):
+                        if stream_url not in candidates and stream_url not in probed_candidates:
+                            candidates.add(stream_url)
+                            candidate_queue.append(stream_url)
+
+        if "odysee.com" in host(candidate):
+            params = odysee_request_params(candidate)
+            if params:
+                payload = {"jsonrpc": "2.0", "method": "get", "params": params, "id": 1}
+                metadata = post_json(
+                    "https://api.na-backend.odysee.com/api/v1/proxy?m=get",
+                    payload,
+                    candidate,
+                )
+                probe_result["odysee_metadata_status"] = metadata["status"]
+                try:
+                    parsed = json.loads(metadata["body"])
+                    resolved = parsed.get("result") or parsed.get("data") or {}
+                    stream = resolved.get("streaming_url", "") if isinstance(resolved, dict) else ""
+                    probe_result["odysee_stream_available"] = bool(
+                        isinstance(stream, str) and stream.startswith(("https://", "http://"))
+                    )
+                except (ValueError, TypeError):
+                    probe_result["odysee_stream_available"] = False
+        if "rumble.com" in host(candidate):
+            probe_result.update(rumble_embed_summary(response["body"]))
+        rumble_match = re.search(r"rumble\.com/embed/(v[a-z0-9]+)", candidate, re.I)
+        if "rumble.com" in host(candidate) and rumble_match:
+            embed_id = rumble_match.group(1)
+            endpoint = f"https://rumble.com/embedJS/u3/?request=video&ver=2&v={embed_id}"
+            metadata = get(endpoint, candidate)
+            probe_result["rumble_metadata_status"] = metadata["status"]
+            probe_result["hls_variant_count"] = rumble_hls_count(metadata["body"])
         if "dailymotion.com" in host(candidate) and video_match:
             video_id = video_match.group(1)
             metadata_url = f"https://www.dailymotion.com/player/metadata/video/{video_id}"
             metadata = get(metadata_url, candidate)
             probe_result["metadata_status"] = metadata["status"]
-            try:
-                parsed = json.loads(metadata["body"])
-                qualities = parsed.get("qualities") or {}
-                probe_result["hls_auto_count"] = sum(
-                    1 for item in qualities.get("auto", [])
-                    if isinstance(item, dict) and ".m3u8" in item.get("url", "").lower()
-                )
-            except (ValueError, TypeError):
-                probe_result["hls_auto_count"] = 0
+            probe_result.update(dailymotion_metadata_summary(metadata["body"]))
         result["player_probes"].append(probe_result)
 
+        # Some advertised hosts are only wrapper pages. Inspect one layer of
+        # their iframe/video/script payloads to find the actual media host while
+        # keeping the crawl bounded and excluding known social/ad destinations.
+        if response["status"] == 200 and response["body"]:
+            nested_probe = PageProbe()
+            nested_probe.feed(response["body"])
+            nested_urls = set()
+            for payload in nested_probe.payloads + nested_probe.script_bodies:
+                nested_urls.update(extract_urls(payload, candidate))
+            for payload in nested_probe.media_payloads:
+                nested_urls.update(extract_urls(payload, candidate, allow_unknown=True))
+            nested_urls.update(control_player_candidates(nested_probe.controls, candidate))
+            for nested in nested_urls:
+                if nested not in candidates and nested not in nested_candidates:
+                    nested_candidates.add(nested)
+                    candidates.add(nested)
+                    candidate_queue.append(nested)
+
+    result["nested_player_candidates"] = sorted(nested_candidates)
+    result["candidate_players"] = [
+        {
+            "host": host(url),
+            "url": url.split("?", 1)[0],
+            "kind": "direct" if re.search(r"\.(?:m3u8|mp4|mkv|webm)(?:$|[?#])", url, re.I) else "embed",
+        }
+        for url in sorted(candidates)
+    ]
     if not candidates:
         result["warnings"].append("No recognized player URL was found in page markup, external scripts, or static GET responses.")
     return result
 
 
 def main():
-    results = [inspect(name, url) for name, url in SOURCES]
-    print(json.dumps(results, indent=2))
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        results = list(pool.map(lambda item: inspect(*item), SOURCES))
+    report = json.dumps(results, indent=2)
+    with open("player-probe-output.json", "w", encoding="utf-8") as output:
+        output.write(report + "\n")
+    print(report)
     # Source/CDN blocks are diagnostic outcomes, not a compilation failure.
     # Keep the workflow green unless the diagnostic itself crashes.
     for item in results:

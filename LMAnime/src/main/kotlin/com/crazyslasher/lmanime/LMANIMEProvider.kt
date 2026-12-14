@@ -356,11 +356,14 @@ override suspend fun loadLinks(
                     embed.contains("dailymotion.com", true) || embed.contains("dai.ly", true)
                 ) loadDailymotionLinks(embed, subtitleCallback, callback) else false
                 found = directDailymotion || found
-                if (!directDailymotion) kotlinx.coroutines.withTimeoutOrNull(10_000L) {
-                    loadExtractor(embed, data, subtitleCallback) { link ->
-                        found = true
-                        callback(link)
-                    }
+                if (!directDailymotion) {
+                    val emitted = com.crazyslasher.common.CloudStreamLinkResolver.loadExtractorWithEmission(
+                        embed,
+                        referer = data,
+                        subtitleCallback = subtitleCallback,
+                        callback = callback
+                    )
+                    found = emitted || found
                 }
             }
         }

@@ -45,6 +45,7 @@ subprojects {
             compileSdkVersion(35)
             targetSdk = 35
         }
+        sourceSets.getByName("main").java.srcDir(rootProject.file("common/src/main/kotlin"))
         compileOptions {
             sourceCompatibility = JavaVersion.VERSION_1_8
             targetCompatibility = JavaVersion.VERSION_1_8

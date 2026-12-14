@@ -2,7 +2,7 @@ name: Build CloudStream collection
 
 on:
   push:
-    branches: [main]
+    branches: [main, cloudstream-2.0]
     paths-ignore:
       - "README.md"
       - "builds/**"
@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: cloudstream-build-v3
+  group: cloudstream-build-v3-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -31,8 +31,20 @@ jobs:
           java-version: '21'
       - name: Validate autonomous monitor and player diagnostic scripts
         run: python3 -m py_compile .github/scripts/source_monitor.py .github/scripts/player_script_probe.py
+      - name: Run offline player-discovery regression tests
+        run: python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
+      - name: Run episode and catalogue regression tests
+        run: python3 -m unittest discover -s .github/scripts -p 'test_catalogue_*.py' -v
       - name: Inspect external player scripts and static AJAX endpoints
         run: python3 .github/scripts/player_script_probe.py
+      - name: Archive eleven-provider player discovery report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloudstream-player-discovery-${{ github.run_number }}
+          path: player-probe-output.json
+          if-no-files-found: warn
+          retention-days: 14
       - name: Verify preinstalled Android SDK
         run: |
           test -d "$ANDROID_HOME/platforms/android-35"
@@ -124,6 +136,24 @@ jobs:
           test -s /tmp/cs-build/Anime4i.cs3
           test -s /tmp/cs-build/XiaoBhai.cs3
           ls -la /tmp/cs-build
+
+      - name: Publish isolated CloudStream 2.0 test repository
+        if: github.event_name == 'push' && github.ref == 'refs/heads/cloudstream-2.0'
+        run: |
+          mkdir -p /tmp/cs-2.0-test
+          cp /tmp/cs-build/* /tmp/cs-2.0-test/
+          sed -i 's#/builds/#/cloudstream-2.0-builds/#g' /tmp/cs-2.0-test/plugins.json
+          sed -i 's#/builds/plugins.json#/cloudstream-2.0-builds/plugins.json#g' /tmp/cs-2.0-test/repo.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --orphan cloudstream-2.0-builds
+          git rm -rf . || true
+          git clean -fdx
+          cp /tmp/cs-2.0-test/* .
+          git add .
+          git commit -m "Publish isolated CloudStream 2.0 test repository"
+          git push origin cloudstream-2.0-builds --force
+
       - name: Publish builds branch
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |

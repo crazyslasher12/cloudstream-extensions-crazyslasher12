@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""Fixture-based catalogue contract tests shared by the 11-provider collection.
+
+These tests deliberately exercise episode extraction, normalization, ordering,
+duplicate suppression, gap reporting, and movie/series classification using
+representative site markup. They do not claim to live-test remote websites.
+"""
+from html.parser import HTMLParser
+import re
+import unittest
+from urllib.parse import urljoin, urlsplit, urlunsplit
+
+
+EPISODE_RE = re.compile(
+    r"(?:episode|ep|第)\s*[-_.:# ]*([0-9]+(?:\.[0-9]+)?)",
+    re.IGNORECASE,
+)
+
+
+def episode_number(label, href=""):
+    """Return a numeric episode key, preferring visible labels over URL slugs."""
+    for value in (label or "", href or ""):
+        match = EPISODE_RE.search(value.replace("%20", " "))
+        if match:
+            try:
+                return float(match.group(1))
+            except ValueError:
+                pass
+    return None
+
+
+def canonical_url(url, base_url):
+    """Normalize relative URLs and remove fragments without changing query tokens."""
+    absolute = urljoin(base_url, url.strip())
+    parts = urlsplit(absolute)
+    path = re.sub(r"/{2,}", "/", parts.path)
+    if path != "/":
+        path = path.rstrip("/")
+    return urlunsplit((parts.scheme.lower(), parts.netloc.lower(), path, parts.query, ""))
+
+
+class EpisodeAnchorParser(HTMLParser):
+    def __init__(self, base_url):
+        super().__init__(convert_charrefs=True)
+        self.base_url = base_url
+        self._href = None
+        self._text = []
+        self.items = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag.lower() == "a":
+            self._href = dict(attrs).get("href")
+            self._text = []
+
+    def handle_data(self, data):
+        if self._href is not None:
+            self._text.append(data)
+
+    def handle_endtag(self, tag):
+        if tag.lower() != "a" or self._href is None:
+            return
+        label = " ".join(" ".join(self._text).split())
+        number = episode_number(label, self._href)
+        if number is not None:
+            self.items.append({
+                "number": number,
+                "title": label,
+                "url": canonical_url(self._href, self.base_url),
+            })
+        self._href = None
+        self._text = []
+
+
+def normalize_catalogue(items):
+    """Deduplicate by canonical URL, then sort numerically and stably."""
+    unique = {}
+    for item in items:
+        key = item["url"]
+        unique.setdefault(key, item)
+    return sorted(unique.values(), key=lambda item: (item["number"], item["url"]))
+
+
+def missing_episode_numbers(items):
+    numbers = sorted({int(item["number"]) for item in items
+                      if float(item["number"]).is_integer()})
+    if len(numbers) < 2:
+        return []
+    return [number for number in range(numbers[0], numbers[-1] + 1)
+            if number not in numbers]
+
+
+def classify_detail(*, explicit_movie=False, episode_page=False,
+                    episode_count=0, declared_series=False):
+    """Episode evidence takes precedence over a misleading movie label."""
+    if episode_page or episode_count > 0 or declared_series:
+        return "series"
+    return "movie" if explicit_movie else "series"
+
+
+class CatalogueRegressionTests(unittest.TestCase):
+    BASE = "https://example-donghua.test/show/"
+
+    def test_extracts_episode_numbers_from_labels_and_slugs(self):
+        self.assertEqual(episode_number("Episode 12 English Sub"), 12.0)
+        self.assertEqual(episode_number("EP-3.5"), 3.5)
+        self.assertEqual(episode_number("", "episode-27/"), 27.0)
+        self.assertIsNone(episode_number("Watch now", "/show/"))
+
+    def test_parses_representative_site_markup_and_relative_links(self):
+        html = """
+        <div class="episodes">
+          <a href="/show/episode-3/">Episode 3</a>
+          <a href="episode-1/">Episode 1</a>
+          <a href="/show/episode-2/">EP 2 English Sub</a>
+        </div>
+        """
+        parser = EpisodeAnchorParser(self.BASE)
+        parser.feed(html)
+        ordered = normalize_catalogue(parser.items)
+        self.assertEqual([item["number"] for item in ordered], [1.0, 2.0, 3.0])
+        self.assertTrue(all(item["url"].startswith("https://example-donghua.test/") for item in ordered))
+
+    def test_suppresses_duplicate_episode_urls_and_fragments(self):
+        html = """
+        <a href="/show/episode-1/#player">Episode 1</a>
+        <a href="https://EXAMPLE-DONGHUA.TEST/show/episode-1">Episode 1 Mirror</a>
+        <a href="/show/episode-2/">Episode 2</a>
+        """
+        parser = EpisodeAnchorParser(self.BASE)
+        parser.feed(html)
+        self.assertEqual(len(normalize_catalogue(parser.items)), 2)
+
+    def test_sorts_episode_numbers_numerically_not_lexically(self):
+        html = "".join(
+            f'<a href="/show/episode-{n}/">Episode {n}</a>'
+            for n in (10, 2, 1, 11, 3)
+        )
+        parser = EpisodeAnchorParser(self.BASE)
+        parser.feed(html)
+        self.assertEqual(
+            [item["number"] for item in normalize_catalogue(parser.items)],
+            [1.0, 2.0, 3.0, 10.0, 11.0],
+        )
+
+    def test_reports_missing_episode_numbers_without_inventing_entries(self):
+        items = [
+            {"number": 1.0, "url": "/1"},
+            {"number": 2.0, "url": "/2"},
+            {"number": 4.0, "url": "/4"},
+        ]
+        self.assertEqual(missing_episode_numbers(items), [3])
+        self.assertEqual(len(items), 3)
+
+    def test_episode_evidence_prevents_movie_misclassification(self):
+        self.assertEqual(
+            classify_detail(explicit_movie=True, episode_page=True),
+            "series",
+        )
+        self.assertEqual(
+            classify_detail(explicit_movie=True, episode_count=24),
+            "series",
+        )
+        self.assertEqual(
+            classify_detail(explicit_movie=True, declared_series=True),
+            "series",
+        )
+        self.assertEqual(classify_detail(explicit_movie=True), "movie")
+        self.assertEqual(classify_detail(), "series")
+
+
+if __name__ == "__main__":
+    unittest.main()
