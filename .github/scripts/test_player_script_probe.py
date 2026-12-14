@@ -59,6 +59,8 @@ class PlayerScriptProbeTests(unittest.TestCase):
         page = PROBE.PageProbe()
         page.feed(html)
         self.assertTrue(any("dailymotion.com" in item for item in page.payloads))
+        self.assertTrue(any("dailymotion.com" in item for item in page.media_payloads))
+        self.assertFalse(any("rumble.com" in item for item in page.media_payloads))
         self.assertTrue(any("ok.ru" in item for item in page.payloads))
         self.assertTrue(any("rumble.com" in item for item in page.payloads))
         self.assertTrue(any(item["label"] == "Rumble" for item in page.controls))
@@ -142,6 +144,16 @@ class PlayerScriptProbeTests(unittest.TestCase):
         }"""
         self.assertEqual(PROBE.rumble_hls_count(body), 3)
         self.assertEqual(PROBE.rumble_hls_count("not-json"), 0)
+
+    def test_unknown_hosts_require_an_explicit_player_control_label(self):
+        controls = [
+            {"label": "AB-ADS", "attrs": {"value": "https://player.abyssplayer.com/embed/abc"}},
+            {"label": "login", "attrs": {"href": "https://random.example.invalid/login"}},
+        ]
+        self.assertEqual(
+            PROBE.control_player_candidates(controls, "https://naruldonghua.com/watch"),
+            {"https://player.abyssplayer.com/embed/abc"},
+        )
 
     def test_unknown_hosts_are_only_retained_for_labelled_player_controls(self):
         url = "https://dark-player.example/embed/abc"
