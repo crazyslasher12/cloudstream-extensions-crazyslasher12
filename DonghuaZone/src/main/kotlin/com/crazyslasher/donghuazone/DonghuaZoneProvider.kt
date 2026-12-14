@@ -361,10 +361,10 @@ class DonghuaZoneProvider : MainAPI() {
         val urls = linkedSetOf<String>()
 
         for (element in doc.select(
-            "iframe[src], iframe[data-src], iframe[data-lazy-src], video[src], " +
+            "iframe[src], iframe[data-src], iframe[data-lazy-src], iframe[data-embed], iframe[data-player], video[src], " +
                 "video source[src], source[src], a[href]"
         )) {
-            val candidate = listOf("src", "data-src", "data-lazy-src", "href")
+            val candidate = listOf("src", "data-src", "data-lazy-src", "data-embed", "data-player", "href")
                 .firstNotNullOfOrNull { key ->
                     element.attr(key).trim().takeIf { it.isNotBlank() }
                 } ?: continue
@@ -481,6 +481,23 @@ class DonghuaZoneProvider : MainAPI() {
         // DonghuaZone's Blogger player presents separate Multi Sub, Indo Sub and
         // English Sub controls. Collect only English/Multi choices, preserving
         // each actual embed and leaving stream resolution to CloudStream extractors.
+        // Follow the proven Animexin Mobius pattern explicitly: each server option
+        // stores Base64 HTML containing its own iframe. Decode the option itself,
+        // then extract the iframe URL before handing it to CloudStream extractors.
+        doc.select(".mobius option, select option").forEach { server ->
+            val label = server.text().ifBlank { server.attr("label") }.trim()
+            val explicitlyIndonesianOnly =
+                Regex("""(?i)\\b(indo|indonesian|bahasa)\\b""").containsMatchIn(label) &&
+                    !isEnglishOrMulti(label)
+            if (explicitlyIndonesianOnly || !isEnglishOrMulti(label)) return@forEach
+
+            val encoded = server.attr("value").trim()
+            val decoded = decodeBase64(encoded) ?: encoded
+            extractFrameUrls(decoded, pageUrl).forEach { candidate ->
+                candidates.add(candidate)
+            }
+        }
+
         val optionElements = doc.select(
             ".mobius option, select option, " +
                 ".player-tabs a, .player-tabs button, .player-tabs [onclick], .player-tabs [role=tab], " +
@@ -735,62 +752,6 @@ class DonghuaZoneProvider : MainAPI() {
                 }
             } catch (_: Exception) {
                 // A failed mirror should not suppress the other advertised choices.
-            }
-        }
-        // Recovery pass: refresh the episode page once if all first-pass
-        // sources failed. Re-scan server controls and embedded payloads so a
-        // delayed/alternate player does not become a false "No links" result.
-        if (!found) {
-            val beforeRecovery = candidates.toSet()
-            val recoveryHtml = withTimeoutOrNull(4_000L) {
-                runCatching { app.get(pageUrl, referer = mainUrl).text }.getOrNull()
-            }.orEmpty()
-            if (recoveryHtml.isNotBlank()) {
-                extractFrameUrls(recoveryHtml, pageUrl).forEach { candidates.add(it) }
-                val recoveryDoc = Jsoup.parse(recoveryHtml, pageUrl)
-                recoveryDoc.select(
-                    "iframe, video, source, embed, object, select option, " +
-                        "button, a[href], [role=tab], [data-src], [data-url], [data-embed], " +
-                        "[data-player], [data-server], [onclick]"
-                ).filterNot { it.isPlayerNoise() }.forEach { element ->
-                    (listOf("src", "data-src", "data-lazy-src", "data-url", "data-embed",
-                        "data-player", "data-server", "data-content", "data-id", "value",
-                        "href", "onclick") +
-                        element.attributes().map { it.key }.filter { it.startsWith("data-") })
-                        .distinct().forEach { key ->
-                            extractFrameUrls(element.attr(key), pageUrl).forEach { candidates.add(it) }
-                        }
-                }
-                val recoveryCandidates = candidates.filterNot { it in beforeRecovery }
-                for (embed in recoveryCandidates) {
-                    try {
-                        val directType = when {
-                            Regex("""\.m3u8(?:$|[?#])""").containsMatchIn(embed.lowercase()) ->
-                                ExtractorLinkType.M3U8
-                            Regex("""\.(?:mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(embed.lowercase()) ->
-                                ExtractorLinkType.VIDEO
-                            else -> null
-                        }
-                        if (directType != null) {
-                            callback(newExtractorLink(name, "DonghuaZone", embed, directType) {
-                                referer = pageUrl
-                            })
-                            found = true
-                        } else {
-                            val dmResolved = if (embed.contains("dailymotion", true) || embed.contains("dai.ly", true)) {
-                                loadDailymotionLinks(embed, subtitleCallback, callback)
-                            } else false
-                            found = dmResolved || found
-                            if (!dmResolved) {
-                                found = loadExtractorWithEmission(
-                                    embed, referer = pageUrl, subtitleCallback, callback
-                                ) || found
-                            }
-                        }
-                    } catch (_: Exception) {
-                        // Keep trying the remaining recovered sources.
-                    }
-                }
             }
         }
         return found
