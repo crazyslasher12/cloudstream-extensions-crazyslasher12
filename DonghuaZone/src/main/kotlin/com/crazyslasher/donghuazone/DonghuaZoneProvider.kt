@@ -497,11 +497,11 @@ class DonghuaZoneProvider : MainAPI() {
             "streamvid", "upstream", "streamtape", "streamwish"
         )
         val directMediaPattern = Regex(
-            """(?i)(?:https?:)?//[^\\s"'<>\\\\]+?\\.(?:m3u8|mp4|m4v|webm|mpd)(?:\\?[^\\s"'<>\\\\]*)?"""
+            """(?i)(?:https?:)?//[^\s"'<>\\]+?\.(?:m3u8|mp4|m4v|webm|mpd)(?:\?[^\s"'<>\\]*)?"""
         )
 
         fun addDirectMedia(source: String) {
-            val normalized = source.replace("\\\\/", "/").replace("\\\\u002F", "/")
+            val normalized = source.replace("\\/", "/").replace("\\u002F", "/")
             directMediaPattern.findAll(normalized).forEach { match ->
                 val raw = match.value.trimEnd(')', ']', '}', ',', ';')
                 absoluteUrl(raw, wrapperUrl)?.let { candidates.add(it) }
@@ -567,8 +567,8 @@ class DonghuaZoneProvider : MainAPI() {
 
             val lower = candidate.lowercase()
             val directType = when {
-                Regex("""\\.m3u8(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.M3U8
-                Regex("""\\.(?:mp4|m4v|webm)(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.VIDEO
+                Regex("""\.m3u8(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.M3U8
+                Regex("""\.(?:mp4|m4v|webm)(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.VIDEO
                 else -> null
             }
             if (directType != null) {
@@ -589,7 +589,7 @@ class DonghuaZoneProvider : MainAPI() {
                     loadDailymotionLinks(candidate, subtitleCallback, callback)
                 else -> loadExtractorWithEmission(candidate, referer = wrapperUrl, subtitleCallback) { link ->
                     callback(newExtractorLink(name, "Multi Sub · ${link.name}", link.url, link.type) {
-                        referer = link.referer
+                        referer = wrapperUrl
                         headers = link.headers
                         quality = link.quality
                     })
