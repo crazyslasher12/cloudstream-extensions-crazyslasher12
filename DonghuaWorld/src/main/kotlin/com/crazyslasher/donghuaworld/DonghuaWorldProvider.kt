@@ -336,20 +336,10 @@ class DonghuaWorldProvider : MainAPI() {
    .getOrDefault(embedPath).trim('/')
   if(!claimPath.startsWith("@") || !claimPath.contains("/")) return false
   val claimUri="lbry://$claimPath"
-  // Odysee signs embedded player URLs. The signature and timestamp are
-  // required by the SDK proxy; dropping the iframe query makes get() return
-  // "missing required signature param" and leaves CloudStream with no links.
-  val queryParams=runCatching {
-   URI(candidate).rawQuery.orEmpty().split("&").mapNotNull { part ->
-    val key=part.substringBefore("=")
-    val value=part.substringAfter("=", "")
-    if(key.isBlank()) null else URLDecoder.decode(key,"UTF-8") to URLDecoder.decode(value,"UTF-8")
-   }.toMap()
-  }.getOrDefault(emptyMap())
-  val apiParams=JSONObject().put("uri",claimUri)
-  listOf("signature","signature_ts","r").forEach { key ->
-   queryParams[key]?.takeIf { it.isNotBlank() }?.let { apiParams.put(key,it) }
-  }
+  // Match Odysee's own client request: get() needs the canonical claim URI
+  // and save_file=false. The signed iframe query authenticates the embed page;
+  // it is not part of the SDK get() payload.
+  val apiParams=JSONObject().put("uri",claimUri).put("save_file",false)
   val endpoint="https://api.na-backend.odysee.com/api/v1/proxy?m=get"
   val payload=JSONObject().apply {
    put("jsonrpc","2.0")
@@ -372,7 +362,7 @@ class DonghuaWorldProvider : MainAPI() {
    val response=runCatching {
     app.post(
      endpoint,
-     requestBody=payload.toRequestBody("application/json-rpc".toMediaType()),
+     requestBody=payload.toRequestBody("application/json".toMediaType()),
      headers=apiHeaders,
      timeout=12
     )
