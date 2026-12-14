@@ -262,9 +262,11 @@ class Anime4iProvider : MainAPI() {
             val isServerChoice = element.tagName() == "option" ||
                 (element.tagName() == "a" && inPlayer)
             if (isFrame || isServerChoice || inPlayer) {
-                listOf("src", "data-src", "data-lazy-src", "data-url", "data-embed", "data-em",
+                (listOf("src", "data-src", "data-lazy-src", "data-url", "data-embed", "data-em",
                     "data-link", "data-iframe", "data-video", "data-server", "data-player",
-                    "value", "href", "onclick", "content").forEach { key ->
+                    "data-id", "data-post", "data-nume", "data-type", "data-host",
+                    "value", "href", "onclick", "content") +
+                    element.attributes().map { it.key }.filter { it.startsWith("data-") }).distinct().forEach { key ->
                     collect(element.attr(key), pageUrl, allowExternal = true)
                 }
             }
@@ -275,7 +277,11 @@ class Anime4iProvider : MainAPI() {
             if (isPlayer(href)) candidates.add(href)
         }
         document.select("script").forEach { script ->
-            collect(script.data().ifBlank { script.html() }.replace("\\/", "/"), pageUrl)
+            val body = script.data().ifBlank { script.html() }.replace("\\/", "/")
+            // Some server selectors keep the alternate host inside inline JS
+            // or AJAX configuration rather than a visible option value.
+            val playerScript = Regex("""(?i)(player|server|mirror|embed|okru|ok\.ru)""").containsMatchIn(body)
+            collect(body, pageUrl, allowExternal = playerScript)
         }
         Regex("""(?i)https?://[^\s"'<>]+""").findAll(document.html()).forEach { match ->
             val candidate = match.value.trimEnd(')', ',', ';')
