@@ -434,9 +434,21 @@ class Anime4iProvider : MainAPI() {
         for (embed in orderedCandidates) runCatching {
             val lowerEmbed = embed.lowercase()
             if (lowerEmbed.contains("ok.ru") || lowerEmbed.contains("odnoklassniki")) {
-                found = loadOkRuLinks(
+                val resolved = loadOkRuLinks(
                     embed, pageUrl, subtitleCallback, callback
-                ) || found
+                )
+                found = resolved || found
+                // A specialized resolver can fail on a changed host response.
+                // Give CloudStream's registered extractor a chance before moving
+                // on to the next independently discovered mirror.
+                if (!resolved) {
+                    found = loadExtractorWithEmission(
+                        embed, referer = pageUrl, subtitleCallback = subtitleCallback
+                    ) {
+                        found = true
+                        callback(it)
+                    } || found
+                }
                 return@runCatching
             }
             // Anime4i's current player uses geo.dailymotion.com/player/<id>.html
@@ -514,10 +526,19 @@ class Anime4iProvider : MainAPI() {
                         true
                     } else false
                 }.getOrDefault(false)
-                if (metadataLoaded) found = true
-                // Metadata is the availability probe. If it has no playable HLS
-                // stream, skip this dead Geo wrapper rather than waiting on a generic
-                // extractor; continue to the next discovered mirror.
+                if (metadataLoaded) {
+                    found = true
+                } else {
+                    // Keep the Geo-specific resolver first, but do not let a
+                    // changed metadata response suppress CloudStream's own host
+                    // extractor when it can still resolve this player.
+                    found = loadExtractorWithEmission(
+                        embed, referer = pageUrl, subtitleCallback = subtitleCallback
+                    ) {
+                        found = true
+                        callback(it)
+                    } || found
+                }
                 return@runCatching
             }
             val directType = when {
