@@ -3,6 +3,8 @@
 import base64
 import json
 import importlib.util
+from http.client import IncompleteRead
+from unittest.mock import patch
 import pathlib
 import unittest
 
@@ -95,6 +97,14 @@ class PlayerScriptProbeTests(unittest.TestCase):
                 "https://misterdonghua.com/episode/v/2/",
             ],
         )
+
+    def test_incomplete_http_reads_do_not_crash_live_probe(self):
+        with patch.object(PROBE, "urlopen", side_effect=IncompleteRead(b"partial", 10)):
+            self.assertEqual(PROBE.get("https://example.invalid/watch")["status"], 0)
+            self.assertEqual(
+                PROBE.post_json("https://example.invalid/api", {}, "https://example.invalid/")["status"],
+                0,
+            )
 
     def test_empty_player_attributes_are_ignored(self):
         self.assertEqual(PROBE.extract_urls(None, "https://example.invalid/watch"), [])
