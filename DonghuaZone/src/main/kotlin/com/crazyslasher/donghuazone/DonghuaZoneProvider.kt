@@ -380,7 +380,7 @@ class DonghuaZoneProvider : MainAPI() {
 
 
         // Decode individual base64 tokens used by Blogger onclick/data payloads.
-        Regex("""(?i)(?:atob\\s*\\(\\s*['"])?([A-Za-z0-9+/_=-]{32,})""")
+        Regex("""(?i)(?:atob\s*\(\s*['"])?([A-Za-z0-9+/_=-]{32,})""")
             .findAll(normalized).forEach { encoded ->
                 val payload = decodeBase64(encoded.groupValues[1]) ?: return@forEach
                 val decodedDoc = Jsoup.parse(payload, base)
@@ -390,7 +390,7 @@ class DonghuaZoneProvider : MainAPI() {
                             absoluteUrl(value, base)?.let { urls.add(it) }
                         }
                 }
-                Regex("""(?:https?:)?//[^\\s"'<>]+""").findAll(payload).forEach { match ->
+                Regex("""(?:https?:)?//[^\s"'<>]+""").findAll(payload).forEach { match ->
                     absoluteUrl(match.value.trimEnd(')', ';', ','), base)?.let { urls.add(it) }
                 }
                 absoluteUrl(payload.trim(), base)?.let { urls.add(it) }
