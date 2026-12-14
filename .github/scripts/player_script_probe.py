@@ -142,10 +142,15 @@ def extract_urls(payload, base, allow_unknown=False):
                 continue
             parsed_host = host(absolute)
             blocked = ("doubleclick", "googlesyndication", "google-analytics", "adservice", "ads.", "adserver",
+                       "s.w.org", "wordpress.org", "googleapis.com", "gstatic.com", "googleusercontent.com",
                        "facebook", "instagram", "twitter", "gravatar", "disqus", "tracker")
             known_player = is_player(absolute)
+            valid_host = bool(re.fullmatch(
+                r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+",
+                parsed_host, re.I
+            ))
             labelled_external = (
-                allow_unknown and parsed_host and parsed_host != host(base)
+                allow_unknown and valid_host and parsed_host != host(base)
                 and not any(token in parsed_host for token in blocked)
                 and urlsplit(absolute).scheme in ("http", "https")
             )
@@ -175,7 +180,8 @@ def player_config_routes(controls, page_url):
         raw = control["attrs"].get("data-player-config-url", "")
         if not raw:
             continue
-        absolute = urljoin(page_url, unescape(raw))
+        cleaned = unescape(raw).replace(r"\\/", "/").replace(r"\\\"", "").replace('"', "").strip()
+        absolute = urljoin(page_url, cleaned)
         parsed = urlsplit(absolute)
         if host(absolute) == host(page_url) and "player-config" in parsed.path.lower():
             routes.add(absolute)
