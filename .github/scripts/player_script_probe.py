@@ -168,13 +168,27 @@ def mirror_page_routes(controls, page_url):
     return sorted(routes)
 
 
+def player_config_routes(controls, page_url):
+    """Find same-site JSON endpoints explicitly attached to player controls."""
+    routes = set()
+    for control in controls:
+        raw = control["attrs"].get("data-player-config-url", "")
+        if not raw:
+            continue
+        absolute = urljoin(page_url, unescape(raw))
+        parsed = urlsplit(absolute)
+        if host(absolute) == host(page_url) and "player-config" in parsed.path.lower():
+            routes.add(absolute)
+    return sorted(routes)
+
+
 def inspect(name, page_url):
     page = get(page_url)
     result = {
         "provider": name, "page_status": page["status"], "page_final_url": page["url"],
         "external_scripts_checked": 0, "static_ajax_endpoints_checked": 0,
         "candidate_players": [], "player_probes": [], "warnings": [],
-        "control_labels": [], "control_details": [], "mirror_pages_followed": [], "external_script_paths": [],
+        "control_labels": [], "control_details": [], "mirror_pages_followed": [], "player_config_routes_followed": [], "external_script_paths": [],
         "static_ajax_urls": [], "inline_player_hints": [],
     }
     if page["status"] != 200 or not page["body"]:
@@ -195,7 +209,7 @@ def inspect(name, page_url):
             },
         }
         for item in probe.controls
-        if item["label"] and re.search(r"(dailymotion|okru|english|multi|sub|dark|av player|odysee|rumble|vid.?hide|server)", item["label"], re.I)
+        if item["label"] and re.search(r"(dailymotion|okru|english|multi|sub|dark|av player|odysee|rumble|vid.?hide|server|myplayer|xianxia|magaplay|ab-ads|\\bdm\\b)", item["label"], re.I)
     ]
     for body in probe.script_bodies:
         if re.search(r"(okru|dailymotion|player|server|ajax)", body, re.I):
@@ -214,6 +228,17 @@ def inspect(name, page_url):
     # select option. The actual player is on that mirror page, not the episode
     # page; following only those explicitly advertised routes mirrors the
     # provider's own resolution flow without crawling arbitrary site links.
+    config_routes = player_config_routes(probe.controls, page_url)
+    result["player_config_routes_followed"] = config_routes
+    for config_url in config_routes[:8]:
+        config = get(config_url, page_url)
+        if config["status"] == 200 and config["body"]:
+            candidates.update(extract_urls(config["body"], page_url, allow_unknown=True))
+        else:
+            result["warnings"].append(
+                f"Player config endpoint returned HTTP {config['status']}: {urlsplit(config_url).path}"
+            )
+
     mirror_pages = mirror_page_routes(probe.controls, page_url)
     result["mirror_pages_followed"] = mirror_pages
     for mirror_url in mirror_pages[:8]:
