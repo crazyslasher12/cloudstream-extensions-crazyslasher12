@@ -136,6 +136,24 @@ class PlayerScriptProbeTests(unittest.TestCase):
         )
         self.assertEqual(found, ["https://xianxiaplayer.online/embed/abc"])
 
+    def test_counts_dailymotion_hls_and_subtitle_tracks(self):
+        summary = PROBE.dailymotion_metadata_summary(json.dumps({
+            "qualities": {"auto": [
+                {"url": "https://cdn.example/master.m3u8"},
+                {"url": "https://cdn.example/backup.m3u8"},
+            ]},
+            "subtitles": {"data": {
+                "en": {"label": "English", "urls": ["https://cdn.example/en.vtt"]},
+                "multi": {"label": "Multi", "urls": ["https://cdn.example/multi.vtt"]},
+                "empty": {"label": "Empty", "urls": []},
+            }},
+        }))
+        self.assertEqual(summary, {
+            "hls_auto_count": 2,
+            "subtitle_count": 2,
+            "subtitle_labels": ["English", "Multi"],
+        })
+
     def test_discovers_tokenized_xianxia_config_and_media_sources(self):
         html = (
             '<script>const cfg = "https://xianxiaplayer.online/api/v1/embed/abc-123/'
