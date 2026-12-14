@@ -1,4 +1,4 @@
-version = 44
+version = 45
 cloudstream {
     description = "DonghuaZone catalogue with English and Multi Sub episode players."
     authors = listOf("crazyslasher12")
