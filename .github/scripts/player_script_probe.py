@@ -659,6 +659,23 @@ def inspect(name, page_url):
             for payload in nested_probe.media_payloads:
                 nested_urls.update(extract_urls(payload, candidate, allow_unknown=True))
             nested_urls.update(control_player_candidates(nested_probe.controls, candidate))
+            nested_script_urls = list(dict.fromkeys(
+                urljoin(candidate, unescape(raw)) for raw in nested_probe.script_urls
+            ))[:5]
+            probe_result["nested_script_paths"] = [
+                urlsplit(script_url).path for script_url in nested_script_urls
+            ]
+            probe_result["nested_script_results"] = []
+            for script_url in nested_script_urls:
+                script_response = get(script_url, candidate)
+                probe_result["nested_script_results"].append({
+                    "path": urlsplit(script_url).path,
+                    "status": script_response["status"],
+                })
+                if script_response["status"] == 200 and re.search(
+                    r"(player|video|embed|iframe|server|source|m3u8|mp4)", script_response["body"], re.I
+                ):
+                    nested_urls.update(extract_urls(script_response["body"], candidate))
             for nested in nested_urls:
                 if nested not in candidates and nested not in nested_candidates:
                     nested_candidates.add(nested)
