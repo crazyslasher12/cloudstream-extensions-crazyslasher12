@@ -704,7 +704,7 @@ class DonghuaZoneProvider : MainAPI() {
             // buttons (for example "Server 2" or "Odyssey") before inspecting
             // their payload. Explicit Indo-only choices remain excluded.
             val explicitlyIndonesianOnly =
-                Regex("""(?i)\\b(indo|indonesian|bahasa)\\b""").containsMatchIn(label) &&
+                Regex("""(?i)\b(indo|indonesian|bahasa)\b""").containsMatchIn(label) &&
                     !isEnglishOrMulti(label)
             if (explicitlyIndonesianOnly) continue
             if (isEnglishOrMulti(label)) foundLanguageChoices = true
