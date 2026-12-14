@@ -180,7 +180,7 @@ def control_player_candidates(controls, base):
     """Allow unknown hosts only when an explicit server/player control advertises them."""
     found = set()
     player_label = re.compile(
-        r"(dailymotion|ok\.?ru|okru|rumble|odysee|dark|av player|server|player|mirror|"
+        r"(dailymotion|ok\.?ru|okru|rumble|odysee|multi|dark|av player|server|player|mirror|"
         r"vid.?hide|mp4upload|myplayer|xianxia|magaplay|ab-ads|\bdm\b)",
         re.I,
     )
@@ -684,25 +684,25 @@ def inspect(name, page_url):
             for payload in nested_probe.media_payloads:
                 nested_urls.update(extract_urls(payload, candidate, allow_unknown=True))
             nested_urls.update(control_player_candidates(nested_probe.controls, candidate))
-            # Some wrapper pages load the actual player configuration from a
-            # same-host JavaScript file. Inspect a small bounded set of scripts
-            # without executing them; follow only URLs and static same-host API
-            # endpoints found in their source.
-            for script_src in (nested_probe.script_urls[:2] if host(candidate) == "secure.9anime.cx" else []):
-                script_url = urljoin(candidate, unescape(script_src))
-                if host(script_url) != host(candidate):
-                    continue
+            # Inspect a bounded set of advertised player scripts for static
+            # embed/media URLs. Do not execute scripts or guess dynamic tokens.
+            nested_script_urls = list(dict.fromkeys(
+                urljoin(candidate, unescape(raw)) for raw in nested_probe.script_urls
+            ))[:5]
+            probe_result["nested_script_paths"] = [
+                urlsplit(script_url).path for script_url in nested_script_urls
+            ]
+            probe_result["nested_script_results"] = []
+            for script_url in nested_script_urls:
                 script_response = get(script_url, candidate)
-                if script_response["status"] != 200 or not script_response["body"]:
-                    continue
-                nested_urls.update(extract_urls(script_response["body"], candidate, allow_unknown=True))
-                for endpoint_match in ENDPOINT.finditer(script_response["body"]):
-                    endpoint_url = urljoin(candidate, unescape(endpoint_match.group(1)))
-                    if host(endpoint_url) != host(candidate) or re.search(r"[$\\{\\}]", endpoint_url):
-                        continue
-                    endpoint_response = get(endpoint_url, candidate)
-                    if endpoint_response["status"] == 200 and endpoint_response["body"]:
-                        nested_urls.update(extract_urls(endpoint_response["body"], endpoint_url, allow_unknown=True))
+                probe_result["nested_script_results"].append({
+                    "path": urlsplit(script_url).path,
+                    "status": script_response["status"],
+                })
+                if script_response["status"] == 200 and re.search(
+                    r"(player|video|embed|iframe|server|source|m3u8|mp4)", script_response["body"], re.I
+                ):
+                    nested_urls.update(extract_urls(script_response["body"], candidate))
             for nested in nested_urls:
                 if nested not in candidates and nested not in nested_candidates:
                     nested_candidates.add(nested)
