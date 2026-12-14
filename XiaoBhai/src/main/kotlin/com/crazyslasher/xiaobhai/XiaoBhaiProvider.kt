@@ -304,7 +304,8 @@ class XiaoBhaiProvider : MainAPI() {
     private fun parseSeriesEpisodes(
         doc: org.jsoup.nodes.Document,
         base: String,
-        currentEpisodeUrl: String? = null
+        currentEpisodeUrl: String? = null,
+        expectedSeriesTitle: String? = null
     ): List<Episode> {
         val heading = doc.select("h1, h2, h3, h4").firstOrNull {
             it.text().startsWith("Watch ", true)
@@ -324,21 +325,18 @@ class XiaoBhaiProvider : MainAPI() {
             }
         }
 
-        if (heading == null && currentEpisodeUrl != null) {
-            val currentTitle = doc.selectFirst("h1")?.text().orEmpty()
-            val currentNumber = episodeNumber(currentTitle) ?: episodeNumber(currentEpisodeUrl)
-            return if (currentNumber == null) emptyList() else listOf(newEpisode(currentEpisodeUrl) {
-                name = "Episode $currentNumber"
-                episode = currentNumber
-                season = 1
-            })
-        }
-
         val root = section ?: doc
         val found = linkedMapOf<Int, Episode>()
         for (anchor in root.select("a[href]")) {
             val url = absoluteUrl(anchor.attr("href"), base) ?: continue
             if (!isEpisodeUrl(url)) continue
+            val expected = normalize(expectedSeriesTitle.orEmpty())
+            if (expected.isNotBlank()) {
+                val candidate = normalize(seriesTitleFromEpisodeUrl(url))
+                if (candidate.isNotBlank() && candidate != expected &&
+                    !candidate.contains(expected) && !expected.contains(candidate)
+                ) continue
+            }
             val label = anchor.attr("title").ifBlank { anchor.text() }.trim()
             val number = episodeNumber(label) ?: episodeNumber(url) ?: continue
             if (number !in 1..5000) continue
@@ -390,7 +388,18 @@ class XiaoBhaiProvider : MainAPI() {
                 .ifBlank { seriesAnchor?.text().orEmpty() }
                 .ifBlank { seriesTitleFromEpisode(pageTitle) }
         )
-        val episodes = parseSeriesEpisodes(seriesDoc, seriesUrl, if (isEpisode) pageUrl else null)
+        // Some XiaoBhai series archives lag behind the newest episode page.
+        // Merge the scoped archive and current episode page so the full list stays
+        // current; slug matching prevents recommendations from other series leaking in.
+        val archiveEpisodes = parseSeriesEpisodes(
+            seriesDoc, seriesUrl, if (isEpisode) pageUrl else null, seriesTitle
+        )
+        val currentPageEpisodes = if (isEpisode) {
+            parseSeriesEpisodes(doc, pageUrl, pageUrl, seriesTitle)
+        } else emptyList()
+        val episodes = (archiveEpisodes + currentPageEpisodes)
+            .distinctBy { it.data }
+            .sortedBy { it.episode ?: Int.MAX_VALUE }
         val poster = seriesDoc.selectFirst("meta[property=og:image]")?.attr("content")
             ?.let { absoluteUrl(it, seriesUrl) }
             ?: seriesDoc.selectFirst(".bigcover img, .thumb img, .poster img, article img")?.let {
