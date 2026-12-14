@@ -678,6 +678,15 @@ def inspect(name, page_url):
         if response["status"] == 200 and response["body"]:
             nested_probe = PageProbe()
             nested_probe.feed(response["body"])
+            probe_result["nested_inline_hints"] = []
+            for payload in nested_probe.payloads + nested_probe.script_bodies + nested_probe.media_payloads:
+                for term in ("__MEDIA_POOL", "/media/v1.", "sources", "file", "jwplayer", "video", "stream", "pool", "token"):
+                    offset = payload.lower().find(term.lower())
+                    if offset >= 0:
+                        probe_result["nested_inline_hints"].append({
+                            "term": term,
+                            "snippet": payload[max(0, offset - 180):offset + 520],
+                        })
             nested_urls = set()
             for payload in nested_probe.payloads + nested_probe.script_bodies:
                 nested_urls.update(extract_urls(payload, candidate))
