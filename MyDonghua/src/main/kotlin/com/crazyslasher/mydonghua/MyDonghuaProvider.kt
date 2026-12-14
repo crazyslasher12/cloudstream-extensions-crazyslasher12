@@ -302,14 +302,21 @@ class MyDonghuaProvider : MainAPI() {
     for(index in 0 until urls.length()){
      val subtitleUrl=urls.optString(index)
      if(subtitleUrl.startsWith("https://")||subtitleUrl.startsWith("http://")){
-      subtitleCallback(newSubtitleFile(entry.optString("label").ifBlank { language },subtitleUrl))
+      subtitleCallback(newSubtitleFile(cleanSubtitleLabel(entry.optString("label").ifBlank { language }),subtitleUrl))
      }
     }
    }
   }
   return found
  }
- override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(SubtitleFile)->Unit,callback:(ExtractorLink)->Unit):Boolean{
+ private fun cleanSubtitleLabel(raw: String): String = raw
+    .replace(Regex("(?i)\\benglish\\s+(?:subtitles?|subs?)\\b"), "English")
+    .replace(Regex("(?i)\\beng\\s+sub\\b"), "English")
+    .replace(Regex("(?i)\\bmulti\\s+subtitles?\\b"), "Multi")
+    .replace(Regex("\\s+"), " ").trim()
+    .ifBlank { "English" }
+
+override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(SubtitleFile)->Unit,callback:(ExtractorLink)->Unit):Boolean{
   val u=abs(data)?:return false;val d=app.get(u,referer=mainUrl).document;val mirrors=linkedSetOf<String>()
   d.select("iframe[src],iframe[data-src],video[src],source[src],a[href],button,[data-em],[data-src],[data-url],[data-embed],[data-hash],[data-link],[data-iframe],[data-video],[data-server],[data-embed-url],[data-player],[data-host],[data-index],[onclick]").forEach { e ->
    if(e.isPlayerNoise()) return@forEach
