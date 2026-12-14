@@ -43,6 +43,7 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertTrue(PROBE.is_player("https://geo.dailymotion.com/player/x.html"))
         self.assertTrue(PROBE.is_player("https://bysejikuar.com/d/abc"))
         self.assertTrue(PROBE.is_player("https://odysee.com/@channel/video"))
+        self.assertTrue(PROBE.is_player("https://player.abyssplayer.com/embed/abc"))
         self.assertFalse(PROBE.is_player("https://dailymotion.com.attacker.invalid/video"))
         self.assertFalse(PROBE.is_player("https://notrumble.com/embed/abc"))
 
