@@ -41,6 +41,8 @@ class PageProbe(HTMLParser):
         self.script_urls = []
         self.script_bodies = []
         self.payloads = []
+        self.controls = []
+        self._control_stack = []
         self._script = False
         self._current_script = []
 
@@ -56,6 +58,8 @@ class PageProbe(HTMLParser):
                 if key in ("src", "href", "onclick", "value", "data-src", "data-url",
                            "data-embed", "data-player", "data-server", "data-id") and value:
                     self.payloads.append(value)
+        if tag in ("button", "option") or values.get("role") in ("button", "tab"):
+            self._control_stack.append({"tag": tag, "attrs": values, "parts": []})
         for key, value in values.items():
             if key.startswith("data-") and value:
                 self.payloads.append(value)
@@ -63,12 +67,18 @@ class PageProbe(HTMLParser):
     def handle_data(self, data):
         if self._script and data.strip():
             self._current_script.append(data)
+        for control in self._control_stack:
+            control["parts"].append(data)
 
     def handle_endtag(self, tag):
         if tag == "script" and self._script:
             self.script_bodies.append("\n".join(self._current_script))
             self._current_script = []
             self._script = False
+        if self._control_stack and self._control_stack[-1]["tag"] == tag:
+            control = self._control_stack.pop()
+            label = " ".join(" ".join(control["parts"]).split())
+            self.controls.append({"label": label, "attrs": control["attrs"]})
 
 
 def get(url, referer=None):
@@ -102,7 +112,10 @@ def extract_urls(payload, base):
     found = []
     for match in URL_PATTERN.finditer(normalized):
         value = match.group(0).rstrip("),;]")
-        absolute = urljoin(base, value)
+        try:
+            absolute = urljoin(base, value)
+        except ValueError:
+            continue
         if is_player(absolute):
             found.append(absolute)
     return found
@@ -114,6 +127,7 @@ def inspect(name, page_url):
         "provider": name, "page_status": page["status"], "page_final_url": page["url"],
         "external_scripts_checked": 0, "static_ajax_endpoints_checked": 0,
         "candidate_players": [], "player_probes": [], "warnings": [],
+        "control_labels": [], "external_script_paths": [], "static_ajax_urls": [],
     }
     if page["status"] != 200 or not page["body"]:
         result["warnings"].append("Episode page did not return readable HTTP 200 HTML.")
@@ -121,6 +135,7 @@ def inspect(name, page_url):
 
     probe = PageProbe()
     probe.feed(page["body"])
+    result["control_labels"] = [item["label"] for item in probe.controls if item["label"]]
     candidates = set()
     for payload in probe.payloads + probe.script_bodies:
         candidates.update(extract_urls(payload, page_url))
@@ -137,8 +152,18 @@ def inspect(name, page_url):
         if host(script_url) in allowed_script_hosts and SCRIPT_PATH.search(parsed.path):
             scripts.append(script_url)
     scripts = list(dict.fromkeys(scripts))[:8]
+    result["external_script_paths"] = [urlsplit(item).path for item in scripts]
 
     ajax_urls = []
+    for inline_body in probe.script_bodies:
+        for match in ENDPOINT.finditer(inline_body):
+            try:
+                endpoint = urljoin(page_url, unescape(match.group(1)))
+            except ValueError:
+                continue
+            if host(endpoint) in allowed_script_hosts and not re.search(r"[$\{\}]", endpoint):
+                ajax_urls.append(endpoint)
+
     for script_url in scripts:
         script = get(script_url, page_url)
         result["external_scripts_checked"] += 1
@@ -151,7 +176,9 @@ def inspect(name, page_url):
             if host(endpoint) in allowed_script_hosts and not re.search(r"[$\{\}]", endpoint):
                 ajax_urls.append(endpoint)
 
-    for endpoint in list(dict.fromkeys(ajax_urls))[:3]:
+    ajax_urls = list(dict.fromkeys(ajax_urls))[:3]
+    result["static_ajax_urls"] = [urlsplit(item).path for item in ajax_urls]
+    for endpoint in ajax_urls:
         response = get(endpoint, page_url)
         result["static_ajax_endpoints_checked"] += 1
         if response["status"] == 200 and response["body"]:
