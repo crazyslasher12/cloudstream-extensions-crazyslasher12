@@ -257,6 +257,40 @@ def player_config_candidates(body, base):
     return sorted(found)
 
 
+def xianxia_config_urls(html):
+    """Find tokenized Xianxia config URLs embedded in its player page."""
+    pattern = re.compile(
+        r"""https://xianxiaplayer\\.online/api/v1/embed/[A-Za-z0-9-]+/config\\?token=[^"'< >\\s]+""",
+        re.I,
+    )
+    return list(dict.fromkeys(match.group(0).rstrip("\\") for match in pattern.finditer(html or "")))
+
+
+def xianxia_config_summary(body):
+    try:
+        root = json.loads(body)
+    except (ValueError, TypeError):
+        return {"source_count": 0, "track_count": 0, "source_types": [], "stream_hosts": []}
+    data = root.get("data") if isinstance(root, dict) else {}
+    data = data if isinstance(data, dict) else {}
+    sources = data.get("sources") or []
+    tracks = data.get("tracks") or []
+    if not isinstance(sources, list):
+        sources = []
+    if not isinstance(tracks, list):
+        tracks = []
+    stream_urls = [
+        item.get("src", "") for item in sources
+        if isinstance(item, dict) and isinstance(item.get("src", ""), str)
+    ]
+    return {
+        "source_count": len(stream_urls),
+        "track_count": len(tracks),
+        "source_types": sorted({str(item.get("type", "")) for item in sources if isinstance(item, dict)}),
+        "stream_hosts": sorted({host(url) for url in stream_urls if host(url)}),
+    }
+
+
 def odysee_request_params(candidate):
     """Preserve the signed embed query when preparing Odysee's get request."""
     parsed = urlsplit(candidate)
@@ -318,7 +352,7 @@ def inspect(name, page_url):
     result = {
         "provider": name, "page_status": page["status"], "page_final_url": page["url"],
         "external_scripts_checked": 0, "static_ajax_endpoints_checked": 0,
-        "candidate_players": [], "player_probes": [], "nested_player_candidates": [], "warnings": [],
+        "candidate_players": [], "player_probes": [], "nested_player_candidates": [], "xianxia_config_results": [], "warnings": [],
         "control_labels": [], "control_details": [], "mirror_pages_followed": [], "mirror_page_results": [], "player_config_routes_followed": [], "player_config_results": [], "external_script_paths": [],
         "static_ajax_urls": [], "inline_player_hints": [],
     }
@@ -471,6 +505,24 @@ def inspect(name, page_url):
         video_match = re.search(r"[?&]video=([kx][A-Za-z0-9]+)", candidate, re.I)
         if not video_match:
             video_match = re.search(r"/(?:video|embed/video)/([kx][A-Za-z0-9]+)", candidate, re.I)
+        if host(candidate) == "xianxiaplayer.online":
+            config_urls = xianxia_config_urls(response["body"])
+            if "/api/v1/embed/" in urlsplit(candidate).path and urlsplit(candidate).path.endswith("/config"):
+                config_urls = [candidate] + config_urls
+            for config_url in list(dict.fromkeys(config_urls))[:3]:
+                config_response = get(config_url, candidate)
+                summary = xianxia_config_summary(config_response["body"])
+                result["xianxia_config_results"].append({
+                    "path": urlsplit(config_url).path,
+                    "status": config_response["status"],
+                    **summary,
+                })
+                if config_response["status"] == 200:
+                    for stream_url in extract_urls(config_response["body"], config_url, allow_unknown=True):
+                        if stream_url not in candidates and stream_url not in probed_candidates:
+                            candidates.add(stream_url)
+                            candidate_queue.append(stream_url)
+
         if "odysee.com" in host(candidate):
             params = odysee_request_params(candidate)
             if params:
