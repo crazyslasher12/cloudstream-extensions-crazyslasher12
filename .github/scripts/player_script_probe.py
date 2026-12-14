@@ -197,7 +197,7 @@ def inspect(name, page_url):
     # Their hostnames can change, so retain external URLs only when they are
     # explicitly attached to those labelled controls; never widen page-wide URL scraping.
     for control in probe.controls:
-        if re.search(r"\\b(?:dark\\s+server|av\\s+player)\\b", control["label"], re.I):
+        if re.search(r"\b(?:dark\s+server|av\s+player)\b", control["label"], re.I):
             attrs = control["attrs"]
             for key, value in attrs.items():
                 if key in ("href", "onclick", "value") or key.startswith("data-"):
