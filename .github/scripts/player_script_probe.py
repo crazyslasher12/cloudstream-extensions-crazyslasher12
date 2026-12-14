@@ -23,7 +23,7 @@ PLAYER_HOSTS = (
     "filemoon", "streamwish", "streamtape", "vidhide", "vidmoly",
     "filelions", "mp4upload", "dood", "mixdrop", "voe.sx", "streamsb",
     "streamhub", "gdriveplayer", "googlevideo", "uqload", "vidplay",
-    "mycloud", "vidguard", "streamruby", "streamup", "streamvid", "upstream",
+    "mycloud", "vidguard", "streamruby", "streamup", "streamvid", "upstream", "odysee.com", "bysejikuar.com", "xianxiaplayer.online",
 )
 SCRIPT_PATH = re.compile(r"(player|video|embed|server|theme|custom|widget|main|ajax)", re.I)
 ENDPOINT = re.compile(
@@ -105,7 +105,9 @@ def host(url):
 
 def is_player(url):
     parsed_host = host(url)
-    return any(item in parsed_host for item in PLAYER_HOSTS) or ".m3u8" in url.lower() or ".mp4" in url.lower()
+    return any(parsed_host == item or parsed_host.endswith("." + item) for item in PLAYER_HOSTS) or bool(
+        re.search(r"\\.(?:m3u8|mp4|mkv|webm)(?:$|[?#])", url, re.I)
+    )
 
 
 def extract_urls(payload, base):
@@ -185,7 +187,7 @@ def inspect(name, page_url):
         parsed = urlsplit(script_url)
         if host(script_url) in allowed_script_hosts and SCRIPT_PATH.search(parsed.path):
             scripts.append(script_url)
-    scripts = list(dict.fromkeys(scripts))[:8]
+    scripts = list(dict.fromkeys(scripts))[:5]
     result["external_script_paths"] = [urlsplit(item).path for item in scripts]
 
     ajax_urls = []
@@ -210,7 +212,7 @@ def inspect(name, page_url):
             if host(endpoint) in allowed_script_hosts and not re.search(r"[$\{\}]", endpoint):
                 ajax_urls.append(endpoint)
 
-    ajax_urls = list(dict.fromkeys(ajax_urls))[:3]
+    ajax_urls = list(dict.fromkeys(ajax_urls))[:2]
     result["static_ajax_urls"] = [urlsplit(item).path for item in ajax_urls]
     for endpoint in ajax_urls:
         response = get(endpoint, page_url)
@@ -226,7 +228,7 @@ def inspect(name, page_url):
         for url in candidates
     ]
 
-    for candidate in candidates[:12]:
+    for candidate in candidates[:8]:
         response = get(candidate, page_url)
         probe_result = {"host": host(candidate), "http_status": response["status"],
                         "content_type": response["type"], "dead_player_message": False}
