@@ -46,6 +46,11 @@ class DonghuaZoneProvider : MainAPI() {
             ?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
     }
 
+    private fun cleanSubtitleLabel(raw: String): String = raw
+        .replace(Regex("(?i)\\benglish\\s+(?:subtitles?|subs?)\\b"), "English")
+        .replace(Regex("\\s+"), " ").trim()
+        .ifBlank { "English" }
+
     private fun cleanTitle(value: String): String =
         value.replace(Regex("\\s+"), " ")
             .replace(Regex("(?i)\\s*[-|]\\s*Donghua Zone.*$"), "")
@@ -582,7 +587,7 @@ class DonghuaZoneProvider : MainAPI() {
                 if (element.tagName() == "track") {
                     subtitleCallback(
                         newSubtitleFile(
-                            element.attr("label").ifBlank { element.attr("srclang").ifBlank { "Subtitle" } },
+                            cleanSubtitleLabel(element.attr("label").ifBlank { element.attr("srclang").ifBlank { "English" } }),
                             subtitleUrl
                         )
                     )
