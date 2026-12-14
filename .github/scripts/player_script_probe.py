@@ -209,7 +209,7 @@ def inspect(name, page_url):
             },
         }
         for item in probe.controls
-        if item["label"] and re.search(r"(dailymotion|okru|english|multi|sub|dark|av player|odysee|rumble|vid.?hide|server|myplayer|xianxia|magaplay|ab-ads|\\bdm\\b)", item["label"], re.I)
+        if item["label"] and re.search(r"(dailymotion|okru|english|multi|sub|dark|av player|odysee|rumble|vid.?hide|server|myplayer|xianxia|magaplay|ab-ads|\bdm\b)", item["label"], re.I)
     ]
     for body in probe.script_bodies:
         if re.search(r"(okru|dailymotion|player|server|ajax)", body, re.I):
