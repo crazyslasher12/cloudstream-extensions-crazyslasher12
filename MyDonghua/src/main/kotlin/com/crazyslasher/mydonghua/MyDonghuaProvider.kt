@@ -380,19 +380,8 @@ override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(S
         referer: String? = null,
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
-    ): Boolean {
-        var emitted = false
-        kotlinx.coroutines.withTimeoutOrNull(10_000L) {
-            loadExtractor(
-                url = url,
-                referer = referer,
-                subtitleCallback = subtitleCallback
-            ) {
-                emitted = true
-                callback(it)
-            }
-        }
-        return emitted
-    }
+    ): Boolean = com.crazyslasher.common.CloudStreamLinkResolver.loadExtractorWithEmission(
+        url, referer, subtitleCallback, callback
+    )
 
 }
