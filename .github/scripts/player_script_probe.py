@@ -142,7 +142,7 @@ def extract_urls(payload, base, allow_unknown=False):
                 continue
             parsed_host = host(absolute)
             blocked = ("doubleclick", "googlesyndication", "google-analytics", "adservice", "ads.", "adserver",
-                       "s.w.org", "wordpress.org", "googleapis.com", "gstatic.com", "googleusercontent.com",
+                       "s.w.org", "w.org", "wordpress.org", "schema.org", "histats.com", "googleapis.com", "gstatic.com", "googleusercontent.com",
                        "facebook", "instagram", "twitter", "gravatar", "disqus", "tracker")
             known_player = is_player(absolute)
             valid_host = bool(re.fullmatch(
@@ -188,6 +188,39 @@ def player_config_routes(controls, page_url):
     return sorted(routes)
 
 
+def player_config_candidates(body, base):
+    """Resolve provider-config JSON the same way the CloudStream provider does."""
+    try:
+        config = json.loads(body)
+    except (ValueError, TypeError):
+        return []
+    if not isinstance(config, dict):
+        return []
+    found = set()
+    provider = str(config.get("provider", "")).lower()
+    video_id = str(config.get("video_id", "")).strip()
+    if provider == "dailymotion" and video_id:
+        player_id = str(config.get("player_id") or "x1j18a").strip()
+        found.add(f"https://geo.dailymotion.com/player/{player_id}.html?video={video_id}")
+    raw_embed = str(config.get("embed_url", "")).strip()
+    if raw_embed:
+        absolute = urljoin(base, unescape(raw_embed).replace(r"\\/", "/"))
+        if "/stream/embed/" in absolute:
+            token = absolute.split("/stream/embed/", 1)[1].split("?", 1)[0].strip("/")
+            try:
+                padded = token.replace("-", "+").replace("_", "/")
+                padded += "=" * ((4 - len(padded) % 4) % 4)
+                decoded = base64.urlsafe_b64decode(padded).decode("utf-8", "replace")
+                target = json.loads(decoded).get("u", "")
+                if target:
+                    absolute = urljoin(absolute, target)
+            except (ValueError, TypeError, UnicodeError):
+                pass
+        if host(absolute) and host(absolute) != host(base):
+            found.add(absolute)
+    return sorted(found)
+
+
 def rumble_hls_count(body):
     """Count HLS URLs exposed by the same Rumble embedJS response used by providers."""
     try:
@@ -214,7 +247,7 @@ def inspect(name, page_url):
         "provider": name, "page_status": page["status"], "page_final_url": page["url"],
         "external_scripts_checked": 0, "static_ajax_endpoints_checked": 0,
         "candidate_players": [], "player_probes": [], "warnings": [],
-        "control_labels": [], "control_details": [], "mirror_pages_followed": [], "player_config_routes_followed": [], "external_script_paths": [],
+        "control_labels": [], "control_details": [], "mirror_pages_followed": [], "mirror_page_results": [], "player_config_routes_followed": [], "player_config_results": [], "external_script_paths": [],
         "static_ajax_urls": [], "inline_player_hints": [],
     }
     if page["status"] != 200 or not page["body"]:
@@ -258,9 +291,14 @@ def inspect(name, page_url):
     result["player_config_routes_followed"] = config_routes
     for config_url in config_routes[:8]:
         config = get(config_url, page_url)
-        if config["status"] == 200 and config["body"]:
-            candidates.update(extract_urls(config["body"], page_url, allow_unknown=True))
-        else:
+        config_candidates = player_config_candidates(config["body"], page_url) if config["status"] == 200 else []
+        result["player_config_results"].append({
+            "path": urlsplit(config_url).path,
+            "status": config["status"],
+            "candidate_hosts": sorted({host(url) for url in config_candidates}),
+        })
+        candidates.update(config_candidates)
+        if config["status"] != 200:
             result["warnings"].append(
                 f"Player config endpoint returned HTTP {config['status']}: {urlsplit(config_url).path}"
             )
@@ -269,15 +307,25 @@ def inspect(name, page_url):
     result["mirror_pages_followed"] = mirror_pages
     for mirror_url in mirror_pages[:8]:
         mirror = get(mirror_url, page_url)
+        route_hosts = []
+        if mirror["status"] == 200 and mirror["body"]:
+            mirror_probe = PageProbe()
+            mirror_probe.feed(mirror["body"])
+            route_candidates = set()
+            for payload in mirror_probe.payloads + mirror_probe.script_bodies:
+                route_candidates.update(extract_urls(payload, mirror_url, allow_unknown=True))
+            route_hosts = sorted({host(url) for url in route_candidates})
+            candidates.update(route_candidates)
+        result["mirror_page_results"].append({
+            "path": urlsplit(mirror_url).path,
+            "status": mirror["status"],
+            "final_url": mirror["url"],
+            "candidate_hosts": route_hosts,
+        })
         if mirror["status"] != 200 or not mirror["body"]:
             result["warnings"].append(
                 f"Advertised mirror route returned HTTP {mirror['status']}: {urlsplit(mirror_url).path}"
             )
-            continue
-        mirror_probe = PageProbe()
-        mirror_probe.feed(mirror["body"])
-        for payload in mirror_probe.payloads + mirror_probe.script_bodies:
-            candidates.update(extract_urls(payload, mirror_url, allow_unknown=True))
 
     # DonghuaWorld labels its non-default choices "Dark Server" and "AV Player".
     # Their hostnames can change, so retain external URLs only when they are
