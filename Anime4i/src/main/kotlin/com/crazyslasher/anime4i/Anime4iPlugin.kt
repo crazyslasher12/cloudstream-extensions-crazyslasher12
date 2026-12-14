@@ -1,6 +1,7 @@
 package com.crazyslasher.anime4i
 
-import com.crazyslasher.common.OdyseeExtractorimport com.lagradost.cloudstream3.extractors.Dailymotion
+import com.crazyslasher.common.OdyseeExtractor
+import com.lagradost.cloudstream3.extractors.Dailymotion
 import com.lagradost.cloudstream3.extractors.Geodailymotion
 import com.lagradost.cloudstream3.extractors.Odnoklassniki
 import com.lagradost.cloudstream3.plugins.CloudstreamPlugin
