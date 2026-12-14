@@ -237,7 +237,12 @@ class ChineseAnimeTVProvider : MainAPI() {
    val num=numText.toDoubleOrNull()?.toInt()?:return@mapNotNull null
    newEpisode(href){name="Episode $numText";episode=num}
   }.distinctBy { it.data }.sortedBy { episodeSortValue(it) }
-  if(eps.isNotEmpty())return newTvSeriesLoadResponse(t,u,TvType.Anime,eps.sortedBy { episodeSortValue(it) }){posterUrl=p;this.plot=plot}
+  val declaredMovie=Regex("(?i)\\bMovie\\b").containsMatchIn(
+   d.select(".type,.anime-type,.typez,.post-meta,.info").text()
+  ) || runCatching { URI(u).path.orEmpty().contains("/movie/",true) }.getOrDefault(false)
+  // Keep ambiguous detail pages as series; a temporarily missing episode widget
+  // must not turn a donghua season into a one-off movie entry.
+  if(eps.isNotEmpty() || !declaredMovie)return newTvSeriesLoadResponse(t,u,TvType.Anime,eps.sortedBy { episodeSortValue(it) }){posterUrl=p;this.plot=plot}
   return newMovieLoadResponse(t,u,TvType.Movie,u){posterUrl=p;this.plot=plot}
  }
  private fun findUrls(v:String,b:String):Set<String>{
