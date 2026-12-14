@@ -51,6 +51,7 @@ class PlayerScriptProbeTests(unittest.TestCase):
           <iframe src="https://geo.dailymotion.com/player/x123"></iframe>
           <select><option value="https://ok.ru/videoembed/123">OK.ru</option></select>
           <button role="tab" data-embed="https://rumble.com/embed/vabc/">Rumble</button>
+          <a onclick="setPlayer('https://dark-player.example/embed/abc')">Dark Server</a>
         </div>
         """
         page = PROBE.PageProbe()
@@ -59,6 +60,7 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertTrue(any("ok.ru" in item for item in page.payloads))
         self.assertTrue(any("rumble.com" in item for item in page.payloads))
         self.assertTrue(any(item["label"] == "Rumble" for item in page.controls))
+        self.assertTrue(any(item["label"] == "Dark Server" for item in page.controls))
 
     def test_decodes_base64_player_payload(self):
         embedded = '<iframe src="https://bysejikuar.com/d/abc123"></iframe>'
