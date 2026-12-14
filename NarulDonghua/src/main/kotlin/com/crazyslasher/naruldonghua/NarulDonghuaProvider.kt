@@ -218,7 +218,7 @@ class NarulDonghuaProvider : MainAPI() {
     for(index in 0 until urls.length()) {
      val subtitleUrl=urls.optString(index)
      if(subtitleUrl.startsWith("https://") || subtitleUrl.startsWith("http://")) {
-      subtitleCallback(newSubtitleFile(entry.optString("label").ifBlank { language },subtitleUrl))
+      subtitleCallback(newSubtitleFile(cleanSubtitleLabel(entry.optString("label").ifBlank { language }),subtitleUrl))
      }
     }
    }
@@ -228,7 +228,14 @@ class NarulDonghuaProvider : MainAPI() {
   return runCatching { loadExtractorWithEmission(canonicalUrl,referer=playerReferer,subtitleCallback,callback) }.getOrDefault(false)
  }
 
- override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(SubtitleFile)->Unit,callback:(ExtractorLink)->Unit):Boolean {
+ private fun cleanSubtitleLabel(raw: String): String = raw
+    .replace(Regex("(?i)\\benglish\\s+(?:subtitles?|subs?)\\b"), "English")
+    .replace(Regex("(?i)\\beng\\s+sub\\b"), "English")
+    .replace(Regex("(?i)\\bmulti\\s+subtitles?\\b"), "Multi")
+    .replace(Regex("\\s+"), " ").trim()
+    .ifBlank { "English" }
+
+override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(SubtitleFile)->Unit,callback:(ExtractorLink)->Unit):Boolean {
   val start = abs(data) ?: return false
   val playerHosts = listOf("dailymotion.com","dai.ly","rumble.com","ok.ru","odnoklassniki","filemoon","hlswish","streamwish","streamplay","gdriveplayer","drive.google","vidhide","mp4upload","dood","doodstream","streamtape","mixdrop","vidmoly","filelions","streamsb","streamhub","voe.sx","googlevideo","mega.nz","mega.co.nz","vidplay","mycloud","vidguard","streamruby","uqload","streamup","streamvid","upstream","bysejikuar.com")
   fun isPlayer(raw:String):Boolean {
