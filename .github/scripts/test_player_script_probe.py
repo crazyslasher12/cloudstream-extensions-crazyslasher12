@@ -62,6 +62,21 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertTrue(any(item["label"] == "Rumble" for item in page.controls))
         self.assertTrue(any(item["label"] == "Dark Server" for item in page.controls))
 
+    def test_follows_only_advertised_same_site_mirror_routes(self):
+        controls = [
+            {"attrs": {"value": "/episode/v/1/"}},
+            {"attrs": {"href": "https://misterdonghua.com/episode/v/2/"}},
+            {"attrs": {"value": "/watch/other-title/"}},
+            {"attrs": {"value": "https://evil.example/v/3/"}},
+        ]
+        self.assertEqual(
+            PROBE.mirror_page_routes(controls, "https://misterdonghua.com/episode/"),
+            [
+                "https://misterdonghua.com/episode/v/1/",
+                "https://misterdonghua.com/episode/v/2/",
+            ],
+        )
+
     def test_decodes_base64_player_payload(self):
         embedded = '<iframe src="https://bysejikuar.com/d/abc123"></iframe>'
         token = base64.b64encode(embedded.encode()).decode()
