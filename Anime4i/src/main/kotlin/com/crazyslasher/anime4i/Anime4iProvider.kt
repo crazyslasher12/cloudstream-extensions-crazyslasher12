@@ -301,9 +301,9 @@ class Anime4iProvider : MainAPI() {
                     }
             }
         }
-        val selectors = "iframe,video,source,embed,object,select option,a[href],button," +
+        val selectors = "iframe,video,source,embed,object,select option,a[href],button,[role=tab]," +
             "[data-em],[data-embed],[data-url],[data-link],[data-server],[data-player]," +
-            "[data-iframe],[data-video],[data-index],[value],[onclick]"
+            "[data-iframe],[data-video],[data-index],[data-language],[data-lang],[value],[onclick]"
         document.select(selectors).filterNot { it.isPlayerNoise() }.forEach { element ->
             val inPlayer = (listOf(element) + element.parents()).any { parent ->
                 parent.id().lowercase() in setOf("player", "embed", "embed_holder", "pembed") ||
@@ -318,13 +318,22 @@ class Anime4iProvider : MainAPI() {
             }.trim()
             // Anime4i exposes Dailymotion and Okru as side-by-side server buttons,
             // not a select menu. Their controls may sit outside the usual player wrapper.
-            val isNamedServerChoice =
-                Regex("(?i)\\b(dailymotion|ok\\.ru|okru|odnoklassniki|rumble)\\b")
-                    .containsMatchIn(controlLabel) &&
-                    (element.tagName() in setOf("a", "button", "option") ||
-                        element.hasAttr("data-index") || element.hasAttr("value") || inPlayer)
+            val serverLabel = Regex(
+                "(?i)\\b(dailymotion|ok\\.ru|okru|odnoklassniki|rumble|odyssey|server\\s*\\d+|player\\s*\\d+|mirror\\s*\\d+|multi\\s*sub|english)\\b"
+            ).containsMatchIn(controlLabel)
+            val serverControl = element.tagName() in setOf("a", "button", "option") ||
+                element.hasAttr("data-index") || element.hasAttr("value") || element.hasAttr("role")
+            val isNamedServerChoice = serverLabel && serverControl
+            val serverAttributes = element.attributes().any {
+                it.key.lowercase() in setOf("data-server", "data-player", "data-embed", "data-iframe", "data-video")
+            }
+            val serverClass = (element.className() + " " + element.id()).lowercase()
+                .let { Regex("server|player|mirror|source|tab").containsMatchIn(it) }
             val isServerChoice = element.tagName() == "option" ||
-                (element.tagName() == "a" && inPlayer) || isNamedServerChoice
+                (element.tagName() == "a" && inPlayer) ||
+                (element.tagName() == "button" && (inPlayer || serverLabel || serverAttributes || serverClass)) ||
+                (element.attr("role").equals("tab", true) && (serverLabel || serverAttributes || serverClass)) ||
+                isNamedServerChoice
             if (isFrame || isServerChoice || inPlayer || isNamedServerChoice) {
                 (listOf("src", "data-src", "data-lazy-src", "data-url", "data-embed", "data-em",
                     "data-link", "data-iframe", "data-video", "data-server", "data-player",
