@@ -8,6 +8,7 @@ and whether Dailymotion metadata actually exposes an HLS stream.
 from __future__ import annotations
 import base64
 import json
+from concurrent.futures import ThreadPoolExecutor
 import re
 import sys
 from html import unescape
@@ -288,7 +289,8 @@ def inspect(name, page_url):
 
 
 def main():
-    results = [inspect(name, url) for name, url in SOURCES]
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        results = list(pool.map(lambda item: inspect(*item), SOURCES))
     print(json.dumps(results, indent=2))
     # Source/CDN blocks are diagnostic outcomes, not a compilation failure.
     # Keep the workflow green unless the diagnostic itself crashes.
