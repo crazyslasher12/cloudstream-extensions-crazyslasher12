@@ -406,7 +406,7 @@ class DonghuaZoneProvider : MainAPI() {
     private fun isEnglishOrMulti(label: String): Boolean {
         val value = label.lowercase()
         return value.contains("english") || (value.contains("eng") && value.contains("sub")) ||
-            value.contains("multi")
+            (value.contains("multi") && (value.contains("sub") || value.trim() == "multi"))
     }
 
     private suspend fun loadDailymotionLinks(
@@ -481,9 +481,14 @@ class DonghuaZoneProvider : MainAPI() {
         // English Sub controls. Collect only English/Multi choices, preserving
         // each actual embed and leaving stream resolution to CloudStream extractors.
         val optionElements = doc.select(
-            ".mobius option, select option, .player-tabs a, .player-tabs button, " +
-                ".player-options a, .player-options button, .server-tabs a, .server-tabs button, " +
-                ".player-tabs *, .player-options *, .server-tabs *, .mobius *, " +
+            ".mobius option, select option, " +
+                ".player-tabs a, .player-tabs button, .player-tabs [onclick], .player-tabs [role=tab], " +
+                ".player-tabs [data-language], .player-tabs [data-lang], " +
+                ".player-options a, .player-options button, .player-options [onclick], " +
+                ".player-options [role=tab], .player-options [data-language], .player-options [data-lang], " +
+                ".server-tabs a, .server-tabs button, .server-tabs [onclick], .server-tabs [role=tab], " +
+                ".server-tabs [data-language], .server-tabs [data-lang], " +
+                ".mobius [onclick], .mobius [data-language], .mobius [data-lang], " +
                 ".post-body button, .post-body a[onclick], .entry-content button, " +
                 "[data-language], [data-lang], button, a[onclick], [role=tab]"
         )
