@@ -29,6 +29,12 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertIn("typeText.equals(\"Movie\", true) && !isEpisodePost", source)
         self.assertIn("if (isEpisode || episodes.isNotEmpty() || declaredTvSeries || !declaredMovie)", source)
         self.assertIn("listOf(newEpisode(url)", source)
+        self.assertIn("val number = episodeNumber(href, label)", source)
+        self.assertIn("numberText?.substringBefore(\" \")?.toIntOrNull()", source)
+        self.assertLess(
+            source.index("val number = episodeNumber(href, label)"),
+            source.index("numberText?.substringBefore(\" \")?.toIntOrNull()"),
+        )
 
     def test_all_provider_modules_use_shared_emission_resolver(self):
         root = pathlib.Path(__file__).parents[2]
