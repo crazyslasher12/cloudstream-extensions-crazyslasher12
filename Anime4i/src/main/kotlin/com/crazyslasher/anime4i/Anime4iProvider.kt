@@ -350,228 +350,65 @@ class Anime4iProvider : MainAPI() {
             if (isPlayer(candidate)) fixUrlNull(candidate)?.let(candidates::add)
         }
 
-        // Player tabs are sometimes wired from a separate theme/player script.
-        // Inspect a small, same-origin allowlisted set rather than assuming the
-        // initially rendered iframe is the complete server list.
+        // Discover player URLs hidden in separate same-origin theme/player scripts.
         val providerHost = runCatching { java.net.URI(mainUrl).host.orEmpty() }.getOrDefault("")
         val externalPlayerScripts = document.select("script[src]").mapNotNull { script ->
             val scriptUrl = fixUrlNull(script.attr("src")) ?: return@mapNotNull null
             val uri = runCatching { java.net.URI(scriptUrl) }.getOrNull() ?: return@mapNotNull null
-            val path = uri.path.orEmpty()
             if (!uri.host.equals(providerHost, true) ||
-                !Regex("""(?i)(player|video|embed|server|theme|custom|main|ajax)""").containsMatchIn(path)
+                !Regex("""(?i)(player|video|embed|server|theme|custom|main|ajax)""")
+                    .containsMatchIn(uri.path.orEmpty())
             ) return@mapNotNull null
             scriptUrl
-        }.distinct().take(6)
+        }.distinct().take(4)
 
-        var ajaxProbeCount = 0
-        val inlineEndpointPattern = Regex(
+        val endpointPattern = Regex(
             """(?i)(?:(?:ajaxurl|playerUrl|embedUrl)\s*[:=]\s*|["'](?:url|endpoint)["']\s*:\s*)["']([^"']*(?:admin-ajax\.php|wp-json/|/ajax/|/player/|/embed/)[^"']*)["']"""
         )
+        var ajaxProbeCount = 0
+
+        // Inspect inline player configuration and only follow explicit static GET endpoints.
         for (script in document.select("script")) {
-            val inlineBody = script.data().ifBlank { script.html() }
-            for (match in inlineEndpointPattern.findAll(inlineBody).take(2)) {
-                if (ajaxProbeCount >= 3) break
+            val body = script.data().ifBlank { script.html() }
+            for (match in endpointPattern.findAll(body).take(2)) {
+                if (ajaxProbeCount >= 2) break
                 val endpoint = fixUrlNull(match.groupValues[1]) ?: continue
                 val endpointUri = runCatching { java.net.URI(endpoint) }.getOrNull() ?: continue
                 if (!endpointUri.host.equals(providerHost, true) ||
-                    endpoint.contains("{") || endpoint.contains("}") ||
-                    endpoint.contains(36.toChar())
+                    endpoint.contains("{") || endpoint.contains("}") || endpoint.contains(36.toChar())
                 ) continue
                 ajaxProbeCount++
-                val responseBody = withTimeoutOrNull(1800L) {
+                val responseBody = withTimeoutOrNull(1500L) {
                     runCatching { app.get(endpoint, referer = pageUrl).text }.getOrNull()
                 } ?: continue
                 collect(responseBody, pageUrl, allowExternal = false)
             }
-            if (ajaxProbeCount >= 3) break
+            if (ajaxProbeCount >= 2) break
         }
 
+        // External player scripts can reveal the actual server tab targets.
         for (scriptUrl in externalPlayerScripts) {
-            if (ajaxProbeCount >= 3) break
-            val body = withTimeoutOrNull(2500L) {
+            val body = withTimeoutOrNull(1800L) {
                 runCatching { app.get(scriptUrl, referer = pageUrl).text }.getOrNull()
             } ?: continue
-            if (Regex("""(?i)(player|server|mirror|embed|iframe|dailymotion|ok\.ru|rumble|ajax|admin-ajax|wp-json)""")
+            if (Regex("""(?i)(player|server|mirror|embed|iframe|dailymotion|ok\.ru|rumble|ajax)""")
                     .containsMatchIn(body)
-            ) {
-                collect(body, pageUrl, allowExternal = false)
-            }
+            ) collect(body, pageUrl, allowExternal = false)
 
-            // Only probe explicit, static same-origin GET endpoints found in
-            // player configuration. Dynamic templates and POST-only AJAX calls
-            // are deliberately not guessed or executed.
-            val endpointPattern = Regex(
-                """(?i)(?:(?:ajaxurl|playerUrl|embedUrl)\s*[:=]\s*|["'](?:url|endpoint)["']\s*:\s*)["']([^"']*(?:admin-ajax\.php|wp-json/|/ajax/|/player/|/embed/)[^"']*)["']"""
-            )
-            for (match in endpointPattern.findAll(body).take(3)) {
-                if (ajaxProbeCount >= 3) break
+            for (match in endpointPattern.findAll(body).take(2)) {
+                if (ajaxProbeCount >= 2) break
                 val endpoint = fixUrlNull(match.groupValues[1]) ?: continue
                 val endpointUri = runCatching { java.net.URI(endpoint) }.getOrNull() ?: continue
                 if (!endpointUri.host.equals(providerHost, true) ||
-                    endpoint.contains("{") || endpoint.contains("}") ||
-                    endpoint.contains(36.toChar())
+                    endpoint.contains("{") || endpoint.contains("}") || endpoint.contains(36.toChar())
                 ) continue
                 ajaxProbeCount++
-                val responseBody = withTimeoutOrNull(1800L) {
+                val responseBody = withTimeoutOrNull(1500L) {
                     runCatching { app.get(endpoint, referer = pageUrl).text }.getOrNull()
                 } ?: continue
                 collect(responseBody, pageUrl, allowExternal = false)
             }
-            if (ajaxProbeCount >= 3) break
-        }
-
-        var found = false
-        for (embed in candidates) runCatching {
-            val lowerEmbed = embed.lowercase()
-            if (lowerEmbed.contains("ok.ru") || lowerEmbed.contains("odnoklassniki")) {
-                found = loadOkRuLinks(
-                    embed, pageUrl, subtitleCallback, callback
-                ) || found
-                return@runCatching
-            }
-            // Anime4i's current player uses geo.dailymotion.com/player/<id>.html
-            // with the actual video ID in the query string. CloudStream extractors
-            // do not consistently recognise this player-wrapper URL, so resolve
-            // its metadata endpoint directly before falling back to the extractor.
-            val playerId = Regex(
-                """(?i)geo\.dailymotion\.com/player/([^/?#]+)\.html"""
-            ).find(embed)?.groupValues?.getOrNull(1)
-            val videoId = Regex(
-                """(?i)[?&]video=([^&]+)"""
-            ).find(embed)?.groupValues?.getOrNull(1)
-            if (playerId != null && videoId != null) {
-                val playerReferer = "https://geo.dailymotion.com/player/$playerId.html?video=$videoId"
-                val canonicalUrl = "https://www.dailymotion.com/video/$videoId"
-                val metadataLoaded = runCatching {
-                    val response = app.get(
-                        "https://www.dailymotion.com/player/metadata/video/$videoId",
-                        headers = mapOf(
-                            "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
-                            "Accept" to "application/json, text/plain, */*",
-                            "Accept-Language" to "en-US,en;q=0.9",
-                            "Origin" to "https://geo.dailymotion.com"
-                        ),
-                        // Geo players validate the embedding page as the referrer.
-                        // Sending the provider homepage here can return empty/blocked
-                        // metadata even though the episode page exposes a valid player.
-                        referer = playerReferer
-                    )
-                    val metadata = JSONObject(response.text)
-                    val qualities = metadata.optJSONObject("qualities")
-                    val qualityNames = linkedSetOf("auto", "1080", "720", "480", "380", "240")
-                    qualities?.keys()?.let { keys ->
-                        while (keys.hasNext()) qualityNames.add(keys.next())
-                    }
-                    val autoUrl = qualityNames.firstNotNullOfOrNull { quality ->
-                        val streams = qualities?.optJSONArray(quality) ?: return@firstNotNullOfOrNull null
-                        (0 until streams.length()).firstNotNullOfOrNull { index ->
-                            streams.optJSONObject(index)?.optString("url")
-                                ?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
-                                ?.takeIf { it.contains(".m3u8", true) }
-                        }
-                    }.orEmpty()
-                    val subtitles = metadata.optJSONObject("subtitles")?.optJSONObject("data")
-                    if (subtitles != null) {
-                        val keys = subtitles.keys()
-                        while (keys.hasNext()) {
-                            val key = keys.next()
-                            val entry = subtitles.optJSONObject(key) ?: continue
-                            val urls = entry.optJSONArray("urls") ?: continue
-                            val subtitleUrl = urls.optString(0)
-                            if (subtitleUrl.isNotBlank()) {
-                                subtitleCallback(newSubtitleFile(
-                                    cleanSubtitleLabel(entry.optString("label").ifBlank { key }), subtitleUrl
-                                ))
-                            }
-                        }
-                    }
-                    if (autoUrl.isNotBlank()) {
-                        val metadataId = metadata.optString("id").ifBlank { videoId }
-                        val resolvedReferer = "https://geo.dailymotion.com/player/$playerId.html?video=$metadataId"
-                        val headers = linkedMapOf("Referer" to resolvedReferer)
-                        Regex("""[?&]dmV1st=([^&]+)""").find(autoUrl)
-                            ?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
-                            ?.let { headers["Cookie"] = "v1st=$it" }
-                        callback(newExtractorLink(
-                            source = name,
-                            name = "Dailymotion · Auto",
-                            url = autoUrl,
-                            type = ExtractorLinkType.M3U8
-                        ) {
-                            referer = resolvedReferer
-                            this.headers = headers
-                        })
-                        true
-                    } else false
-                }.getOrDefault(false)
-                if (metadataLoaded) found = true
-                if (!metadataLoaded) {
-                    // Try the canonical video URL and the original Geo player URL.
-                    // A mirror may expose one form to extractors while rejecting the other.
-                    for (fallbackUrl in linkedSetOf(canonicalUrl, embed)) {
-                        if (loadExtractorWithEmission(
-                                fallbackUrl, referer = pageUrl,
-                                subtitleCallback = subtitleCallback
-                            ) { callback(it) }) {
-                            found = true
-                            break
-                        }
-                    }
-                }
-                return@runCatching
-            }
-            val directType = when {
-                Regex("""(?i)\.m3u8(?:$|[?#])""").containsMatchIn(embed) -> ExtractorLinkType.M3U8
-                Regex("""(?i)\.(?:mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(embed) -> ExtractorLinkType.VIDEO
-                else -> null
-            }
-            if (directType != null) {
-                callback(newExtractorLink(name, name, embed, directType) { referer = pageUrl })
-                found = true
-            } else {
-                found = loadExtractorWithEmission(embed, referer = pageUrl, subtitleCallback = subtitleCallback) {
-                    found = true
-                    callback(it)
-                } || found
-            }
-        }
-        return found
-    }
-    /**
-     * CloudStream's loadExtractor() may return true when a host is recognised
-     * even if it emits no playable ExtractorLink. Only count actual callbacks.
-     */
-    private suspend fun loadExtractorWithEmission(
-        url: String,
-        referer: String? = null,
-        subtitleCallback: (SubtitleFile) -> Unit,
-        callback: (ExtractorLink) -> Unit
-    ): Boolean {
-        var emitted = false
-        withTimeoutOrNull(10_000L) {
-            loadExtractor(
-                url = url,
-                referer = referer,
-                subtitleCallback = subtitleCallback
-            ) {
-                emitted = true
-                callback(it)
-            }
-        }
-        return emitted
-    }
-
-}
-)
-                ) continue
-                ajaxProbeCount++
-                val responseBody = withTimeoutOrNull(1800L) {
-                    runCatching { app.get(endpoint, referer = pageUrl).text }.getOrNull()
-                } ?: continue
-                collect(responseBody, pageUrl, allowExternal = true)
-            }
-            if (ajaxProbeCount >= 3) break
+            if (ajaxProbeCount >= 2) break
         }
 
         var found = false
