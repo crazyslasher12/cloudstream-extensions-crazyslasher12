@@ -202,7 +202,7 @@ class Anime4iProvider : MainAPI() {
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         val videoId = Regex(
-            """(?i)(?:ok\\.ru|odnoklassniki\\.ru)/(?:video|videoembed)/(\\d+)"""
+            """(?i)(?:ok\.ru|odnoklassniki\.ru)/(?:video|videoembed)/(\d+)"""
         ).find(candidate)?.groupValues?.getOrNull(1)
         val attempts = linkedSetOf(candidate)
         if (!videoId.isNullOrBlank()) {
@@ -388,8 +388,14 @@ class Anime4iProvider : MainAPI() {
                     )
                     val metadata = JSONObject(response.text)
                     val qualities = metadata.optJSONObject("qualities")
-                    val autoUrl = qualities?.optJSONArray("auto")
-                        ?.optJSONObject(0)?.optString("url").orEmpty()
+                    val autoStreams = qualities?.optJSONArray("auto")
+                    val autoUrl = autoStreams?.let { streams ->
+                        (0 until streams.length()).firstNotNullOfOrNull { index ->
+                            streams.optJSONObject(index)?.optString("url")
+                                ?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+                                ?.takeIf { it.contains(".m3u8", true) }
+                        }
+                    }.orEmpty()
                     val subtitles = metadata.optJSONObject("subtitles")?.optJSONObject("data")
                     if (subtitles != null) {
                         val keys = subtitles.keys()
@@ -405,7 +411,7 @@ class Anime4iProvider : MainAPI() {
                             }
                         }
                     }
-                    if (autoUrl.isNotBlank() && autoUrl.contains(".m3u8", true)) {
+                    if (autoUrl.isNotBlank()) {
                         val metadataId = metadata.optString("id").ifBlank { videoId }
                         val resolvedReferer = "https://geo.dailymotion.com/player/$playerId.html?video=$metadataId"
                         val headers = linkedMapOf("Referer" to resolvedReferer)
