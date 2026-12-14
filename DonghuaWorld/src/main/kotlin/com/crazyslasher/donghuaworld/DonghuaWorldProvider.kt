@@ -505,6 +505,7 @@ override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(S
     .ifBlank { optionValue }
    val type=node.attr("data-type").ifBlank { context.attr("data-type") }.ifBlank { "movie" }
    val nodeNonce=node.attr("data-nonce").ifBlank { context.attr("data-nonce") }.ifBlank { nonce }
+   val candidateValues=listOf(post,nume,node.attr("data-player"),node.attr("data-server"),optionValue,context.attr("data-player"),context.attr("data-server"))
       candidateValues.filter { it.isNotBlank() }.forEach { mirrors.addAll(findUrls(it,u)) }
    if(ajaxEndpoint!=null && post.isNotBlank() && nume.isNotBlank()){
     val payloads=listOf(
