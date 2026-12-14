@@ -68,7 +68,7 @@ class PageProbe(HTMLParser):
                 if key in ("src", "href", "onclick", "value", "data-src", "data-url",
                            "data-embed", "data-player", "data-server", "data-id") and value:
                     self.payloads.append(value)
-        if tag in ("button", "option") or values.get("role") in ("button", "tab"):
+        if tag in ("button", "option") or values.get("role") in ("button", "tab") or (tag == "a" and values.get("onclick")):
             self._control_stack.append({"tag": tag, "attrs": values, "parts": []})
         for key, value in values.items():
             if key.startswith("data-") and value:
