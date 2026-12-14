@@ -492,6 +492,26 @@ class DonghuaZoneProvider : MainAPI() {
             }
         }
 
+        // Blogger themes can keep the iframe URL in a language-labelled inline player config.
+        // Accept recognised video hosts only; never turn unrelated ad URLs into links.
+        val supportedPlayerHosts = listOf(
+            "dailymotion.com", "dai.ly", "ok.ru", "odnoklassniki", "rumble.com",
+            "filemoon", "streamwish", "streamtape", "vidhide", "vidmoly",
+            "filelions", "mp4upload", "dood", "mixdrop", "voe.sx", "streamsb",
+            "streamhub", "gdriveplayer", "googlevideo", "uqload", "vidplay",
+            "mycloud", "vidguard", "streamruby", "streamup", "streamvid", "upstream"
+        )
+        doc.select("script").forEach { script ->
+            val body = script.data().ifBlank { script.html() }
+                .replace("\\/", "/").replace("\\u002F", "/")
+            if (Regex("(?i)english|multi").containsMatchIn(body)) {
+                extractFrameUrls(body, pageUrl).forEach { candidate ->
+                    val host = runCatching { URI(candidate).host.orEmpty().lowercase() }.getOrDefault("")
+                    if (supportedPlayerHosts.any { host.contains(it) }) candidates.add(candidate)
+                }
+            }
+        }
+
         // Some versions store the chosen English/Multi player in a named tab panel.
         if (foundLanguageChoices) {
             for (panel in doc.select(
@@ -520,6 +540,23 @@ class DonghuaZoneProvider : MainAPI() {
                 val raw = frame.attr("src").ifBlank { frame.attr("data-src") }
                     .ifBlank { frame.attr("data-lazy-src") }
                 absoluteUrl(raw, pageUrl)?.let { candidates.add(it) }
+            }
+        }
+
+        // Some Blogger buttons only switch the initially rendered iframe. If their
+        // payload is unavailable, use the source's own player/content iframe.
+        if (candidates.isEmpty() && hasLanguageControls) {
+            doc.select(
+                "#player iframe[src], #player iframe[data-src], #player iframe[data-lazy-src], " +
+                    ".player iframe[src], .player iframe[data-src], .player iframe[data-lazy-src], " +
+                    ".post-body iframe[src], .post-body iframe[data-src], .post-body iframe[data-lazy-src], " +
+                    ".entry-content iframe[src], .entry-content iframe[data-src], .entry-content iframe[data-lazy-src]"
+            ).filterNot { it.isPlayerNoise() }.forEach { frame ->
+                val raw = frame.attr("src").ifBlank { frame.attr("data-src") }
+                    .ifBlank { frame.attr("data-lazy-src") }
+                val candidate = absoluteUrl(raw, pageUrl) ?: return@forEach
+                val host = runCatching { URI(candidate).host.orEmpty().lowercase() }.getOrDefault("")
+                if (supportedPlayerHosts.any { host.contains(it) }) candidates.add(candidate)
             }
         }
 
