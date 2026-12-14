@@ -96,6 +96,10 @@ class PlayerScriptProbeTests(unittest.TestCase):
             ],
         )
 
+    def test_empty_player_attributes_are_ignored(self):
+        self.assertEqual(PROBE.extract_urls(None, "https://example.invalid/watch"), [])
+        self.assertEqual(PROBE.extract_urls("", "https://example.invalid/watch"), [])
+
     def test_decodes_base64_player_payload(self):
         embedded = '<iframe src="https://bysejikuar.com/d/abc123"></iframe>'
         token = base64.b64encode(embedded.encode()).decode()
