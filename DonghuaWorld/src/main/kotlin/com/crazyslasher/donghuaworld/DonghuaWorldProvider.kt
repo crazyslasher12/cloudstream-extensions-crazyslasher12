@@ -559,7 +559,9 @@ override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(S
       else -> false
      }
      found=resolved||found
-     if(loadExtractorWithEmission(m,referer=u,subtitleCallback,callback)) found=true
+     // Prefer the host-specific resolver; invoke CloudStream's registered
+     // extractor only when that resolver did not emit a playable link.
+     if(!resolved && loadExtractorWithEmission(m,referer=u,subtitleCallback,callback)) found=true
     }
    }catch(_:Exception){}
   }
