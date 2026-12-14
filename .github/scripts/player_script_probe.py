@@ -153,13 +153,28 @@ def extract_urls(payload, base, allow_unknown=False):
                 found.append(absolute)
     return found
 
+def mirror_page_routes(controls, page_url):
+    """Find site-owned /v/<server>/ routes advertised by player selectors."""
+    routes = set()
+    for control in controls:
+        for key in ("value", "href", "data-url", "data-src"):
+            raw = control["attrs"].get(key, "")
+            if not raw:
+                continue
+            absolute = urljoin(page_url, unescape(raw))
+            parsed = urlsplit(absolute)
+            if host(absolute) == host(page_url) and re.search(r"/v/\\d+/?$", parsed.path, re.I):
+                routes.add(absolute)
+    return sorted(routes)
+
+
 def inspect(name, page_url):
     page = get(page_url)
     result = {
         "provider": name, "page_status": page["status"], "page_final_url": page["url"],
         "external_scripts_checked": 0, "static_ajax_endpoints_checked": 0,
         "candidate_players": [], "player_probes": [], "warnings": [],
-        "control_labels": [], "control_details": [], "external_script_paths": [],
+        "control_labels": [], "control_details": [], "mirror_pages_followed": [], "external_script_paths": [],
         "static_ajax_urls": [], "inline_player_hints": [],
     }
     if page["status"] != 200 or not page["body"]:
@@ -180,7 +195,7 @@ def inspect(name, page_url):
             },
         }
         for item in probe.controls
-        if item["label"] and re.search(r"(dailymotion|okru|english|multi|sub|dark|av player|odysee|rumble)", item["label"], re.I)
+        if item["label"] and re.search(r"(dailymotion|okru|english|multi|sub|dark|av player|odysee|rumble|vid.?hide|server)", item["label"], re.I)
     ]
     for body in probe.script_bodies:
         if re.search(r"(okru|dailymotion|player|server|ajax)", body, re.I):
@@ -194,6 +209,25 @@ def inspect(name, page_url):
     candidates = set()
     for payload in probe.payloads + probe.script_bodies:
         candidates.update(extract_urls(payload, page_url))
+
+    # Some WordPress themes expose a same-site /v/<server>/ URL in each
+    # select option. The actual player is on that mirror page, not the episode
+    # page; following only those explicitly advertised routes mirrors the
+    # provider's own resolution flow without crawling arbitrary site links.
+    mirror_pages = mirror_page_routes(probe.controls, page_url)
+    result["mirror_pages_followed"] = mirror_pages
+    for mirror_url in mirror_pages[:8]:
+        mirror = get(mirror_url, page_url)
+        if mirror["status"] != 200 or not mirror["body"]:
+            result["warnings"].append(
+                f"Advertised mirror route returned HTTP {mirror['status']}: {urlsplit(mirror_url).path}"
+            )
+            continue
+        mirror_probe = PageProbe()
+        mirror_probe.feed(mirror["body"])
+        for payload in mirror_probe.payloads + mirror_probe.script_bodies:
+            candidates.update(extract_urls(payload, mirror_url, allow_unknown=True))
+
     # DonghuaWorld labels its non-default choices "Dark Server" and "AV Player".
     # Their hostnames can change, so retain external URLs only when they are
     # explicitly attached to those labelled controls; never widen page-wide URL scraping.
