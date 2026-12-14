@@ -512,7 +512,15 @@ override suspend fun loadLinks(
             }
         }
 
-        for (embed in embedUrls) {
+        val orderedEmbeds = embedUrls.sortedWith(compareBy<String> { candidate ->
+            when {
+                candidate.contains("rumble.com", true) || candidate.contains("ok.ru", true) ||
+                    candidate.contains("odnoklassniki", true) -> 0
+                candidate.contains("dailymotion.com", true) || candidate.contains("dai.ly", true) -> 2
+                else -> 1
+            }
+        })
+        for (embed in orderedEmbeds) {
             runCatching {
                 when {
                     embed.contains("rumble.com/embed/", true) -> {
