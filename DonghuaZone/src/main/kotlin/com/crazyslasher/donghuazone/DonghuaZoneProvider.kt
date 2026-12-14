@@ -441,7 +441,7 @@ class DonghuaZoneProvider : MainAPI() {
                 for (index in 0 until urls.length()) {
                     val subtitleUrl = urls.optString(index)
                     if (subtitleUrl.startsWith("https://") || subtitleUrl.startsWith("http://")) {
-                        subtitleCallback(newSubtitleFile(label, subtitleUrl))
+                        subtitleCallback(newSubtitleFile(cleanSubtitleLabel(label), subtitleUrl))
                     }
                 }
             }
