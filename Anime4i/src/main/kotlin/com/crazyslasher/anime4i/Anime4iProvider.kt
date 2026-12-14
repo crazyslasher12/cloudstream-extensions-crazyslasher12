@@ -245,6 +245,30 @@ class Anime4iProvider : MainAPI() {
                     fixUrlNull(match.value.trimEnd(')', ',', ';', '\\'))
                         ?.takeIf { isPlayer(it) || (allowExternal && isSafeExternalPlayer(it)) }?.let(candidates::add)
                 }
+                // Side-by-side server tabs can store an encoded URL in an
+                // onclick/data payload instead of exposing it as a plain URL.
+                Regex("""(?i)(?:atob\\s*\\(\\s*['"])?([A-Za-z0-9+/_=-]{32,})""")
+                    .findAll(cleaned).forEach { encoded ->
+                        val token = encoded.groupValues[1]
+                        val payload = runCatching {
+                            String(Base64.decode(token, Base64.URL_SAFE or Base64.DEFAULT), Charsets.UTF_8)
+                        }.getOrNull()?.takeIf { it.isNotBlank() && it != token } ?: return@forEach
+                        fixUrlNull(payload.trim())?.takeIf {
+                            isPlayer(it) || (allowExternal && isSafeExternalPlayer(it))
+                        }?.let(candidates::add)
+                        val decodedDoc = Jsoup.parse(payload, base)
+                        decodedDoc.select("iframe[src],iframe[data-src],video[src],source[src],a[href]").forEach { node ->
+                            listOf("src", "data-src", "href").map { node.attr(it) }.filter { it.isNotBlank() }
+                                .mapNotNull { fixUrlNull(it) }
+                                .filter { isPlayer(it) || (allowExternal && isSafeExternalPlayer(it)) }
+                                .forEach(candidates::add)
+                        }
+                        Regex("""(?i)(?:https?:)?//[^\\s"'<>]+""").findAll(payload).forEach { match ->
+                            fixUrlNull(match.value.trimEnd(')', ',', ';'))
+                                ?.takeIf { isPlayer(it) || (allowExternal && isSafeExternalPlayer(it)) }
+                                ?.let(candidates::add)
+                        }
+                    }
             }
         }
         val selectors = "iframe,video,source,embed,object,select option,a[href],button," +
