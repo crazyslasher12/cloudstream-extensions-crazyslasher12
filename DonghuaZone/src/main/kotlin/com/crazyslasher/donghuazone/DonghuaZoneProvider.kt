@@ -488,7 +488,7 @@ class DonghuaZoneProvider : MainAPI() {
         doc.select(".mobius option, select option").forEach { server ->
             val label = server.text().ifBlank { server.attr("label") }.trim()
             val explicitlyIndonesianOnly =
-                Regex("""(?i)\\b(indo|indonesian|bahasa)\\b""").containsMatchIn(label) &&
+                Regex("""(?i)\b(indo|indonesian|bahasa)\b""").containsMatchIn(label) &&
                     !isEnglishOrMulti(label)
             if (explicitlyIndonesianOnly || !isEnglishOrMulti(label)) return@forEach
 
