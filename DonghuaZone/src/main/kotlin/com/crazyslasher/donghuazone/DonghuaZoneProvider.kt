@@ -549,6 +549,9 @@ class DonghuaZoneProvider : MainAPI() {
             ) null else scriptUrl
         }.distinct().take(3)
 
+        val endpointPattern = Regex(
+            """(?i)(?:(?:ajaxurl|playerUrl|embedUrl)\\s*[:=]\\s*|["'](?:url|endpoint)["']\\s*:\\s*)["']([^"']*(?:admin-ajax\\.php|wp-json/|/ajax/|/player/|/embed/)[^"']*)["']"""
+        )
         for (scriptUrl in scriptUrls) {
             val body = withTimeoutOrNull(1800L) {
                 runCatching { app.get(scriptUrl, referer = wrapperUrl, timeout = 6).text }.getOrNull()
@@ -559,6 +562,24 @@ class DonghuaZoneProvider : MainAPI() {
                 if (playerHosts.any { host == it || host.endsWith(".$it") } ||
                     directMediaPattern.containsMatchIn(candidate)
                 ) candidates.add(candidate)
+            }
+            // Some 9anime wrapper builds keep the actual embed behind a static
+            // same-host player/AJAX endpoint referenced by the player script.
+            for (match in endpointPattern.findAll(body).take(2)) {
+                val endpoint = absoluteUrl(match.groupValues[1], wrapperUrl) ?: continue
+                val endpointHost = runCatching { URI(endpoint).host.orEmpty().lowercase() }.getOrDefault("")
+                if (endpointHost != wrapperHost && !endpointHost.endsWith(".9anime.cx")) continue
+                if (endpoint.contains("{") || endpoint.contains("}") || endpoint.contains(36.toChar())) continue
+                val responseBody = withTimeoutOrNull(1800L) {
+                    runCatching { app.get(endpoint, referer = wrapperUrl, timeout = 6).text }.getOrNull()
+                } ?: continue
+                addDirectMedia(responseBody)
+                extractFrameUrls(responseBody, wrapperUrl).forEach { candidate ->
+                    val host = runCatching { URI(candidate).host.orEmpty().lowercase() }.getOrDefault("")
+                    if (playerHosts.any { host == it || host.endsWith(".$it") } ||
+                        directMediaPattern.containsMatchIn(candidate)
+                    ) candidates.add(candidate)
+                }
             }
         }
 
