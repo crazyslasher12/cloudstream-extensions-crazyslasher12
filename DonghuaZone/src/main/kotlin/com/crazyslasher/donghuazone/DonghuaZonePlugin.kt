@@ -3,6 +3,16 @@ package com.crazyslasher.donghuazone
 import com.lagradost.cloudstream3.extractors.Dailymotion
 import com.lagradost.cloudstream3.extractors.Geodailymotion
 import com.lagradost.cloudstream3.extractors.Odnoklassniki
+import com.lagradost.cloudstream3.extractors.Filesim
+import com.lagradost.cloudstream3.extractors.StreamSB
+import com.lagradost.cloudstream3.extractors.StreamWishExtractor
+import com.lagradost.cloudstream3.app
+import com.lagradost.cloudstream3.utils.ExtractorApi
+import com.lagradost.cloudstream3.utils.ExtractorLink
+import com.lagradost.cloudstream3.utils.ExtractorLinkType
+import com.lagradost.cloudstream3.utils.JsUnpacker
+import com.lagradost.cloudstream3.utils.Qualities
+import com.lagradost.cloudstream3.utils.newExtractorLink
 import com.lagradost.cloudstream3.plugins.CloudstreamPlugin
 import com.lagradost.cloudstream3.plugins.BasePlugin
 
@@ -15,6 +25,10 @@ class DonghuaZonePlugin : BasePlugin() {
         registerExtractorAPI(Odnoklassniki())
         registerExtractorAPI(OkRuExtractor())
         registerExtractorAPI(SiteRumbleExtractor())
+        registerExtractorAPI(Vtbe())
+        registerExtractorAPI(waaw())
+        registerExtractorAPI(wishfast())
+        registerExtractorAPI(FileMoonSx())
         registerMainAPI(DonghuaZoneProvider())
     }
 }
@@ -63,4 +77,39 @@ class SiteRumbleExtractor : com.lagradost.cloudstream3.utils.ExtractorApi() {
             ))
         }
     }
+}
+
+
+/** Custom extractors used by the proven Animexin Mobius player pattern. */
+open class Vtbe : ExtractorApi() {
+    override var name = "Vtbe"
+    override var mainUrl = "https://vtbe.to"
+    override val requiresReferer = true
+
+    override suspend fun getUrl(url: String, referer: String?): List<ExtractorLink>? {
+        val response = app.get(url, referer = mainUrl).document
+        val packed = response.selectFirst("script:containsData(function(p,a,c,k,e,d))")?.data()
+            ?: return null
+        val unpacked = JsUnpacker(packed).unpack() ?: return null
+        val stream = Regex("""sources:\\[\\{file:"(.*?)"""")
+            .find(unpacked)?.groupValues?.getOrNull(1) ?: return null
+        return listOf(newExtractorLink(name, name, stream, ExtractorLinkType.M3U8) {
+            this.referer = referer ?: ""
+            quality = Qualities.Unknown.value
+        })
+    }
+}
+
+class waaw : StreamSB() {
+    override var mainUrl = "https://waaw.to"
+}
+
+class wishfast : StreamWishExtractor() {
+    override var mainUrl = "https://wishfast.top"
+    override var name = "StreamWish"
+}
+
+class FileMoonSx : Filesim() {
+    override val mainUrl = "https://filemoon.sx"
+    override val name = "FileMoonSx"
 }
