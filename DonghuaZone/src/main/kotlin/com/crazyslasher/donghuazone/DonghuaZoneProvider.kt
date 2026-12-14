@@ -586,7 +586,7 @@ class DonghuaZoneProvider : MainAPI() {
                 val endpoint = absoluteUrl(match.groupValues[1], pageUrl) ?: continue
                 val endpointHost = runCatching { URI(endpoint).host.orEmpty().lowercase() }.getOrDefault("")
                 if (endpointHost !in allowedScriptHosts || endpoint.contains("{") ||
-                    endpoint.contains("}") || endpoint.contains('
+                    endpoint.contains("}") || endpoint.contains(36.toChar())
                 ) continue
                 ajaxProbeCount++
                 val responseBody = withTimeoutOrNull(1800L) {
