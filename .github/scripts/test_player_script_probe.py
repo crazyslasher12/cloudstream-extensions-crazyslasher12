@@ -62,6 +62,21 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertTrue(any(item["label"] == "Rumble" for item in page.controls))
         self.assertTrue(any(item["label"] == "Dark Server" for item in page.controls))
 
+    def test_follows_same_site_player_config_endpoints(self):
+        controls = [
+            {"attrs": {"data-player-config-url": "/api/player-config?episode_id=772&server_id=4498"}},
+            {"attrs": {"data-player-config-url": "https://donghuanation.com/api/player-config?server_id=2"}},
+            {"attrs": {"data-player-config-url": "https://evil.example/player-config"}},
+            {"attrs": {"data-player-config-url": "/wp-admin/admin-ajax.php"}},
+        ]
+        self.assertEqual(
+            PROBE.player_config_routes(controls, "https://donghuanation.com/watch/episode"),
+            [
+                "https://donghuanation.com/api/player-config?episode_id=772&server_id=4498",
+                "https://donghuanation.com/api/player-config?server_id=2",
+            ],
+        )
+
     def test_follows_only_advertised_same_site_mirror_routes(self):
         controls = [
             {"attrs": {"value": "/episode/v/1/"}},
