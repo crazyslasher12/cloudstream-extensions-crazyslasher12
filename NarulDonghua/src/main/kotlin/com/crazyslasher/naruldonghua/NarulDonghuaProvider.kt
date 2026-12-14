@@ -319,9 +319,15 @@ override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(S
        override val name = "Byse Jikuar"
        override val mainUrl = "https://bysejikuar.com"
       }
+      // ByseSX derives the video code from the final URL path segment.
+      // Narul's links append a human-readable slug after /d/<code>, so pass
+      // the canonical /d/<code> URL or the extractor requests the slug as ID.
+      val byseCode = Regex("""(?i)/d/([a-z0-9]+)/?""")
+       .find(embed)?.groupValues?.getOrNull(1)
+      val byseUrl = byseCode?.let { "https://bysejikuar.com/d/$it" } ?: embed
       var emitted = false
       kotlinx.coroutines.withTimeoutOrNull(25_000L) {
-       byse.getUrl(embed, start, subtitleCallback) {
+       byse.getUrl(byseUrl, start, subtitleCallback) {
         emitted = true
         callback(it)
        }
