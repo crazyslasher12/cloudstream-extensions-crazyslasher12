@@ -567,7 +567,15 @@ override suspend fun loadLinks(
         }
 
         var found = false
-        for (candidate in candidates) {
+        val orderedCandidates = candidates.sortedWith(compareBy<String> { candidate ->
+            when {
+                candidate.contains("ok.ru", true) || candidate.contains("odnoklassniki", true) ||
+                    candidate.contains("rumble.com", true) || candidate.contains("bysejikuar.com", true) -> 0
+                candidate.contains("dailymotion.com", true) || candidate.contains("dai.ly", true) -> 2
+                else -> 1
+            }
+        })
+        for (candidate in orderedCandidates) {
             val lower = candidate.lowercase()
             val directType = when {
                 Regex("""\.m3u8(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.M3U8
