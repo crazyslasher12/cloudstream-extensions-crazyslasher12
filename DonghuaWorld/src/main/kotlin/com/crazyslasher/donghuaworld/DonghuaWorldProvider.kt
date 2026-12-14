@@ -490,7 +490,7 @@ private suspend fun collectNestedPlayerMirrors(
   val discovered=linkedSetOf<String>()
   val visited=linkedSetOf<String>()
   suspend fun visit(current:String,referer:String,depth:Int){
-   if(depth>maxDepth || !visited.add(current)) return
+   if(depth>maxDepth || visited.size>=16 || !visited.add(current)) return
    val response=runCatching { app.get(current,referer=referer,timeout=8) }.getOrNull() ?: return
    val html=response.text
    val doc=runCatching { org.jsoup.Jsoup.parse(html,current) }.getOrNull() ?: return
@@ -516,7 +516,7 @@ private suspend fun collectNestedPlayerMirrors(
      }
     }
    }
-   childFrames.take(8).forEach { child ->
+   childFrames.take(4).forEach { child ->
     if(child.contains("odysee.com",true)||child.contains("lbry.tv",true)){
      discovered.add(child)
     } else if(depth<maxDepth) {
@@ -630,7 +630,7 @@ private suspend fun collectNestedPlayerMirrors(
    !candidate.contains("odysee.com",true) && !candidate.contains("lbry.tv",true) &&
     !candidate.contains("dailymotion.com",true) && !candidate.contains("dai.ly",true) &&
     !candidate.contains("rumble.com",true) && !candidate.contains("ok.ru",true)
-  }.take(12)
+  }.take(4)
   for(wrapper in wrapperCandidates){
    runCatching {
     mirrors.addAll(collectNestedPlayerMirrors(wrapper,u))
