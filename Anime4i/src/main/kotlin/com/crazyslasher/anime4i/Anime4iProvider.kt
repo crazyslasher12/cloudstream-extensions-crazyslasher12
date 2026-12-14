@@ -423,7 +423,15 @@ class Anime4iProvider : MainAPI() {
         }
 
         var found = false
-        for (embed in candidates) runCatching {
+        // Probe the known-good mirror first; dead Dailymotion must not delay OK.ru.
+        val orderedCandidates = candidates.sortedWith(compareBy<String> {
+            when {
+                it.contains("ok.ru", true) || it.contains("odnoklassniki", true) -> 0
+                it.contains("dailymotion", true) || it.contains("dai.ly", true) -> 2
+                else -> 1
+            }
+        })
+        for (embed in orderedCandidates) runCatching {
             val lowerEmbed = embed.lowercase()
             if (lowerEmbed.contains("ok.ru") || lowerEmbed.contains("odnoklassniki")) {
                 found = loadOkRuLinks(
@@ -507,19 +515,9 @@ class Anime4iProvider : MainAPI() {
                     } else false
                 }.getOrDefault(false)
                 if (metadataLoaded) found = true
-                if (!metadataLoaded) {
-                    // Try the canonical video URL and the original Geo player URL.
-                    // A mirror may expose one form to extractors while rejecting the other.
-                    for (fallbackUrl in linkedSetOf(canonicalUrl, embed)) {
-                        if (loadExtractorWithEmission(
-                                fallbackUrl, referer = pageUrl,
-                                subtitleCallback = subtitleCallback
-                            ) { callback(it) }) {
-                            found = true
-                            break
-                        }
-                    }
-                }
+                // Metadata is the availability probe. If it has no playable HLS
+                // stream, skip this dead Geo wrapper rather than waiting on a generic
+                // extractor; continue to the next discovered mirror.
                 return@runCatching
             }
             val directType = when {
