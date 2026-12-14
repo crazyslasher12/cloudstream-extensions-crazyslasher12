@@ -6,6 +6,7 @@ HTTP 200 embed is playable. It reports the source page, discovered player hosts,
 and whether Dailymotion metadata actually exposes an HLS stream.
 """
 from __future__ import annotations
+import base64
 import json
 import re
 import sys
@@ -109,17 +110,27 @@ def is_player(url):
 
 def extract_urls(payload, base):
     normalized = unescape(payload).replace(r"\/", "/").replace(r"\u002F", "/").replace(r"\x2F", "/")
-    found = []
-    for match in URL_PATTERN.finditer(normalized):
-        value = match.group(0).rstrip("),;]")
+    scan_texts = [normalized]
+    # Some server tabs store an entire iframe document as a Base64 value attribute.
+    for token in re.findall(r"(?i)[A-Za-z0-9+/_=-]{32,}", normalized):
         try:
-            absolute = urljoin(base, value)
-        except ValueError:
+            padded = token + "=" * ((4 - len(token) % 4) % 4)
+            decoded = base64.urlsafe_b64decode(padded).decode("utf-8", "replace")
+            if "<iframe" in decoded.lower() or "http" in decoded.lower():
+                scan_texts.append(decoded.replace(r"\/", "/"))
+        except (ValueError, UnicodeError):
             continue
-        if is_player(absolute):
-            found.append(absolute)
+    found = []
+    for text in scan_texts:
+        for match in URL_PATTERN.finditer(text):
+            value = match.group(0).rstrip("),;]")
+            try:
+                absolute = urljoin(base, value)
+            except ValueError:
+                continue
+            if is_player(absolute):
+                found.append(absolute)
     return found
-
 
 def inspect(name, page_url):
     page = get(page_url)
