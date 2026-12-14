@@ -78,7 +78,7 @@ class PageProbe(HTMLParser):
         if self._control_stack and self._control_stack[-1]["tag"] == tag:
             control = self._control_stack.pop()
             label = " ".join(" ".join(control["parts"]).split())
-            self.controls.append({"label": label, "attrs": control["attrs"]})
+            self.controls.append({"label": label, "tag": tag, "attrs": control["attrs"]})
 
 
 def get(url, referer=None):
@@ -140,6 +140,7 @@ def inspect(name, page_url):
     result["control_details"] = [
         {
             "label": item["label"],
+            "tag": item["tag"],
             "attrs": {
                 key: value for key, value in item["attrs"].items()
                 if key in ("id", "class", "onclick", "href", "value", "aria-controls", "data-target")
