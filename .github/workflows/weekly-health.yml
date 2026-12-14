@@ -2,7 +2,7 @@ name: Weekly extension and website health check
 
 on:
   push:
-    branches: [main]
+    branches: [main, cloudstream-2.0]
     paths:
       - ".github/workflows/weekly-health.yml"
       - "**/src/main/**"
