@@ -117,6 +117,21 @@ class PlayerScriptProbeTests(unittest.TestCase):
         )
         self.assertEqual(found, ["https://xianxiaplayer.online/embed/abc"])
 
+    def test_preserves_signed_odysee_embed_parameters(self):
+        candidate = (
+            "https://odysee.com/$/embed/%40channel%3A9/video"
+            "?signature=signed-value&signature_ts=12345&r=region"
+        )
+        self.assertEqual(
+            PROBE.odysee_request_params(candidate),
+            {
+                "uri": "lbry://@channel:9/video",
+                "signature": "signed-value",
+                "signature_ts": "12345",
+                "r": "region",
+            },
+        )
+
     def test_counts_rumble_hls_variants_from_embed_metadata(self):
         body = """{
           "ua": {"hls": {
