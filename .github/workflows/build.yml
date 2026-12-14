@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: cloudstream-build-v3
+  group: cloudstream-build-v3-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
