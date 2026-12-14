@@ -9,6 +9,7 @@ import org.jsoup.nodes.Element
 import org.jsoup.parser.Parser
 import java.net.URI
 import java.net.URLEncoder
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -542,6 +543,61 @@ class DonghuaZoneProvider : MainAPI() {
                     if (supportedPlayerHosts.any { host.contains(it) }) candidates.add(candidate)
                 }
             }
+        }
+
+        // Some Blogger themes load server-switching logic from external scripts.
+        // Limit requests to player-related scripts on Blogger's own infrastructure
+        // or the provider host; never crawl arbitrary third-party script URLs.
+        val allowedScriptHosts = setOf(
+            URI(mainUrl).host.lowercase(), "www.blogger.com",
+            "blogger.googleusercontent.com", "www.gstatic.com"
+        )
+        val externalPlayerScripts = doc.select("script[src]").mapNotNull { script ->
+            val scriptUrl = absoluteUrl(script.attr("src"), pageUrl) ?: return@mapNotNull null
+            val uri = runCatching { URI(scriptUrl) }.getOrNull() ?: return@mapNotNull null
+            if (uri.host.orEmpty().lowercase() !in allowedScriptHosts ||
+                !Regex("""(?i)(player|video|embed|server|theme|custom|widget|main|ajax)""")
+                    .containsMatchIn(uri.path.orEmpty())
+            ) return@mapNotNull null
+            scriptUrl
+        }.distinct().take(6)
+
+        var ajaxProbeCount = 0
+        for (scriptUrl in externalPlayerScripts) {
+            val body = withTimeoutOrNull(2500L) {
+                runCatching { app.get(scriptUrl, referer = pageUrl).text }.getOrNull()
+            } ?: continue
+            if (!Regex("""(?i)(player|server|mirror|embed|iframe|english|multi|dailymotion|ok\.ru|rumble|ajax)""")
+                    .containsMatchIn(body)
+            ) continue
+
+            extractFrameUrls(body, pageUrl).forEach { candidate ->
+                val host = runCatching { URI(candidate).host.orEmpty().lowercase() }.getOrDefault("")
+                if (supportedPlayerHosts.any { host.contains(it) }) candidates.add(candidate)
+            }
+
+            // Probe only literal GET endpoints configured by the player script.
+            // Do not invent parameters for dynamic AJAX/POST calls.
+            val endpointPattern = Regex(
+                """(?i)(?:(?:ajaxurl|playerUrl|embedUrl)\s*[:=]\s*|["'](?:url|endpoint)["']\s*:\s*)["']([^"']*(?:/feeds/|/ajax/|/player/|/embed/|/wp-json/)[^"']*)["']"""
+            )
+            for (match in endpointPattern.findAll(body).take(3)) {
+                if (ajaxProbeCount >= 3) break
+                val endpoint = absoluteUrl(match.groupValues[1], pageUrl) ?: continue
+                val endpointHost = runCatching { URI(endpoint).host.orEmpty().lowercase() }.getOrDefault("")
+                if (endpointHost !in allowedScriptHosts || endpoint.contains("{") ||
+                    endpoint.contains("}") || endpoint.contains("$")
+                ) continue
+                ajaxProbeCount++
+                val responseBody = withTimeoutOrNull(1800L) {
+                    runCatching { app.get(endpoint, referer = pageUrl).text }.getOrNull()
+                } ?: continue
+                extractFrameUrls(responseBody, pageUrl).forEach { candidate ->
+                    val host = runCatching { URI(candidate).host.orEmpty().lowercase() }.getOrDefault("")
+                    if (supportedPlayerHosts.any { host.contains(it) }) candidates.add(candidate)
+                }
+            }
+            if (ajaxProbeCount >= 3) break
         }
 
         // Some versions store the chosen English/Multi player in a named tab panel.
