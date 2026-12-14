@@ -551,7 +551,7 @@ class DonghuaZoneProvider : MainAPI() {
 
         val wrapperHost = runCatching { URI(wrapperUrl).host.orEmpty().lowercase() }.getOrDefault("")
         val endpointPattern = Regex(
-            """(?i)(?:(?:ajaxurl|playerUrl|embedUrl)\s*[:=]\s*|["'](?:url|endpoint)["']\s*:\s*)["']([^']*(?:admin-ajax\.php|wp-json/|/ajax/|/player/|/embed/)[^']*)["']"""
+            """(?i)(?:(?:ajaxurl|playerUrl|embedUrl)\s*[:=]\s*|["'](?:url|endpoint)["']\s*:\s*)["']([^"']*(?:admin-ajax\.php|wp-json/|/ajax/|/player/|/embed/)[^"']*)["']"""
         )
         for (scriptUrl in scriptUrls) {
             val body = withTimeoutOrNull(1800L) {
