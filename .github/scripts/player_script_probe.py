@@ -204,7 +204,7 @@ def player_config_candidates(body, base):
         found.add(f"https://geo.dailymotion.com/player/{player_id}.html?video={video_id}")
     raw_embed = str(config.get("embed_url", "")).strip()
     if raw_embed:
-        absolute = urljoin(base, unescape(raw_embed).replace(r"\\/", "/"))
+        absolute = urljoin(base, unescape(raw_embed).replace("\\/", "/"))
         if "/stream/embed/" in absolute:
             token = absolute.split("/stream/embed/", 1)[1].split("?", 1)[0].strip("/")
             try:
