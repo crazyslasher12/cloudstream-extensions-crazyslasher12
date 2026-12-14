@@ -24,6 +24,7 @@ SOURCES = [
     {"name":"MisterDonghua","home":"https://misterdonghua.com/","sample":"https://misterdonghua.com/shrouding-the-heavens-episode-193-mister-donghua/"},
     {"name":"MyDonghua","home":"https://mydonghua.com/","sample":"https://mydonghua.com/watch/a-record-of-a-mortals-journey-to-immortality.html/204"},
     {"name":"NarulDonghua","home":"https://naruldonghua.com/","sample":"https://naruldonghua.com/perfect-world/"},
+    {"name":"XiaoBhai","home":"https://xiaobhaidonghua.com/","sample":"https://xiaobhaidonghua.com/martial-master-episode-717-subtitle-multi/"},
 ]
 UA = "Mozilla/5.0 (compatible; CloudStreamSourceHealth/1.0; +https://github.com/crazyslasher12/cloudstream-extensions-crazyslasher12)"
 PLAYER = re.compile(r"dailymotion|rumble|youtube|ok\.ru|vidhide|streamwish|mp4upload|streamtape|odysee|xianxia|myplayer|player-config|megaplay|gogoanime|gogoplay|gogo|embed", re.I)
