@@ -469,6 +469,137 @@ class DonghuaZoneProvider : MainAPI() {
     }
 
 
+    /**
+     * The site's Multi Sub button points at a 9anime wrapper, not a media
+     * host. Resolve that wrapper one layer deeper and return the actual media
+     * URL (or hand a supported nested player to CloudStream's extractor).
+     */
+    private suspend fun resolveNineAnimeWrapper(
+        wrapperUrl: String,
+        episodeUrl: String,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit
+    ): Boolean {
+        val response = runCatching {
+            app.get(wrapperUrl, referer = episodeUrl, timeout = 12)
+        }.getOrNull() ?: return false
+        val html = response.text
+        if (html.isBlank()) return false
+
+        val doc = Jsoup.parse(html, wrapperUrl)
+        val candidates = linkedSetOf<String>()
+        val playerHosts = listOf(
+            "dailymotion.com", "dai.ly", "ok.ru", "odnoklassniki", "rumble.com",
+            "odysee.com", "lbry.tv", "filemoon", "streamwish", "streamtape",
+            "vidhide", "vidmoly", "filelions", "mp4upload", "dood", "mixdrop",
+            "voe.sx", "streamsb", "streamhub", "gdriveplayer", "uqload",
+            "vidplay", "mycloud", "vidguard", "streamruby", "streamup",
+            "streamvid", "upstream", "streamtape", "streamwish"
+        )
+        val directMediaPattern = Regex(
+            """(?i)(?:https?:)?//[^\\s"'<>\\\\]+?\\.(?:m3u8|mp4|m4v|webm|mpd)(?:\\?[^\\s"'<>\\\\]*)?"""
+        )
+
+        fun addDirectMedia(source: String) {
+            val normalized = source.replace("\\\\/", "/").replace("\\\\u002F", "/")
+            directMediaPattern.findAll(normalized).forEach { match ->
+                val raw = match.value.trimEnd(')', ']', '}', ',', ';')
+                absoluteUrl(raw, wrapperUrl)?.let { candidates.add(it) }
+            }
+        }
+
+        doc.select(
+            "iframe[src],iframe[data-src],iframe[data-lazy-src],video[src]," +
+                "video source[src],source[src],embed[src],object[data]," +
+                "meta[property=og:video],meta[name=twitter:player:stream]"
+        ).forEach { element ->
+            listOf("src", "data-src", "data-lazy-src", "data", "content")
+                .map { element.attr(it).trim() }
+                .filter { it.isNotBlank() }
+                .forEach { raw ->
+                    absoluteUrl(raw, wrapperUrl)?.let { candidates.add(it) }
+                    addDirectMedia(raw)
+                }
+        }
+
+        // The wrapper can keep its media manifest in an inline player config.
+        doc.select("script").forEach { script ->
+            val body = script.data().ifBlank { script.html() }
+            addDirectMedia(body)
+            extractFrameUrls(body, wrapperUrl).forEach { candidate ->
+                val host = runCatching { URI(candidate).host.orEmpty().lowercase() }.getOrDefault("")
+                if (playerHosts.any { host == it || host.endsWith(".$it") } ||
+                    directMediaPattern.containsMatchIn(candidate)
+                ) candidates.add(candidate)
+            }
+        }
+
+        // A small, bounded set of player scripts is enough to catch configs
+        // that are assembled outside the document without crawling the site.
+        val scriptUrls = doc.select("script[src]").mapNotNull { script ->
+            val scriptUrl = absoluteUrl(script.attr("src"), wrapperUrl) ?: return@mapNotNull null
+            val host = runCatching { URI(scriptUrl).host.orEmpty().lowercase() }.getOrDefault("")
+            val wrapperHost = runCatching { URI(wrapperUrl).host.orEmpty().lowercase() }.getOrDefault("")
+            if (host != wrapperHost ||
+                !Regex("(?i)(player|video|embed|source|stream)").containsMatchIn(scriptUrl)
+            ) null else scriptUrl
+        }.distinct().take(3)
+
+        for (scriptUrl in scriptUrls) {
+            val body = withTimeoutOrNull(1800L) {
+                runCatching { app.get(scriptUrl, referer = wrapperUrl, timeout = 6).text }.getOrNull()
+            } ?: continue
+            addDirectMedia(body)
+            extractFrameUrls(body, wrapperUrl).forEach { candidate ->
+                val host = runCatching { URI(candidate).host.orEmpty().lowercase() }.getOrDefault("")
+                if (playerHosts.any { host == it || host.endsWith(".$it") } ||
+                    directMediaPattern.containsMatchIn(candidate)
+                ) candidates.add(candidate)
+            }
+        }
+
+        var found = false
+        for (candidate in candidates) {
+            val host = runCatching { URI(candidate).host.orEmpty().lowercase() }.getOrDefault("")
+            if (host.isBlank() || host.contains("9anime") || host.contains("doubleclick") ||
+                host.contains("googlesyndication") || host.contains("google-analytics")
+            ) continue
+
+            val lower = candidate.lowercase()
+            val directType = when {
+                Regex("""\\.m3u8(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.M3U8
+                Regex("""\\.(?:mp4|m4v|webm)(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.VIDEO
+                else -> null
+            }
+            if (directType != null) {
+                callback(newExtractorLink(name, "Multi Sub · 9anime", candidate, directType) {
+                    referer = wrapperUrl
+                    headers = mapOf("Referer" to wrapperUrl)
+                    quality = Qualities.Unknown.value
+                })
+                found = true
+                continue
+            }
+
+            val supportedPlayer = playerHosts.any { host == it || host.endsWith(".$it") }
+            if (!supportedPlayer) continue
+
+            val resolved = when {
+                candidate.contains("dailymotion.com", true) || candidate.contains("dai.ly", true) ->
+                    loadDailymotionLinks(candidate, subtitleCallback, callback)
+                else -> loadExtractorWithEmission(candidate, referer = wrapperUrl, subtitleCallback) { link ->
+                    callback(newExtractorLink(name, "Multi Sub · ${link.name}", link.url, link.type) {
+                        referer = link.referer
+                        headers = link.headers
+                        quality = link.quality
+                    })
+                }
+            }
+            found = resolved || found
+        }
+        return found
+    }
+
     override suspend fun loadLinks(
         data: String,
         isCasting: Boolean,
@@ -737,10 +868,16 @@ class DonghuaZoneProvider : MainAPI() {
         for (embed in candidates) {
             try {
                 val embedHost = runCatching { URI(embed).host.orEmpty().lowercase() }.getOrDefault("")
-                // Reject unrelated catalogue/streaming sites accidentally embedded
-                // by theme widgets (notably 9anime); only resolve real player hosts.
+                // Multi Sub is advertised as a 9anime wrapper. Follow that
+                // page to its real media/player source instead of returning the
+                // wrapper or silently discarding the site's selected server.
                 if (embedHost.contains("9anime") || embedHost.endsWith(".9animetv.to") ||
-                    embedHost == "9animetv.to") continue
+                    embedHost == "9animetv.to"
+                ) {
+                    val resolved = resolveNineAnimeWrapper(embed, pageUrl, subtitleCallback, callback)
+                    found = resolved || found
+                    continue
+                }
                 val lower = embed.lowercase()
                 val directType = when {
                     Regex("""\.m3u8(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.M3U8
