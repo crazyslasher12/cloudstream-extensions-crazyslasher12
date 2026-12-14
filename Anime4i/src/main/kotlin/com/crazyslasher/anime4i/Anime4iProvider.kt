@@ -210,6 +210,9 @@ class Anime4iProvider : MainAPI() {
         ).find(candidate)?.groupValues?.getOrNull(1)
         val attempts = linkedSetOf(candidate)
         if (!videoId.isNullOrBlank()) {
+            // Resolve the server's public media metadata first; this avoids
+            // depending solely on extractor URL matching for the live mirror.
+            if (loadOkRuMetadataLinks(videoId, pageUrl, callback)) return true
             // OK.ru exposes both watch-page and embed-page forms. Try both
             // explicitly so a site-side player wrapper cannot hide the mirror.
             attempts.add("https://ok.ru/videoembed/$videoId")
