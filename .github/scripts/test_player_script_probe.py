@@ -157,6 +157,16 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertEqual(summary["source_count"], 2)
         self.assertEqual(summary["track_count"], 1)
         self.assertEqual(summary["stream_hosts"], ["cdn.example"])
+        self.assertEqual(
+            PROBE.xianxia_stream_urls(json.dumps({
+                "data": {"sources": [
+                    {"src": "https://cdn.example/video.m3u8"},
+                    {"src": "https://cdn.example/video.m3u8"},
+                    {"src": "/relative/stream.m3u8"},
+                ]}
+            })),
+            ["https://cdn.example/video.m3u8"],
+        )
 
     def test_preserves_signed_odysee_embed_parameters(self):
         candidate = (
