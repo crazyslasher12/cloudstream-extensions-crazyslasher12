@@ -378,6 +378,24 @@ class DonghuaZoneProvider : MainAPI() {
             absoluteUrl(match.value.trimEnd(')', ';', ','), base)?.let { urls.add(it) }
         }
 
+
+        // Decode individual base64 tokens used by Blogger onclick/data payloads.
+        Regex("""(?i)(?:atob\\s*\\(\\s*['"])?([A-Za-z0-9+/_=-]{32,})""")
+            .findAll(normalized).forEach { encoded ->
+                val payload = decodeBase64(encoded.groupValues[1]) ?: return@forEach
+                val decodedDoc = Jsoup.parse(payload, base)
+                decodedDoc.select("iframe[src],iframe[data-src],video[src],video source[src],source[src],a[href]").forEach { node ->
+                    listOf("src", "data-src", "href").map { node.attr(it) }
+                        .filter { it.isNotBlank() }.forEach { value ->
+                            absoluteUrl(value, base)?.let { urls.add(it) }
+                        }
+                }
+                Regex("""(?:https?:)?//[^\\s"'<>]+""").findAll(payload).forEach { match ->
+                    absoluteUrl(match.value.trimEnd(')', ';', ','), base)?.let { urls.add(it) }
+                }
+                absoluteUrl(payload.trim(), base)?.let { urls.add(it) }
+            }
+
         val direct = raw.trim()
         if (direct.startsWith("http://") || direct.startsWith("https://") || direct.startsWith("//")) {
             absoluteUrl(direct, base)?.let { urls.add(it) }
@@ -509,7 +527,10 @@ class DonghuaZoneProvider : MainAPI() {
         doc.select("script").forEach { script ->
             val body = script.data().ifBlank { script.html() }
                 .replace("\\/", "/").replace("\\u002F", "/")
-            if (Regex("(?i)english|multi").containsMatchIn(body)) {
+            val playerConfigScript = Regex(
+                "(?i)english|multi|player|server|mirror|embed|iframe|okru|dailymotion|atob"
+            ).containsMatchIn(body)
+            if (playerConfigScript) {
                 extractFrameUrls(body, pageUrl).forEach { candidate ->
                     val host = runCatching { URI(candidate).host.orEmpty().lowercase() }.getOrDefault("")
                     if (supportedPlayerHosts.any { host.contains(it) }) candidates.add(candidate)
