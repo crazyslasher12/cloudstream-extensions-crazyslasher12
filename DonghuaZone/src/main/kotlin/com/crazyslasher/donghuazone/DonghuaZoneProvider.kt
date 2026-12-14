@@ -542,7 +542,7 @@ class DonghuaZoneProvider : MainAPI() {
             val token = tokens.getOrNull(index).orEmpty()
             if (token.isEmpty()) continue
             val key = tokenName(index)
-            decoded = decoded.replace(Regex("""\b\${Regex.escape(key)}\b"""), token)
+            decoded = decoded.replace(Regex("""\b${Regex.escape(key)}\b"""), token)
         }
         return decoded
     }
