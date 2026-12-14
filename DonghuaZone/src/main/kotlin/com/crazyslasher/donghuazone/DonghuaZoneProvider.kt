@@ -508,8 +508,14 @@ class DonghuaZoneProvider : MainAPI() {
                 label.contains("multi", true) || label.contains("sub", true)) {
                 hasLanguageControls = true
             }
-            if (!isEnglishOrMulti(label)) continue
-            foundLanguageChoices = true
+            // Keep English and Multi choices, but do not discard neutral server
+            // buttons (for example "Server 2" or "Odyssey") before inspecting
+            // their payload. Explicit Indo-only choices remain excluded.
+            val explicitlyIndonesianOnly =
+                Regex("""(?i)\\b(indo|indonesian|bahasa)\\b""").containsMatchIn(label) &&
+                    !isEnglishOrMulti(label)
+            if (explicitlyIndonesianOnly) continue
+            if (isEnglishOrMulti(label)) foundLanguageChoices = true
 
             val payloads = (listOf(
                 "value", "data-src", "data-url", "data-embed", "data-player",
@@ -649,26 +655,21 @@ class DonghuaZoneProvider : MainAPI() {
             }
         }
 
-        // Some Blogger buttons only switch the initially rendered iframe. If their
-        // payload is unavailable, use the source's own player/content iframe.
-        // Multi Sub is the first/default side-by-side player on the current
-        // DonghuaZone episode page. Some Blogger themes keep its iframe in the
-        // shared player container instead of the button payload or named tab panel.
-        // Always inspect that rendered player when English/Multi controls exist,
-        // while still filtering to recognised video hosts.
-        if (hasLanguageControls && foundLanguageChoices) {
-            doc.select(
-                "#player iframe[src], #player iframe[data-src], #player iframe[data-lazy-src], " +
-                    ".player iframe[src], .player iframe[data-src], .player iframe[data-lazy-src], " +
-                    ".post-body iframe[src], .post-body iframe[data-src], .post-body iframe[data-lazy-src], " +
-                    ".entry-content iframe[src], .entry-content iframe[data-src], .entry-content iframe[data-lazy-src]"
-            ).filterNot { it.isPlayerNoise() }.forEach { frame ->
-                val raw = frame.attr("src").ifBlank { frame.attr("data-src") }
-                    .ifBlank { frame.attr("data-lazy-src") }
-                val candidate = absoluteUrl(raw, pageUrl) ?: return@forEach
-                val host = runCatching { URI(candidate).host.orEmpty().lowercase() }.getOrDefault("")
-                if (supportedPlayerHosts.any { host.contains(it) }) candidates.add(candidate)
-            }
+        // Always inspect the rendered player iframe, even when the page also
+        // has language tabs or server buttons. Some themes expose the alternate
+        // servers only after a tab click, while the initial iframe is the only
+        // source present in static HTML. A failed/default player must not hide it.
+        doc.select(
+            "#player iframe[src], #player iframe[data-src], #player iframe[data-lazy-src], " +
+                ".player iframe[src], .player iframe[data-src], .player iframe[data-lazy-src], " +
+                ".post-body iframe[src], .post-body iframe[data-src], .post-body iframe[data-lazy-src], " +
+                ".entry-content iframe[src], .entry-content iframe[data-src], .entry-content iframe[data-lazy-src]"
+        ).filterNot { it.isPlayerNoise() }.forEach { frame ->
+            val raw = frame.attr("src").ifBlank { frame.attr("data-src") }
+                .ifBlank { frame.attr("data-lazy-src") }
+            val candidate = absoluteUrl(raw, pageUrl) ?: return@forEach
+            val host = runCatching { URI(candidate).host.orEmpty().lowercase() }.getOrDefault("")
+            if (supportedPlayerHosts.any { host.contains(it) }) candidates.add(candidate)
         }
 
         // If language-specific controls yielded no usable embed, fall back to the
