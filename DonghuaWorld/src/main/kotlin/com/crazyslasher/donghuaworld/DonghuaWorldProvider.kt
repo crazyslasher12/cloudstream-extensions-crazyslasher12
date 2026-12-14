@@ -598,7 +598,7 @@ private suspend fun collectNestedPlayerMirrors(
    val nume=node.attr("data-nume").ifBlank { node.attr("data-server") }
     .ifBlank { context.attr("data-nume").ifBlank { context.attr("data-server") } }
     .ifBlank { optionValue }
-   val type=node.attr("data-type").ifBlank { context.attr("data-type") }.ifBlank { "movie" }
+   val type=node.attr("data-type").ifBlank { context.attr("data-type") }.ifBlank { if (runCatching { val path=URI(u).path.orEmpty(); path.contains("-episode-",true) || path.contains("/episode/",true) || path.contains("/series/",true) }.getOrDefault(false)) "tv" else "movie" }
    val nodeNonce=node.attr("data-nonce").ifBlank { context.attr("data-nonce") }.ifBlank { nonce }
    val candidateValues=listOf(post,nume,node.attr("data-player"),node.attr("data-server"),optionValue,context.attr("data-player"),context.attr("data-server"))
       candidateValues.filter { it.isNotBlank() }.forEach { mirrors.addAll(findUrls(it,u)) }
