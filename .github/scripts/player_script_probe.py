@@ -38,7 +38,7 @@ SOURCES = (
     ("ChineseAnimeTV", "https://chineseanimetv.com/watch/a-good-day-to-ascend-episode-24"),
     ("DonghuaNation", "https://donghuanation.com/watch/martial-universe-season-7-episode-5"),
     ("DonghuaWorld", "https://donghuaworld.live/beyond-times-gaze-episode-52/"),
-    ("DonghuaZone", "https://www.donghuazone.com/2026/11/beyond-times-gaze-episode-48-4k-indo.html"),
+    ("DonghuaZone", "https://www.donghuazone.com/2026/12/beyond-times-gaze-episode-52-4k-indo.html"),
     ("LMAnime", "https://lmanime.com/jade-dynasty-episode-96/"),
     ("MisterDonghua", "https://misterdonghua.com/shrouding-the-heavens-episode-193-mister-donghua/"),
     ("MyDonghua", "https://mydonghua.com/watch/a-record-of-a-mortals-journey-to-immortality.html/204"),
