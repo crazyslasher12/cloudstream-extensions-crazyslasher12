@@ -177,9 +177,9 @@ jobs:
                "feed", r"<entry>", 2),
               ("DonghuaZone Atom feed pagination", "https://www.donghuazone.com/feeds/posts/default?alt=atom&orderby=published&max-results=20&start-index=2",
                "feed", r"<entry>", 1),
-              ("DonghuaZone English/Multi player controls", "https://www.donghuazone.com/2026/09/battle-through-heavens-season-5-episode_0199801964.html",
+              ("DonghuaZone English/Multi player controls", "https://www.donghuazone.com/2026/12/beyond-times-gaze-episode-52-4k-indo.html",
                "controls", r"(?:english|eng|multi).*sub", 1),
-              ("DonghuaZone English/Multi player embed payload", "https://www.donghuazone.com/2026/09/battle-through-heavens-season-5-episode_0199801964.html",
+              ("DonghuaZone English/Multi player embed payload", "https://www.donghuazone.com/2026/12/beyond-times-gaze-episode-52-4k-indo.html",
                "control_embeds", r"(?:dailymotion|youtube|rumble|ok\\.ru|streamwish|vidhide)", 1),
           ]
 
@@ -217,8 +217,9 @@ jobs:
                   values = (probe.hrefs if mode == "href" else
                             probe.player_configs if mode == "player" else
                             probe.controls if mode == "controls" else
-                            [attrs.get("onclick", "") for label, attrs in probe.control_payloads
-                             if re.search(r"(?:english|eng|multi).*sub", label, re.I)] if mode == "control_embeds" else
+                            [payload for label, attrs in probe.control_payloads
+                             if re.search(r"(?:english|eng|multi).*sub", label, re.I)
+                             for payload in attrs.values() if payload] if mode == "control_embeds" else
                             probe.embeds)
                   count = sum(1 for value in values if re.search(pattern, value, re.I))
                   if mode == "control_embeds":
