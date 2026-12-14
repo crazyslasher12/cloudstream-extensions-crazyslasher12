@@ -8,10 +8,6 @@ import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import org.jsoup.parser.Parser
 import java.net.URI
-import java.net.URLDecoder
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.RequestBody.Companion.toRequestBody
-import kotlinx.coroutines.delay
 import java.net.URLEncoder
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.async
@@ -473,85 +469,6 @@ class DonghuaZoneProvider : MainAPI() {
     }
 
 
-    private suspend fun loadOdyseeLinks(
-        candidate: String,
-        callback: (ExtractorLink) -> Unit
-    ): Boolean {
-        val rawPath = runCatching { URI(candidate).rawPath.orEmpty() }.getOrDefault("")
-        val embedPath = rawPath.substringAfter("/embed/", "")
-        if (embedPath.isBlank()) return false
-        val claimPath = runCatching { URLDecoder.decode(embedPath, "UTF-8") }
-            .getOrDefault(embedPath).trim('/')
-        if (!claimPath.startsWith("@") || !claimPath.contains("/")) return false
-
-        val queryParams = runCatching {
-            URI(candidate).rawQuery.orEmpty().split("&").mapNotNull { part ->
-                val key = part.substringBefore("=")
-                val value = part.substringAfter("=", "")
-                if (key.isBlank()) null else
-                    URLDecoder.decode(key, "UTF-8") to URLDecoder.decode(value, "UTF-8")
-            }.toMap()
-        }.getOrDefault(emptyMap())
-
-        val apiParams = JSONObject().put("uri", "lbry://$claimPath")
-        listOf("signature", "signature_ts", "r").forEach { key ->
-            queryParams[key]?.takeIf { it.isNotBlank() }?.let { apiParams.put(key, it) }
-        }
-        val endpoint = "https://api.na-backend.odysee.com/api/v1/proxy?m=get"
-        val payload = JSONObject().apply {
-            put("jsonrpc", "2.0")
-            put("method", "get")
-            put("params", apiParams)
-            put("id", 1)
-        }.toString()
-        val apiHeaders = mapOf(
-            "Accept" to "application/json",
-            "User-Agent" to "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36",
-            "Origin" to "https://odysee.com",
-            "Referer" to "https://odysee.com/",
-            "X-Requested-With" to "XMLHttpRequest"
-        )
-
-        var result: JSONObject? = null
-        for (attempt in 0 until 2) {
-            val response = runCatching {
-                app.post(
-                    endpoint,
-                    requestBody = payload.toRequestBody("application/json-rpc".toMediaType()),
-                    headers = apiHeaders,
-                    timeout = 12
-                )
-            }.getOrNull()
-            if (response != null) {
-                val body = runCatching { response.text }.getOrDefault("")
-                val parsed = runCatching { JSONObject(body) }.getOrNull()
-                result = parsed?.optJSONObject("result") ?: parsed?.optJSONObject("data")
-                if (result != null) break
-                val retryable = response.code == 429 || response.code in 500..599
-                if (!retryable) return false
-                if (attempt < 1) {
-                    val retryAfter = response.headers["Retry-After"]?.toLongOrNull()?.times(1000L)
-                    delay((retryAfter ?: (750L shl attempt)).coerceIn(500L, 1500L))
-                }
-            } else if (attempt < 1) {
-                delay(500L shl attempt)
-            }
-        }
-
-        val stream = result?.optString("streaming_url")?.takeIf {
-            (it.startsWith("https://") || it.startsWith("http://")) &&
-                runCatching { URI(it).host.orEmpty().isNotBlank() }.getOrDefault(false)
-        } ?: return false
-        val type = if (stream.contains(".m3u8", true))
-            ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
-        callback(newExtractorLink(name, "Odysee", stream, type) {
-            referer = candidate
-            headers = mapOf("Referer" to candidate, "Origin" to "https://odysee.com")
-            quality = Qualities.Unknown.value
-        })
-        return true
-    }
-
     override suspend fun loadLinks(
         data: String,
         isCasting: Boolean,
@@ -632,7 +549,7 @@ class DonghuaZoneProvider : MainAPI() {
         // Blogger themes can keep the iframe URL in a language-labelled inline player config.
         // Accept recognised video hosts only; never turn unrelated ad URLs into links.
         val supportedPlayerHosts = listOf(
-            "dailymotion.com", "dai.ly", "ok.ru", "odnoklassniki", "rumble.com", "odysee.com", "lbry.tv",
+            "dailymotion.com", "dai.ly", "ok.ru", "odnoklassniki", "rumble.com",
             "filemoon", "streamwish", "streamtape", "vidhide", "vidmoly",
             "filelions", "mp4upload", "dood", "mixdrop", "voe.sx", "streamsb",
             "streamhub", "gdriveplayer", "googlevideo", "uqload", "vidplay",
@@ -642,7 +559,7 @@ class DonghuaZoneProvider : MainAPI() {
             val body = script.data().ifBlank { script.html() }
                 .replace("\\/", "/").replace("\\u002F", "/")
             val playerConfigScript = Regex(
-                "(?i)english|multi|player|server|mirror|embed|iframe|okru|dailymotion|odysee|odyssey|atob"
+                "(?i)english|multi|player|server|mirror|embed|iframe|okru|dailymotion|atob"
             ).containsMatchIn(body)
             if (playerConfigScript) {
                 extractFrameUrls(body, pageUrl).forEach { candidate ->
@@ -829,12 +746,8 @@ class DonghuaZoneProvider : MainAPI() {
                     val directDailymotion = if (
                         embed.contains("dailymotion.com", true) || embed.contains("dai.ly", true)
                     ) loadDailymotionLinks(embed, subtitleCallback, callback) else false
-                    val directOdysee = if (embed.contains("odysee.com", true))
-                        loadOdyseeLinks(embed, callback) else false
-                    found = directDailymotion || directOdysee || found
-                    if (!directDailymotion && !directOdysee &&
-                        loadExtractorWithEmission(embed, referer = pageUrl, subtitleCallback, callback)
-                    ) {
+                    found = directDailymotion || found
+                    if (!directDailymotion && loadExtractorWithEmission(embed, referer = pageUrl, subtitleCallback, callback)) {
                         found = true
                     }
                 }
