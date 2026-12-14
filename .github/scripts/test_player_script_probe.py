@@ -252,6 +252,23 @@ class PlayerScriptProbeTests(unittest.TestCase):
             },
         )
 
+    def test_normalizes_nested_odysee_stream_responses(self):
+        self.assertEqual(
+            PROBE.odysee_stream_url({
+                "result": {"streaming_url": "https://player.odycdn.com/master.m3u8"}
+            }),
+            "https://player.odycdn.com/master.m3u8",
+        )
+        self.assertEqual(
+            PROBE.odysee_stream_url({
+                "result": {"outputs": [{
+                    "value": {"streaming_url": "https://player.odycdn.com/stream.mp4"}
+                }]}
+            }),
+            "https://player.odycdn.com/stream.mp4",
+        )
+        self.assertEqual(PROBE.odysee_stream_url({"error": "not found"}), "")
+
     def test_mirrors_site_rumble_media_and_subtitle_extraction(self):
         body = '''
         {"file":"https://cdn.example/video.m3u8","label":"Auto"}
