@@ -40,7 +40,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: "8.14.8"
+          gradle-version: "9.0.0"
           validate-wrappers: false
 
       - name: Verify native CloudStream plugins compile
@@ -159,6 +159,10 @@ jobs:
                "href", r"-episode-\d+", 2),
               ("LMAnime latest player page", "https://lmanime.com/jade-dynasty-episode-96/",
                "embed", r"(?:dailymotion|rumble|vidhide|mp4upload|streamtape)", 1),
+              ("XiaoBhai homepage", "https://xiaobhaidonghua.com/",
+               "href", r"-episode-\d+", 2),
+              ("XiaoBhai Martial Master episode archive", "https://xiaobhaidonghua.com/martial-master-episode-717-subtitle-multi/",
+               "href", r"martial-master-episode-\d+", 2),
               ("ChineseAnime homepage", "https://chineseanime.in/",
                "href", r"/20\d{2}/\d{1,2}/\d{1,2}/[^/?#]+", 2),
               ("ChineseAnime player page", "https://chineseanime.in/2026/12/10/jade-dynasty-season-4-episode-19-multiple-subtitle/",
