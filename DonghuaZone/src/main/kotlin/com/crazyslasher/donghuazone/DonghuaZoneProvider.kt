@@ -586,7 +586,166 @@ class DonghuaZoneProvider : MainAPI() {
                 val endpoint = absoluteUrl(match.groupValues[1], pageUrl) ?: continue
                 val endpointHost = runCatching { URI(endpoint).host.orEmpty().lowercase() }.getOrDefault("")
                 if (endpointHost !in allowedScriptHosts || endpoint.contains("{") ||
-                    endpoint.contains("}") || endpoint.contains("$")
+                    endpoint.contains("}") || endpoint.contains('
+                ) continue
+                ajaxProbeCount++
+                val responseBody = withTimeoutOrNull(1800L) {
+                    runCatching { app.get(endpoint, referer = pageUrl).text }.getOrNull()
+                } ?: continue
+                extractFrameUrls(responseBody, pageUrl).forEach { candidate ->
+                    val host = runCatching { URI(candidate).host.orEmpty().lowercase() }.getOrDefault("")
+                    if (supportedPlayerHosts.any { host.contains(it) }) candidates.add(candidate)
+                }
+            }
+            if (ajaxProbeCount >= 3) break
+        }
+
+        // Some versions store the chosen English/Multi player in a named tab panel.
+        if (foundLanguageChoices) {
+            for (panel in doc.select(
+                "[id*=english i], [class*=english i], [id*=eng i], [class*=eng i], " +
+                "[id*=multi i], [class*=multi i]"
+            ).filterNot { it.isPlayerNoise() }) {
+                panel.select("iframe[src], iframe[data-src], video[src], source[src]").filterNot { it.isPlayerNoise() }.forEach { frame ->
+                    val raw = frame.attr("src").ifBlank { frame.attr("data-src") }
+                        .ifBlank { frame.attr("data-lazy-src") }
+                    absoluteUrl(raw, pageUrl)?.let { candidates.add(it) }
+                }
+            }
+        }
+
+        // Only use the generic player container when the page has no language controls.
+        // If language controls exist, never substitute an unidentified default player.
+        if (!hasLanguageControls) {
+            doc.select(
+                "#player iframe[src], #player iframe[data-src], #player iframe[data-lazy-src], " +
+                    ".player iframe[src], .player iframe[data-src], .player iframe[data-lazy-src], " +
+                    ".post-body iframe[src], .post-body iframe[data-src], .post-body iframe[data-lazy-src], " +
+                    ".entry-content iframe[src], .entry-content iframe[data-src], " +
+                    ".entry-content iframe[data-lazy-src], .post-body video[src], " +
+                    ".post-body video source[src], .entry-content video[src], .entry-content video source[src]"
+            ).filterNot { it.isPlayerNoise() }.forEach { frame ->
+                val raw = frame.attr("src").ifBlank { frame.attr("data-src") }
+                    .ifBlank { frame.attr("data-lazy-src") }
+                absoluteUrl(raw, pageUrl)?.let { candidates.add(it) }
+            }
+        }
+
+        // Some Blogger buttons only switch the initially rendered iframe. If their
+        // payload is unavailable, use the source's own player/content iframe.
+        // Multi Sub is the first/default side-by-side player on the current
+        // DonghuaZone episode page. Some Blogger themes keep its iframe in the
+        // shared player container instead of the button payload or named tab panel.
+        // Always inspect that rendered player when English/Multi controls exist,
+        // while still filtering to recognised video hosts.
+        if (hasLanguageControls && foundLanguageChoices) {
+            doc.select(
+                "#player iframe[src], #player iframe[data-src], #player iframe[data-lazy-src], " +
+                    ".player iframe[src], .player iframe[data-src], .player iframe[data-lazy-src], " +
+                    ".post-body iframe[src], .post-body iframe[data-src], .post-body iframe[data-lazy-src], " +
+                    ".entry-content iframe[src], .entry-content iframe[data-src], .entry-content iframe[data-lazy-src]"
+            ).filterNot { it.isPlayerNoise() }.forEach { frame ->
+                val raw = frame.attr("src").ifBlank { frame.attr("data-src") }
+                    .ifBlank { frame.attr("data-lazy-src") }
+                val candidate = absoluteUrl(raw, pageUrl) ?: return@forEach
+                val host = runCatching { URI(candidate).host.orEmpty().lowercase() }.getOrDefault("")
+                if (supportedPlayerHosts.any { host.contains(it) }) candidates.add(candidate)
+            }
+        }
+
+        // If language-specific controls yielded no usable embed, fall back to the
+        // page's own player iframe rather than returning a false zero-link result.
+        if (candidates.isEmpty() && !hasLanguageControls) {
+            doc.select("iframe[src], iframe[data-src], iframe[data-lazy-src]").filterNot { it.isPlayerNoise() }.forEach { frame ->
+                val raw = frame.attr("src").ifBlank { frame.attr("data-src") }
+                    .ifBlank { frame.attr("data-lazy-src") }
+                val candidate = absoluteUrl(raw, pageUrl) ?: return@forEach
+                val host = runCatching { URI(candidate).host.orEmpty().lowercase() }.getOrDefault("")
+                if (host.isNotBlank() && host != URI(mainUrl).host.lowercase() &&
+                    !host.contains("doubleclick") && !host.contains("googlesyndication")) {
+                    candidates.add(candidate)
+                }
+            }
+        }
+
+        doc.select(".post-body video[src], .post-body video source[src], track[src], track[data-src]")
+            .forEach { element ->
+                val raw = element.attr("src").ifBlank { element.attr("data-src") }
+                val subtitleUrl = absoluteUrl(raw, pageUrl) ?: return@forEach
+                if (element.tagName() == "track") {
+                    subtitleCallback(
+                        newSubtitleFile(
+                            cleanSubtitleLabel(element.attr("label").ifBlank { element.attr("srclang").ifBlank { "English" } }),
+                            subtitleUrl
+                        )
+                    )
+                } else {
+                    val type = if (subtitleUrl.contains(".m3u8", true)) {
+                        ExtractorLinkType.M3U8
+                    } else {
+                        ExtractorLinkType.VIDEO
+                    }
+                    callback(newExtractorLink(name, "DonghuaZone", subtitleUrl, type) {
+                        referer = pageUrl
+                    })
+                }
+            }
+
+        var found = false
+        for (embed in candidates) {
+            try {
+                val lower = embed.lowercase()
+                val directType = when {
+                    Regex("""\.m3u8(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.M3U8
+                    Regex("""\.(?:mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.VIDEO
+                    else -> null
+                }
+                if (directType != null) {
+                    callback(newExtractorLink(name, "DonghuaZone", embed, directType) {
+                        referer = pageUrl
+                    })
+                    found = true
+                } else {
+                    val directDailymotion = if (
+                        embed.contains("dailymotion.com", true) || embed.contains("dai.ly", true)
+                    ) loadDailymotionLinks(embed, subtitleCallback, callback) else false
+                    found = directDailymotion || found
+                    if (!directDailymotion && loadExtractorWithEmission(embed, referer = pageUrl, subtitleCallback, callback)) {
+                        found = true
+                    }
+                }
+            } catch (_: Exception) {
+                // A failed mirror should not suppress the other advertised choices.
+            }
+        }
+        return found
+    }
+    /**
+     * CloudStream's loadExtractor() may return true when a host is recognised
+     * even if it emits no playable ExtractorLink. Only count actual callbacks.
+     */
+    private suspend fun loadExtractorWithEmission(
+        url: String,
+        referer: String? = null,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit
+    ): Boolean {
+        var emitted = false
+        kotlinx.coroutines.withTimeoutOrNull(10_000L) {
+            loadExtractor(
+                url = url,
+                referer = referer,
+                subtitleCallback = subtitleCallback
+            ) {
+                emitted = true
+                callback(it)
+            }
+        }
+        return emitted
+    }
+
+}
+)
                 ) continue
                 ajaxProbeCount++
                 val responseBody = withTimeoutOrNull(1800L) {
