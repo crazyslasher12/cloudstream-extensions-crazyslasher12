@@ -180,7 +180,7 @@ def control_player_candidates(controls, base):
     """Allow unknown hosts only when an explicit server/player control advertises them."""
     found = set()
     player_label = re.compile(
-        r"(dailymotion|ok\.?ru|okru|rumble|odysee|dark|av player|server|player|mirror|"
+        r"(dailymotion|ok\.?ru|okru|rumble|odysee|multi|dark|av player|server|player|mirror|"
         r"vid.?hide|mp4upload|myplayer|xianxia|magaplay|ab-ads|\bdm\b)",
         re.I,
     )
@@ -466,6 +466,46 @@ def inspect(name, page_url):
     }
     if page["status"] != 200 or not page["body"]:
         result["warnings"].append("Episode page did not return readable HTTP 200 HTML.")
+        # The Blogger page can be rate-limited independently of its advertised
+        # Multi Sub wrapper. Probe the already-observed wrapper directly so the
+        # media configuration can still be inspected without guessing a URL.
+        if name == "DonghuaZone":
+            fallback_url = "https://secure.9anime.cx/videos/gAFe6a94xLAMkeC"
+            fallback = get(fallback_url, page_url)
+            result["fallback_wrapper"] = {"url": fallback_url, "status": fallback["status"]}
+            if fallback["status"] == 200 and fallback["body"]:
+                nested_probe = PageProbe()
+                nested_probe.feed(fallback["body"])
+                result["fallback_inline_hints"] = []
+                result["fallback_inline_scripts"] = [
+                    body[:40000] for body in nested_probe.script_bodies
+                    if re.search(r"(__MEDIA_POOL|jwplayer|playlist|sources|token)", body, re.I)
+                ][:3]
+                for payload in nested_probe.payloads + nested_probe.script_bodies + nested_probe.media_payloads:
+                    for term in ("__MEDIA_POOL", "/media/v1.", "sources", "file", "jwplayer", "video", "stream", "pool", "token"):
+                        offset = payload.lower().find(term.lower())
+                        if offset >= 0:
+                            result["fallback_inline_hints"].append({
+                                "term": term,
+                                "snippet": payload[max(0, offset - 180):offset + 520],
+                            })
+                result["fallback_script_hints"] = []
+                for script_src in nested_probe.script_urls[:3]:
+                    script_url = urljoin(fallback_url, unescape(script_src))
+                    if host(script_url) != host(fallback_url):
+                        continue
+                    script_response = get(script_url, fallback_url)
+                    if script_response["status"] != 200:
+                        continue
+                    body = script_response["body"]
+                    for term in ("workers.dev", "fetch(", "XMLHttpRequest", "m3u8", "mp4", "video", "source", "iframe"):
+                        offset = body.lower().find(term.lower())
+                        if offset >= 0:
+                            result["fallback_script_hints"].append({
+                                "path": urlsplit(script_url).path,
+                                "term": term,
+                                "snippet": body[max(0, offset - 180):offset + 420],
+                            })
         return result
 
     probe = PageProbe()
@@ -678,29 +718,62 @@ def inspect(name, page_url):
         if response["status"] == 200 and response["body"]:
             nested_probe = PageProbe()
             nested_probe.feed(response["body"])
+            probe_result["nested_inline_hints"] = []
+            probe_result["nested_inline_scripts"] = [
+                body[:40000] for body in nested_probe.script_bodies
+                if re.search(r"(__MEDIA_POOL|jwplayer|playlist|sources|token)", body, re.I)
+            ][:3]
+            for payload in nested_probe.payloads + nested_probe.script_bodies + nested_probe.media_payloads:
+                for term in ("__MEDIA_POOL", "/media/v1.", "sources", "file", "jwplayer", "video", "stream", "pool", "token"):
+                    offset = payload.lower().find(term.lower())
+                    if offset >= 0:
+                        probe_result["nested_inline_hints"].append({
+                            "term": term,
+                            "snippet": payload[max(0, offset - 180):offset + 520],
+                        })
             nested_urls = set()
             for payload in nested_probe.payloads + nested_probe.script_bodies:
                 nested_urls.update(extract_urls(payload, candidate))
             for payload in nested_probe.media_payloads:
                 nested_urls.update(extract_urls(payload, candidate, allow_unknown=True))
             nested_urls.update(control_player_candidates(nested_probe.controls, candidate))
-            # Some wrapper pages load the actual player configuration from a
-            # same-host JavaScript file. Inspect a small bounded set of scripts
-            # without executing them; follow only URLs and static same-host API
-            # endpoints found in their source.
-            for script_src in (nested_probe.script_urls[:2] if host(candidate) == "secure.9anime.cx" else []):
+            # Inspect a small same-host script set only for the 9anime wrapper
+            # used by this player family. Keep the rest of the provider audit fast.
+            for script_src in (
+                nested_probe.script_urls[:2]
+                if host(candidate).endswith("9anime.cx") else []
+            ):
                 script_url = urljoin(candidate, unescape(script_src))
                 if host(script_url) != host(candidate):
                     continue
                 script_response = get(script_url, candidate)
+                probe_result.setdefault("nested_script_results", []).append({
+                    "path": urlsplit(script_url).path,
+                    "status": script_response["status"],
+                })
                 if script_response["status"] != 200 or not script_response["body"]:
                     continue
-                nested_urls.update(extract_urls(script_response["body"], candidate, allow_unknown=True))
-                for endpoint_match in ENDPOINT.finditer(script_response["body"]):
+                script_body = script_response["body"]
+                probe_result.setdefault("nested_script_hints", [])
+                for term in ("workers.dev", "fetch(", "XMLHttpRequest", "m3u8", "mp4", "video", "source", "iframe"):
+                    offset = script_body.lower().find(term.lower())
+                    if offset >= 0:
+                        probe_result["nested_script_hints"].append({
+                            "path": urlsplit(script_url).path,
+                            "term": term,
+                            "snippet": script_body[max(0, offset - 180):offset + 420],
+                        })
+                nested_urls.update(extract_urls(script_body, candidate, allow_unknown=True))
+                probe_result.setdefault("nested_script_endpoint_results", [])
+                for endpoint_match in list(ENDPOINT.finditer(script_response["body"]))[:2]:
                     endpoint_url = urljoin(candidate, unescape(endpoint_match.group(1)))
                     if host(endpoint_url) != host(candidate) or re.search(r"[$\\{\\}]", endpoint_url):
                         continue
                     endpoint_response = get(endpoint_url, candidate)
+                    probe_result["nested_script_endpoint_results"].append({
+                        "path": urlsplit(endpoint_url).path,
+                        "status": endpoint_response["status"],
+                    })
                     if endpoint_response["status"] == 200 and endpoint_response["body"]:
                         nested_urls.update(extract_urls(endpoint_response["body"], endpoint_url, allow_unknown=True))
             for nested in nested_urls:

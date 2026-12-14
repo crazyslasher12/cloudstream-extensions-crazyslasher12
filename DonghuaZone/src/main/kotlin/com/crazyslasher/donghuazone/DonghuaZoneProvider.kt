@@ -474,6 +474,123 @@ class DonghuaZoneProvider : MainAPI() {
      * host. Resolve that wrapper one layer deeper and return the actual media
      * URL (or hand a supported nested player to CloudStream's extractor).
      */
+    // Decode the common Dean Edwards packer used by the Multi Sub JWPlayer page.
+    // This is static string substitution only; no JavaScript from the site is executed.
+    // Decode the common Dean Edwards packer used by the Multi Sub JWPlayer page.
+    // This is static string substitution only; no JavaScript from the site is executed.
+    private fun decodePackedPlayerScript(script: String): String? {
+        val functionStart = script.indexOf("eval(function(p,a,c,k,e,d)")
+        if (functionStart < 0) return null
+        val returnEnd = script.indexOf("return p}", functionStart)
+        if (returnEnd < 0) return null
+
+        fun unescapeJs(value: String): String {
+            val out = StringBuilder()
+            var index = 0
+            while (index < value.length) {
+                if (value[index] != '\\' || index + 1 >= value.length) {
+                    out.append(value[index])
+                    index++
+                    continue
+                }
+                when (val next = value[index + 1]) {
+                    '\\' -> { out.append('\\'); index += 2 }
+                    '/' -> { out.append('/'); index += 2 }
+                    '\'' -> { out.append('\''); index += 2 }
+                    '"' -> { out.append('"'); index += 2 }
+                    'n' -> { out.append('\n'); index += 2 }
+                    'r' -> { out.append('\r'); index += 2 }
+                    't' -> { out.append('\t'); index += 2 }
+                    'u' -> {
+                        val code = value.substring(index + 2, (index + 6).coerceAtMost(value.length)).toIntOrNull(16)
+                        if (code != null && index + 6 <= value.length) {
+                            out.append(code.toChar())
+                            index += 6
+                        } else {
+                            out.append(next)
+                            index += 2
+                        }
+                    }
+                    'x' -> {
+                        val code = value.substring(index + 2, (index + 4).coerceAtMost(value.length)).toIntOrNull(16)
+                        if (code != null && index + 4 <= value.length) {
+                            out.append(code.toChar())
+                            index += 4
+                        } else {
+                            out.append(next)
+                            index += 2
+                        }
+                    }
+                    else -> { out.append(next); index += 2 }
+                }
+            }
+            return out.toString()
+        }
+
+        var cursor = returnEnd + "return p}".length
+        fun skipSpaces() {
+            while (cursor < script.length && script[cursor].isWhitespace()) cursor++
+        }
+        fun readJsString(): String? {
+            skipSpaces()
+            if (cursor >= script.length || script[cursor] != '\'') return null
+            cursor++
+            val out = StringBuilder()
+            while (cursor < script.length) {
+                val ch = script[cursor]
+                if (ch == '\\' && cursor + 1 < script.length) {
+                    out.append(ch).append(script[cursor + 1])
+                    cursor += 2
+                } else if (ch == '\'') {
+                    cursor++
+                    return out.toString()
+                } else {
+                    out.append(ch)
+                    cursor++
+                }
+            }
+            return null
+        }
+        fun readInt(): Int? {
+            skipSpaces()
+            val startIndex = cursor
+            while (cursor < script.length && script[cursor].isDigit()) cursor++
+            if (cursor == startIndex) return null
+            return script.substring(startIndex, cursor).toIntOrNull()
+        }
+        fun consumeComma(): Boolean {
+            skipSpaces()
+            if (cursor >= script.length || script[cursor] != ',') return false
+            cursor++
+            return true
+        }
+
+        skipSpaces()
+        if (cursor >= script.length || script[cursor] != '(') return null
+        cursor++
+        val packedRaw = readJsString() ?: return null
+        if (!consumeComma()) return null
+        val radix = readInt()?.takeIf { it in 2..62 } ?: return null
+        if (!consumeComma()) return null
+        val count = readInt()?.takeIf { it in 1..500 } ?: return null
+        if (!consumeComma()) return null
+        val tokensRaw = readJsString() ?: return null
+
+        val tokens = unescapeJs(tokensRaw).split('|')
+        var decoded = unescapeJs(packedRaw)
+        fun tokenName(value: Int): String {
+            if (value >= radix) return tokenName(value / radix) + tokenName(value % radix)
+            return if (value > 35) (value + 29).toChar().toString() else value.toString(36)
+        }
+        for (index in count - 1 downTo 0) {
+            val token = tokens.getOrNull(index).orEmpty()
+            if (token.isEmpty()) continue
+            val key = tokenName(index)
+            decoded = decoded.replace(Regex("""\b""" + Regex.escape(key) + """\b"""), token)
+        }
+        return decoded
+    }
+
     private suspend fun resolveNineAnimeWrapper(
         wrapperUrl: String,
         episodeUrl: String,
@@ -549,6 +666,10 @@ class DonghuaZoneProvider : MainAPI() {
             ) null else scriptUrl
         }.distinct().take(3)
 
+        val wrapperHost = runCatching { URI(wrapperUrl).host.orEmpty().lowercase() }.getOrDefault("")
+        val endpointPattern = Regex(
+            """(?i)(?:(?:ajaxurl|playerUrl|embedUrl)\s*[:=]\s*|["'](?:url|endpoint)["']\s*:\s*)["']([^"']*(?:admin-ajax\.php|wp-json/|/ajax/|/player/|/embed/)[^"']*)["']"""
+        )
         for (scriptUrl in scriptUrls) {
             val body = withTimeoutOrNull(1800L) {
                 runCatching { app.get(scriptUrl, referer = wrapperUrl, timeout = 6).text }.getOrNull()
@@ -559,6 +680,49 @@ class DonghuaZoneProvider : MainAPI() {
                 if (playerHosts.any { host == it || host.endsWith(".$it") } ||
                     directMediaPattern.containsMatchIn(candidate)
                 ) candidates.add(candidate)
+            }
+            // Some 9anime wrapper builds keep the actual embed behind a static
+            // same-host player/AJAX endpoint referenced by the player script.
+            for (match in endpointPattern.findAll(body).take(2)) {
+                val endpoint = absoluteUrl(match.groupValues[1], wrapperUrl) ?: continue
+                val endpointHost = runCatching { URI(endpoint).host.orEmpty().lowercase() }.getOrDefault("")
+                if (endpointHost != wrapperHost && !endpointHost.endsWith(".9anime.cx")) continue
+                if (endpoint.contains("{") || endpoint.contains("}") || endpoint.contains(36.toChar())) continue
+                val responseBody = withTimeoutOrNull(1800L) {
+                    runCatching { app.get(endpoint, referer = wrapperUrl, timeout = 6).text }.getOrNull()
+                } ?: continue
+                addDirectMedia(responseBody)
+                extractFrameUrls(responseBody, wrapperUrl).forEach { candidate ->
+                    val host = runCatching { URI(candidate).host.orEmpty().lowercase() }.getOrDefault("")
+                    if (playerHosts.any { host == it || host.endsWith(".$it") } ||
+                        directMediaPattern.containsMatchIn(candidate)
+                    ) candidates.add(candidate)
+                }
+            }
+        }
+
+        // The 9anime page packs its JWPlayer setup. Decode the string table,
+        // recover its /media/v1.<token> path, then pair that path with the
+        // page-advertised workers.dev pool. This preserves all site failover mirrors.
+        val decodedPlayer = doc.select("script").mapNotNull { script ->
+            decodePackedPlayerScript(script.data().ifBlank { script.html() })
+        }.firstOrNull { it.contains("/media/v1.") && it.contains("sources") }
+        if (decodedPlayer != null) {
+            val mediaPath = Regex("""/media/v1\.[A-Za-z0-9_-]+""")
+                .find(decodedPlayer)?.value
+            if (!mediaPath.isNullOrBlank()) {
+                val poolOrigins = Regex("""https?://[A-Za-z0-9.-]+\.workers\.dev""")
+                    .findAll(html).map { it.value.trimEnd('/') }.distinct().toList()
+                poolOrigins.forEach { origin -> candidates.add(origin + mediaPath) }
+            }
+
+            val subtitlePattern = Regex(
+                """(?is)\{\s*['"]kind['"]\s*:\s*['"]captions['"]\s*,\s*['"]file['"]\s*:\s*['"]([^'"]+)['"]\s*,\s*['"]label['"]\s*:\s*['"]([^'"]+)['"]"""
+            )
+            for (track in subtitlePattern.findAll(decodedPlayer)) {
+                val subtitlePath = track.groupValues[1].replace("\\/", "/").replace(" ", "%20")
+                val subtitleUrl = absoluteUrl(subtitlePath, wrapperUrl) ?: continue
+                subtitleCallback(newSubtitleFile(cleanSubtitleLabel(track.groupValues[2]), subtitleUrl))
             }
         }
 
@@ -572,11 +736,17 @@ class DonghuaZoneProvider : MainAPI() {
             val lower = candidate.lowercase()
             val directType = when {
                 Regex("""\.m3u8(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.M3U8
-                Regex("""\.(?:mp4|m4v|webm)(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.VIDEO
+                Regex("""\.(?:mp4|m4v|webm)(?:$|[?#])""").containsMatchIn(lower) ||
+                    Regex("""/media/v1\.[A-Za-z0-9_-]+(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.VIDEO
                 else -> null
             }
+            if (host.endsWith(".workers.dev") && directType == null) continue
+
             if (directType != null) {
-                callback(newExtractorLink(name, "Multi Sub · 9anime", candidate, directType) {
+                val mirrorLabel = if (host.endsWith(".workers.dev")) {
+                    host.substringBefore(".workers.dev").substringBefore(".")
+                } else "9anime"
+                callback(newExtractorLink(name, "Multi Sub · 360p · $mirrorLabel", candidate, directType) {
                     referer = wrapperUrl
                     headers = mapOf("Referer" to wrapperUrl)
                     quality = Qualities.Unknown.value
@@ -682,7 +852,7 @@ class DonghuaZoneProvider : MainAPI() {
             // buttons (for example "Server 2" or "Odyssey") before inspecting
             // their payload. Explicit Indo-only choices remain excluded.
             val explicitlyIndonesianOnly =
-                Regex("""(?i)\\b(indo|indonesian|bahasa)\\b""").containsMatchIn(label) &&
+                Regex("""(?i)\b(indo|indonesian|bahasa)\b""").containsMatchIn(label) &&
                     !isEnglishOrMulti(label)
             if (explicitlyIndonesianOnly) continue
             if (isEnglishOrMulti(label)) foundLanguageChoices = true
