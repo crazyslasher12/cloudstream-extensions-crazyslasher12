@@ -247,7 +247,7 @@ class Anime4iProvider : MainAPI() {
                 }
                 // Side-by-side server tabs can store an encoded URL in an
                 // onclick/data payload instead of exposing it as a plain URL.
-                Regex("""(?i)(?:atob\\s*\\(\\s*['"])?([A-Za-z0-9+/_=-]{32,})""")
+                Regex("""(?i)(?:atob\s*\(\s*['"])?([A-Za-z0-9+/_=-]{32,})""")
                     .findAll(cleaned).forEach { encoded ->
                         val token = encoded.groupValues[1]
                         val payload = runCatching {
@@ -263,7 +263,7 @@ class Anime4iProvider : MainAPI() {
                                 .filter { isPlayer(it) || (allowExternal && isSafeExternalPlayer(it)) }
                                 .forEach(candidates::add)
                         }
-                        Regex("""(?i)(?:https?:)?//[^\\s"'<>]+""").findAll(payload).forEach { match ->
+                        Regex("""(?i)(?:https?:)?//[^\s"'<>]+""").findAll(payload).forEach { match ->
                             fixUrlNull(match.value.trimEnd(')', ',', ';'))
                                 ?.takeIf { isPlayer(it) || (allowExternal && isSafeExternalPlayer(it)) }
                                 ?.let(candidates::add)
