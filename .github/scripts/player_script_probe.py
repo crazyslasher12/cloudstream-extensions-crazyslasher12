@@ -260,7 +260,7 @@ def player_config_candidates(body, base):
 def xianxia_config_urls(html):
     """Find tokenized Xianxia config URLs embedded in its player page."""
     pattern = re.compile(
-        r"""https://xianxiaplayer\\.online/api/v1/embed/[A-Za-z0-9-]+/config\\?token=[^"'< >\\s]+""",
+        r"""https://xianxiaplayer\.online/api/v1/embed/[A-Za-z0-9-]+/config\?token=[^"'<>\s]+""",
         re.I,
     )
     return list(dict.fromkeys(match.group(0).rstrip("\\") for match in pattern.finditer(html or "")))
