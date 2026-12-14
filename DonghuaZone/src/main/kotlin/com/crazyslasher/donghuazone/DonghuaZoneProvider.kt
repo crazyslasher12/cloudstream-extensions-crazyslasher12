@@ -584,16 +584,25 @@ class DonghuaZoneProvider : MainAPI() {
             val supportedPlayer = playerHosts.any { host == it || host.endsWith(".$it") }
             if (!supportedPlayer) continue
 
-            val resolved = when {
-                candidate.contains("dailymotion.com", true) || candidate.contains("dai.ly", true) ->
-                    loadDailymotionLinks(candidate, subtitleCallback, callback)
-                else -> loadExtractorWithEmission(candidate, referer = wrapperUrl, subtitleCallback) { link ->
+            val resolved = if (
+                candidate.contains("dailymotion.com", true) || candidate.contains("dai.ly", true)
+            ) {
+                loadDailymotionLinks(candidate, subtitleCallback, callback)
+            } else {
+                // Extractor callbacks are synchronous; collect their results first,
+                // then wrap them as Multi Sub links from this suspend context.
+                val extractedLinks = mutableListOf<ExtractorLink>()
+                val emitted = loadExtractorWithEmission(
+                    candidate, referer = wrapperUrl, subtitleCallback
+                ) { link -> extractedLinks.add(link) }
+                extractedLinks.forEach { link ->
                     callback(newExtractorLink(name, "Multi Sub · ${link.name}", link.url, link.type) {
                         referer = wrapperUrl
                         headers = link.headers
                         quality = link.quality
                     })
                 }
+                emitted
             }
             found = resolved || found
         }
