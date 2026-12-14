@@ -6,7 +6,8 @@ import com.lagradost.cloudstream3.utils.loadExtractor
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Counts success only when CloudStream emits an actual playable link.
+ * Counts success only when CloudStream emits an actual playable link. The default timeout
+ * allows slower third-party hosts time to resolve without leaving a request unbounded.
  * loadExtractor's Boolean only reports that a matching extractor was invoked.
  */
 object CloudStreamLinkResolver {
@@ -15,7 +16,7 @@ object CloudStreamLinkResolver {
         referer: String? = null,
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit,
-        timeoutMs: Long = 10_000L
+        timeoutMs: Long = 25_000L
     ): Boolean {
         var emitted = false
         withTimeoutOrNull(timeoutMs) {
