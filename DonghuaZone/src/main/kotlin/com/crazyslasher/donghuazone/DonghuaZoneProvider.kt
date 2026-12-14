@@ -476,11 +476,13 @@ class DonghuaZoneProvider : MainAPI() {
      */
     // Decode the common Dean Edwards packer used by the Multi Sub JWPlayer page.
     // This is static string substitution only; no JavaScript from the site is executed.
+    // Decode the common Dean Edwards packer used by the Multi Sub JWPlayer page.
+    // This is static string substitution only; no JavaScript from the site is executed.
     private fun decodePackedPlayerScript(script: String): String? {
-        val packedPattern = Regex(
-            """(?s)eval\s*\(\s*function\s*\(p,a,c,k,e,d\)\s*\{.*?return\s+p\s*\}\s*\(\s*'((?:\\.|[^'])*)'\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*'((?:\\.|[^'])*)'\.split\('\|'\)\s*,\s*0\s*,\s*\{\}\s*\)\s*\)"""
-        )
-        val match = packedPattern.find(script) ?: return null
+        val functionStart = script.indexOf("eval(function(p,a,c,k,e,d)")
+        if (functionStart < 0) return null
+        val returnEnd = script.indexOf("return p}", functionStart)
+        if (returnEnd < 0) return null
 
         fun unescapeJs(value: String): String {
             val out = StringBuilder()
@@ -500,8 +502,7 @@ class DonghuaZoneProvider : MainAPI() {
                     'r' -> { out.append('\r'); index += 2 }
                     't' -> { out.append('\t'); index += 2 }
                     'u' -> {
-                        val code = value.substring(index + 2, (index + 6).coerceAtMost(value.length))
-                            .toIntOrNull(16)
+                        val code = value.substring(index + 2, (index + 6).coerceAtMost(value.length)).toIntOrNull(16)
                         if (code != null && index + 6 <= value.length) {
                             out.append(code.toChar())
                             index += 6
@@ -511,8 +512,7 @@ class DonghuaZoneProvider : MainAPI() {
                         }
                     }
                     'x' -> {
-                        val code = value.substring(index + 2, (index + 4).coerceAtMost(value.length))
-                            .toIntOrNull(16)
+                        val code = value.substring(index + 2, (index + 4).coerceAtMost(value.length)).toIntOrNull(16)
                         if (code != null && index + 4 <= value.length) {
                             out.append(code.toChar())
                             index += 4
@@ -527,22 +527,66 @@ class DonghuaZoneProvider : MainAPI() {
             return out.toString()
         }
 
-        val radix = match.groupValues[2].toIntOrNull()?.takeIf { it in 2..62 } ?: return null
-        val count = match.groupValues[3].toIntOrNull()?.takeIf { it in 1..500 } ?: return null
-        val tokens = unescapeJs(match.groupValues[4]).split('|')
-        var decoded = unescapeJs(match.groupValues[1])
-
-        fun tokenName(value: Int): String {
-            if (value >= radix) return tokenName(value / radix) + tokenName(value % radix)
-            return if (value > 35) (value + 29).toChar().toString()
-            else value.toString(36)
+        var cursor = returnEnd + "return p}".length
+        fun skipSpaces() {
+            while (cursor < script.length && script[cursor].isWhitespace()) cursor++
+        }
+        fun readJsString(): String? {
+            skipSpaces()
+            if (cursor >= script.length || script[cursor] != '\'') return null
+            cursor++
+            val out = StringBuilder()
+            while (cursor < script.length) {
+                val ch = script[cursor]
+                if (ch == '\\' && cursor + 1 < script.length) {
+                    out.append(ch).append(script[cursor + 1])
+                    cursor += 2
+                } else if (ch == '\'') {
+                    cursor++
+                    return out.toString()
+                } else {
+                    out.append(ch)
+                    cursor++
+                }
+            }
+            return null
+        }
+        fun readInt(): Int? {
+            skipSpaces()
+            val startIndex = cursor
+            while (cursor < script.length && script[cursor].isDigit()) cursor++
+            if (cursor == startIndex) return null
+            return script.substring(startIndex, cursor).toIntOrNull()
+        }
+        fun consumeComma(): Boolean {
+            skipSpaces()
+            if (cursor >= script.length || script[cursor] != ',') return false
+            cursor++
+            return true
         }
 
+        skipSpaces()
+        if (cursor >= script.length || script[cursor] != '(') return null
+        cursor++
+        val packedRaw = readJsString() ?: return null
+        if (!consumeComma()) return null
+        val radix = readInt()?.takeIf { it in 2..62 } ?: return null
+        if (!consumeComma()) return null
+        val count = readInt()?.takeIf { it in 1..500 } ?: return null
+        if (!consumeComma()) return null
+        val tokensRaw = readJsString() ?: return null
+
+        val tokens = unescapeJs(tokensRaw).split('|')
+        var decoded = unescapeJs(packedRaw)
+        fun tokenName(value: Int): String {
+            if (value >= radix) return tokenName(value / radix) + tokenName(value % radix)
+            return if (value > 35) (value + 29).toChar().toString() else value.toString(36)
+        }
         for (index in count - 1 downTo 0) {
             val token = tokens.getOrNull(index).orEmpty()
             if (token.isEmpty()) continue
             val key = tokenName(index)
-            decoded = decoded.replace(Regex("""\b${Regex.escape(key)}\b"""), token)
+            decoded = decoded.replace(Regex("""\b""" + Regex.escape(key) + """\b"""), token)
         }
         return decoded
     }
