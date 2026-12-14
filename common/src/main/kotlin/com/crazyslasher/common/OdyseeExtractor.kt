@@ -34,7 +34,7 @@ class OdyseeExtractor(
         val embedPath = rawPath.substringAfter("/embed/", "")
         if (embedPath.isBlank()) return
 
-        val claimPath = runCatching { URLDecoder.decode(embedPath, "UTF-8") }
+        val claimPath = runCatching { URLDecoder.decode(embedPath, "UTF-8").replace(" ", "+") }
             .getOrDefault(embedPath).trim('/')
         if (!claimPath.startsWith("@") || !claimPath.contains("/")) return
 
@@ -79,7 +79,20 @@ class OdyseeExtractor(
 
             if (response != null) {
                 val parsed = runCatching { JSONObject(response.text) }.getOrNull()
-                resolved = parsed?.optJSONObject("result") ?: parsed?.optJSONObject("data")
+                val root = parsed?.optJSONObject("result") ?: parsed?.optJSONObject("data") ?: parsed
+                val firstOutput = root?.optJSONArray("outputs")?.optJSONObject(0)
+                val streamUrl = listOfNotNull(
+                    root?.optString("streaming_url"),
+                    root?.optJSONObject("value")?.optString("streaming_url"),
+                    firstOutput?.optString("streaming_url"),
+                    firstOutput?.optJSONObject("value")?.optString("streaming_url"),
+                    root?.optJSONObject("result")?.optString("streaming_url"),
+                    root?.optJSONObject("data")?.optString("streaming_url")
+                ).firstOrNull {
+                    it.isNotBlank() && it != "null" &&
+                        (it.startsWith("https://") || it.startsWith("http://"))
+                }
+                resolved = streamUrl?.let { JSONObject().put("streaming_url", it) }
                 if (resolved != null) break
 
                 val retryable = response.code == 429 || response.code in 500..599
