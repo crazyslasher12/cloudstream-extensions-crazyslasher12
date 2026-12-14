@@ -466,6 +466,42 @@ def inspect(name, page_url):
     }
     if page["status"] != 200 or not page["body"]:
         result["warnings"].append("Episode page did not return readable HTTP 200 HTML.")
+        # The Blogger page can be rate-limited independently of its advertised
+        # Multi Sub wrapper. Probe the already-observed wrapper directly so the
+        # media configuration can still be inspected without guessing a URL.
+        if name == "DonghuaZone":
+            fallback_url = "https://secure.9anime.cx/videos/gAFe6a94xLAMkeC"
+            fallback = get(fallback_url, page_url)
+            result["fallback_wrapper"] = {"url": fallback_url, "status": fallback["status"]}
+            if fallback["status"] == 200 and fallback["body"]:
+                nested_probe = PageProbe()
+                nested_probe.feed(fallback["body"])
+                result["fallback_inline_hints"] = []
+                for payload in nested_probe.payloads + nested_probe.script_bodies + nested_probe.media_payloads:
+                    for term in ("__MEDIA_POOL", "/media/v1.", "sources", "file", "jwplayer", "video", "stream", "pool", "token"):
+                        offset = payload.lower().find(term.lower())
+                        if offset >= 0:
+                            result["fallback_inline_hints"].append({
+                                "term": term,
+                                "snippet": payload[max(0, offset - 180):offset + 520],
+                            })
+                result["fallback_script_hints"] = []
+                for script_src in nested_probe.script_urls[:3]:
+                    script_url = urljoin(fallback_url, unescape(script_src))
+                    if host(script_url) != host(fallback_url):
+                        continue
+                    script_response = get(script_url, fallback_url)
+                    if script_response["status"] != 200:
+                        continue
+                    body = script_response["body"]
+                    for term in ("workers.dev", "fetch(", "XMLHttpRequest", "m3u8", "mp4", "video", "source", "iframe"):
+                        offset = body.lower().find(term.lower())
+                        if offset >= 0:
+                            result["fallback_script_hints"].append({
+                                "path": urlsplit(script_url).path,
+                                "term": term,
+                                "snippet": body[max(0, offset - 180):offset + 420],
+                            })
         return result
 
     probe = PageProbe()
