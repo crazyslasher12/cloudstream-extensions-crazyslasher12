@@ -344,7 +344,7 @@ class MisterDonghuaProvider : MainAPI() {
             val own = runCatching { java.net.URI(mainUrl).host.orEmpty().lowercase() }.getOrDefault("")
             if (host.isNotBlank() && host != own &&
                 listOf(
-                    "doubleclick", "googlesyndication", "google-analytics", "google-analytics",
+                    "doubleclick", "googlesyndication", "google-analytics",
                     "googletagmanager", "facebook", "instagram", "twitter", "disqus", "gravatar",
                     "adservice", "adsystem", "t.me", "telegram", "whatsapp", "dmca", "histats",
                     "schema.org"
