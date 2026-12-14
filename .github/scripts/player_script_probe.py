@@ -182,6 +182,26 @@ def player_config_routes(controls, page_url):
     return sorted(routes)
 
 
+def rumble_hls_count(body):
+    """Count HLS URLs exposed by the same Rumble embedJS response used by providers."""
+    try:
+        root = json.loads(body)
+    except (ValueError, TypeError):
+        return 0
+    streams = set()
+    variants = (root.get("ua") or {}).get("hls") or {}
+    if isinstance(variants, dict):
+        for item in variants.values():
+            if isinstance(item, dict):
+                url = item.get("url", "")
+                if isinstance(url, str) and url.startswith(("https://", "http://")):
+                    streams.add(url)
+    fallback = ((root.get("u") or {}).get("hls") or {}).get("url", "")
+    if isinstance(fallback, str) and fallback.startswith(("https://", "http://")):
+        streams.add(fallback)
+    return len(streams)
+
+
 def inspect(name, page_url):
     page = get(page_url)
     result = {
@@ -326,6 +346,13 @@ def inspect(name, page_url):
         video_match = re.search(r"[?&]video=([kx][A-Za-z0-9]+)", candidate, re.I)
         if not video_match:
             video_match = re.search(r"/(?:video|embed/video)/([kx][A-Za-z0-9]+)", candidate, re.I)
+        rumble_match = re.search(r"rumble\\.com/embed/(v[a-z0-9]+)", candidate, re.I)
+        if "rumble.com" in host(candidate) and rumble_match:
+            embed_id = rumble_match.group(1)
+            endpoint = f"https://rumble.com/embedJS/u3/?request=video&ver=2&v={embed_id}"
+            metadata = get(endpoint, candidate)
+            probe_result["rumble_metadata_status"] = metadata["status"]
+            probe_result["hls_variant_count"] = rumble_hls_count(metadata["body"])
         if "dailymotion.com" in host(candidate) and video_match:
             video_id = video_match.group(1)
             metadata_url = f"https://www.dailymotion.com/player/metadata/video/{video_id}"
