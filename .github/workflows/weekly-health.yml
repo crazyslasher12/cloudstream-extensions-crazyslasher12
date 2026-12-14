@@ -431,7 +431,7 @@ jobs:
                   wrapper_probe.feed(wrapper_html)
                   wrapper_host = (urlsplit(donghuazone_multisub_wrapper).hostname or "").lower()
                   script_srcs = re.findall(
-                      r"""(?is)<script\\b[^>]*\\bsrc=["']([^"']+)["']""",
+                      r"""(?is)<script\b[^>]*\bsrc=["']([^"']+)["']""",
                       wrapper_html
                   )
                   print("DIAG: 9anime script paths: " + repr([
@@ -452,7 +452,7 @@ jobs:
                               script_body = script_response.read(1_000_000).decode("utf-8", errors="replace")
                           script_hosts = sorted({
                               (urlsplit(value).hostname or "").lower()
-                              for value in re.findall(r"https?://[^\\s\\\"'<>]+", script_body)
+                              for value in re.findall(r"https?://[^\s\"'<>]+", script_body)
                               if urlsplit(value).hostname
                           })
                           print("DIAG: 9anime script " + urlsplit(script_url).path + " candidate hosts: " + repr(script_hosts[:12]))
@@ -462,8 +462,8 @@ jobs:
                               position = script_lower.find(token)
                               if position >= 0:
                                   snippet = script_body[max(0, position - 70):position + 150]
-                                  snippet = re.sub(r"([?&][^=\\s\\\"'<>]+)=([^&\\s\\\"'<>]+)", r"\\1=<redacted>", snippet)
-                                  script_hints.append(re.sub(r"\\s+", " ", snippet)[:180])
+                                  snippet = re.sub(r"([?&][^=\s\"'<>]+)=([^&\s\"'<>]+)", r"\1=<redacted>", snippet)
+                                  script_hints.append(re.sub(r"\s+", " ", snippet)[:180])
                           if script_hints:
                               print("DIAG: 9anime script hints: " + repr(script_hints[:6]))
                       except (HTTPError, URLError, TimeoutError) as script_error:
