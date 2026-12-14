@@ -66,6 +66,19 @@ class PlayerScriptProbeTests(unittest.TestCase):
         found = PROBE.extract_urls(token, "https://example.invalid/watch")
         self.assertIn("https://bysejikuar.com/d/abc123", found)
 
+    def test_unknown_hosts_are_only_retained_for_labelled_player_controls(self):
+        url = "https://dark-player.example/embed/abc"
+        self.assertEqual(PROBE.extract_urls(url, "https://donghuaworld.live/watch"), [])
+        self.assertEqual(
+            PROBE.extract_urls(url, "https://donghuaworld.live/watch", allow_unknown=True),
+            [url],
+        )
+        ad = "https://ads.example.invalid/tracker"
+        self.assertEqual(
+            PROBE.extract_urls(ad, "https://donghuaworld.live/watch", allow_unknown=True),
+            [],
+        )
+
     def test_ignores_unrecognized_and_ad_hosts(self):
         html = '<iframe src="https://ads.example.invalid/track"></iframe>'
         page = PROBE.PageProbe()
