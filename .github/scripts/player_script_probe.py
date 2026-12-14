@@ -140,7 +140,7 @@ def extract_urls(payload, base, allow_unknown=False):
             except ValueError:
                 continue
             parsed_host = host(absolute)
-            blocked = ("doubleclick", "googlesyndication", "google-analytics", "adservice",
+            blocked = ("doubleclick", "googlesyndication", "google-analytics", "adservice", "ads.", "adserver",
                        "facebook", "instagram", "twitter", "gravatar", "disqus", "tracker")
             known_player = is_player(absolute)
             labelled_external = (
