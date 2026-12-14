@@ -387,7 +387,7 @@ class Anime4iProvider : MainAPI() {
                 val endpointUri = runCatching { java.net.URI(endpoint) }.getOrNull() ?: continue
                 if (!endpointUri.host.equals(providerHost, true) ||
                     endpoint.contains("{") || endpoint.contains("}") ||
-                    endpoint.contains('
+                    endpoint.contains(36.toChar())
                 ) continue
                 ajaxProbeCount++
                 val responseBody = withTimeoutOrNull(1800L) {
