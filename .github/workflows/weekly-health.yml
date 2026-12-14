@@ -430,6 +430,24 @@ jobs:
                   wrapper_probe = MarkupProbe()
                   wrapper_probe.feed(wrapper_html)
                   wrapper_host = (urlsplit(donghuazone_multisub_wrapper).hostname or "").lower()
+                  def media_path_summary(text):
+                      paths = re.findall(r"/media/v1\\.[A-Za-z0-9._~-]+", text, re.I)
+                      return [len(path) for path in paths[:8]]
+                  print("DIAG: 9anime HTML media token path lengths: " + repr(media_path_summary(wrapper_html)))
+                  html_hints = []
+                  for token in ("media/v1", "__MEDIA_POOL", "jwplayer", "sources", "file", "pool", "token"):
+                      position = wrapper_html.lower().find(token.lower())
+                      if position >= 0:
+                          snippet = wrapper_html[max(0, position - 60):position + 150]
+                          snippet = re.sub(r"/media/v1\\.[A-Za-z0-9._~-]+", "/media/v1.<redacted>", snippet, flags=re.I)
+                          snippet = re.sub(r"([?&][^=\\s\\\"'<>]+)=([^&\\s\\\"'<>]+)", r"\\1=<redacted>", snippet)
+                          html_hints.append(re.sub(r"\\s+", " ", snippet)[:180])
+                  if html_hints:
+                      print("DIAG: 9anime HTML player hints: " + repr(html_hints[:8]))
+                  for inline_script in wrapper_probe.scripts[:12]:
+                      inline_lower = inline_script.lower()
+                      if any(token in inline_lower for token in ("media/v1", "__media_pool", "jwplayer", "sources", "file", "token")):
+                          print("DIAG: 9anime inline media token path lengths: " + repr(media_path_summary(inline_script)))
                   script_srcs = re.findall(
                       r"""(?is)<script\b[^>]*\bsrc=["']([^"']+)["']""",
                       wrapper_html
@@ -458,7 +476,7 @@ jobs:
                           print("DIAG: 9anime script " + urlsplit(script_url).path + " candidate hosts: " + repr(script_hosts[:12]))
                           script_lower = script_body.lower()
                           script_hints = []
-                          for token in ("workers.dev", "/api/", "m3u8", ".mp4", "source", "stream", "fetch(", "xmlhttprequest", "player"):
+                          for token in ("workers.dev", "/api/", "media/v1", "m3u8", ".mp4", "source", "stream", "fetch(", "xmlhttprequest", "player", "token", "sources", "pool", "failover", "decrypt", "crypto", "report"):
                               position = script_lower.find(token)
                               if position >= 0:
                                   snippet = script_body[max(0, position - 70):position + 150]
