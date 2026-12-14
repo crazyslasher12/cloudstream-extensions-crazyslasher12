@@ -531,7 +531,15 @@ override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(S
    }
   }
   var found=false
-  for(m in mirrors){
+  val orderedMirrors = mirrors.sortedWith(compareBy<String> { candidate ->
+   when {
+    candidate.contains("rumble.com",true) || candidate.contains("odysee.com",true) ||
+     candidate.contains("ok.ru",true) || candidate.contains("odnoklassniki",true) -> 0
+    candidate.contains("dailymotion.com",true) || candidate.contains("dai.ly",true) -> 2
+    else -> 1
+   }
+  })
+  for(m in orderedMirrors){
    if(m.contains("youtube.com")||m.contains("disqus.com")) continue
    try{
     val directType=when{
