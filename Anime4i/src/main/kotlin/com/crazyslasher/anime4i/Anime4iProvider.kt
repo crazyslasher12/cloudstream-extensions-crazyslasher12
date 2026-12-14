@@ -259,7 +259,7 @@ class Anime4iProvider : MainAPI() {
             put("params", apiParams)
             put("id", 1)
         }.toString()
-        val headers = mapOf(
+        val apiHeaders = mapOf(
             "Accept" to "application/json",
             "User-Agent" to "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36",
             "Origin" to "https://odysee.com",
@@ -272,7 +272,7 @@ class Anime4iProvider : MainAPI() {
                 app.post(
                     endpoint,
                     requestBody = payload.toRequestBody("application/json-rpc".toMediaType()),
-                    headers = headers,
+                    headers = apiHeaders,
                     timeout = 12
                 )
             }.getOrNull()
