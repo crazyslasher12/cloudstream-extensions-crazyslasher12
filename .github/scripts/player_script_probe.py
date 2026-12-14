@@ -120,10 +120,22 @@ def host(url):
 
 
 def is_player(url):
+    parsed = urlsplit(url)
     parsed_host = host(url)
-    return any(parsed_host == item or parsed_host.endswith("." + item) for item in PLAYER_HOSTS) or bool(
-        re.search(r"\.(?:m3u8|mp4|mkv|webm)(?:$|[?#])", url, re.I)
+    path = parsed.path.lower()
+    if parsed_host.endswith(".dailymotion.com") or parsed_host == "dailymotion.com":
+        if parsed_host == "geo.dailymotion.com":
+            return "/player/" in path and path.endswith(".html")
+        if parsed_host in ("www.dailymotion.com", "dailymotion.com"):
+            return "/video/" in path or "/embed/video/" in path
+        return False
+    if parsed_host == "dai.ly":
+        return bool(path.strip("/"))
+    known_host = any(
+        parsed_host == item or parsed_host.endswith("." + item)
+        for item in PLAYER_HOSTS if item not in ("dailymotion.com", "dai.ly")
     )
+    return known_host or bool(re.search(r"\.(?:m3u8|mp4|mkv|webm)(?:$|[?#])", url, re.I))
 
 
 def extract_urls(payload, base, allow_unknown=False):
