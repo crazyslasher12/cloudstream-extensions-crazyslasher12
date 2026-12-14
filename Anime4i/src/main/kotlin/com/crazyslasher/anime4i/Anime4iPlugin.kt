@@ -1,5 +1,6 @@
 package com.crazyslasher.anime4i
-import com.lagradost.cloudstream3.extractors.Dailymotion
+
+import com.crazyslasher.common.OdyseeExtractorimport com.lagradost.cloudstream3.extractors.Dailymotion
 import com.lagradost.cloudstream3.extractors.Geodailymotion
 import com.lagradost.cloudstream3.extractors.Odnoklassniki
 import com.lagradost.cloudstream3.plugins.CloudstreamPlugin
@@ -8,6 +9,8 @@ import com.lagradost.cloudstream3.plugins.BasePlugin
 @CloudstreamPlugin
 class Anime4iPlugin : BasePlugin() {
     override fun load() {
+        registerExtractorAPI(OdyseeExtractor())
+        registerExtractorAPI(OdyseeExtractor("https://lbry.tv"))
         registerExtractorAPI(Dailymotion())
         registerExtractorAPI(Geodailymotion())
         registerExtractorAPI(Odnoklassniki())
