@@ -1,5 +1,6 @@
 package com.crazyslasher.naruldonghua
 import com.lagradost.cloudstream3.extractors.ByseSX
+import com.lagradost.cloudstream3.extractors.Mp4Upload
 import android.util.Base64
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
@@ -298,8 +299,8 @@ override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(S
   }
   val candidates = scanPage(start)
   var found = false
-  for (embed in candidates.take(6)) {
-   kotlinx.coroutines.withTimeoutOrNull(12_000L) {
+  for (embed in candidates.take(12)) {
+   kotlinx.coroutines.withTimeoutOrNull(30_000L) {
    try {
     val lower = embed.lowercase()
     val directType = when {
@@ -319,13 +320,23 @@ override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(S
        override val mainUrl = "https://bysejikuar.com"
       }
       var emitted = false
-      kotlinx.coroutines.withTimeoutOrNull(8_000L) {
+      kotlinx.coroutines.withTimeoutOrNull(25_000L) {
        byse.getUrl(embed, start, subtitleCallback) {
         emitted = true
         callback(it)
        }
       }
       if (emitted) found = true
+    } else if (lower.contains("mp4upload.com")) {
+      // Call CloudStream's native Mp4Upload extractor directly. Keep the generic
+      // extractor fallback below for other MP4-style hosts and future mirrors.
+      val links = runCatching { Mp4Upload().getUrl(embed, start) }.getOrNull().orEmpty()
+      if (links.isNotEmpty()) {
+       links.forEach(callback)
+       found = true
+      } else if (loadExtractorWithEmission(embed,referer=start,subtitleCallback,callback)) {
+       found = true
+      }
     } else if (lower.contains("dailymotion.com") || lower.contains("dai.ly")) {
       val resolved=loadDailymotionLinks(embed,subtitleCallback,callback)
       if(resolved) found=true
