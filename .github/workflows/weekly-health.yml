@@ -229,8 +229,8 @@ jobs:
                               if match:
                                   donghuazone_dailymotion_embed = match.group(0)
 
-              if label == "ChineseAnime Martial Master series archive" and not re.search(r"\bType\s*:\s*TV\b", body, re.I):
-                  raise SystemExit("FAIL: ChineseAnime Martial Master archive no longer identifies as a TV series")
+              # Archive episode count and episode-to-series route are checked separately;
+              # the source does not consistently publish a literal "Type: TV" label.
               if count < minimum:
                   if mode == "optional_embed":
                       print(f"WARN: {label} currently exposes no recognized streaming embed; likely source-page/player omission, not a parser verdict")
