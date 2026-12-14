@@ -429,6 +429,45 @@ jobs:
                       wrapper_status = response.status
                   wrapper_probe = MarkupProbe()
                   wrapper_probe.feed(wrapper_html)
+                  wrapper_host = (urlsplit(donghuazone_multisub_wrapper).hostname or "").lower()
+                  script_srcs = re.findall(
+                      r"""(?is)<script\\b[^>]*\\bsrc=["']([^"']+)["']""",
+                      wrapper_html
+                  )
+                  print("DIAG: 9anime script paths: " + repr([
+                      urlsplit(urljoin(donghuazone_multisub_wrapper, src)).path
+                      for src in script_srcs[:8]
+                  ]))
+                  for raw_script in script_srcs[:8]:
+                      script_url = urljoin(donghuazone_multisub_wrapper, raw_script)
+                      script_host = (urlsplit(script_url).hostname or "").lower()
+                      if not (script_host == wrapper_host or script_host.endswith(".9anime.cx") or script_host.endswith(".workers.dev")):
+                          continue
+                      try:
+                          script_request = Request(script_url, headers={
+                              "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+                              "Referer": donghuazone_multisub_wrapper
+                          })
+                          with urlopen(script_request, timeout=12) as script_response:
+                              script_body = script_response.read(1_000_000).decode("utf-8", errors="replace")
+                          script_hosts = sorted({
+                              (urlsplit(value).hostname or "").lower()
+                              for value in re.findall(r"https?://[^\\s\\\"'<>]+", script_body)
+                              if urlsplit(value).hostname
+                          })
+                          print("DIAG: 9anime script " + urlsplit(script_url).path + " candidate hosts: " + repr(script_hosts[:12]))
+                          script_lower = script_body.lower()
+                          script_hints = []
+                          for token in ("workers.dev", "/api/", "m3u8", ".mp4", "source", "stream", "fetch(", "xmlhttprequest", "player"):
+                              position = script_lower.find(token)
+                              if position >= 0:
+                                  snippet = script_body[max(0, position - 70):position + 150]
+                                  snippet = re.sub(r"([?&][^=\\s\\\"'<>]+)=([^&\\s\\\"'<>]+)", r"\\1=<redacted>", snippet)
+                                  script_hints.append(re.sub(r"\\s+", " ", snippet)[:180])
+                          if script_hints:
+                              print("DIAG: 9anime script hints: " + repr(script_hints[:6]))
+                      except (HTTPError, URLError, TimeoutError) as script_error:
+                          print("WARN: 9anime player script unavailable: " + urlsplit(script_url).path + " " + str(script_error))
                   direct_media = re.findall(
                       r"https?://[^\s\"'<>]+?\.(?:m3u8|mp4|m4v|webm)(?:\?[^\s\"'<>]*)?",
                       wrapper_html, re.I
