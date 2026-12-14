@@ -47,6 +47,29 @@ class PlayerScriptProbeTests(unittest.TestCase):
             source.index("numberText?.substringBefore(\" \")?.toIntOrNull()"),
         )
 
+    def test_all_eleven_plugins_register_shared_odysee_extractors(self):
+        root = pathlib.Path(__file__).parents[2]
+        plugin_paths = [
+            "Anime4i/src/main/kotlin/com/crazyslasher/anime4i/Anime4iPlugin.kt",
+            "ChineseAnime/src/main/kotlin/com/crazyslasher/chineseanime/ChineseAnimePlugin.kt",
+            "ChineseAnimeTV/src/main/kotlin/com/crazyslasher/chineseanimetv/ChineseAnimeTVPlugin.kt",
+            "DonghuaNation/src/main/kotlin/com/crazyslasher/donghuanation/DonghuaNationPlugin.kt",
+            "DonghuaWorld/src/main/kotlin/com/crazyslasher/donghuaworld/DonghuaWorldPlugin.kt",
+            "DonghuaZone/src/main/kotlin/com/crazyslasher/donghuazone/DonghuaZonePlugin.kt",
+            "LMAnime/src/main/kotlin/com/crazyslasher/lmanime/LMANIMEPlugin.kt",
+            "MisterDonghua/src/main/kotlin/com/crazyslasher/misterdonghua/MisterDonghuaPlugin.kt",
+            "MyDonghua/src/main/kotlin/com/crazyslasher/mydonghua/MyDonghuaPlugin.kt",
+            "NarulDonghua/src/main/kotlin/com/crazyslasher/naruldonghua/NarulDonghuaPlugin.kt",
+            "XiaoBhai/src/main/kotlin/com/crazyslasher/xiaobhai/XiaoBhaiPlugin.kt",
+        ]
+        self.assertEqual(len(plugin_paths), 11)
+        for relative in plugin_paths:
+            source = (root / relative).read_text(encoding="utf-8")
+            with self.subTest(plugin=relative):
+                self.assertIn("import com.crazyslasher.common.OdyseeExtractor", source)
+                self.assertIn("registerExtractorAPI(OdyseeExtractor())", source)
+                self.assertIn('registerExtractorAPI(OdyseeExtractor("https://lbry.tv"))', source)
+
     def test_all_provider_modules_use_shared_emission_resolver(self):
         root = pathlib.Path(__file__).parents[2]
         modules = {
