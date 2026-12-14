@@ -46,6 +46,9 @@ class ChineseAnimeTVProvider : MainAPI() {
   if(v.isBlank()||v.startsWith("#")||v.startsWith("javascript:",true)||v.startsWith("data:",true)) return null
   return runCatching { URI(base).resolve(v).toString() }.getOrNull()?.takeIf { it.startsWith("http") }
  }
+ private fun cleanSubtitleLabel(raw:String):String = raw
+  .replace(Regex("(?i)\\benglish\\s+(?:subtitles?|subs?)\\b"),"English")
+  .replace(Regex("\\s+")," ").trim().ifBlank { "English" }
  private fun cleanTitle(raw:String):String = raw
   // The site has used both prefix and suffix poster-label variants in card text.
   .replace(Regex("""(?i)^\s*(?:3D\s+)?donghua\s+poster\s*(?:[-|:–—]\s*)?"""),"")
@@ -304,7 +307,7 @@ class ChineseAnimeTVProvider : MainAPI() {
     for(index in 0 until urls.length()){
      val subtitleUrl=urls.optString(index)
      if(subtitleUrl.startsWith("https://")||subtitleUrl.startsWith("http://")){
-      subtitleCallback(newSubtitleFile(entry.optString("label").ifBlank { language },subtitleUrl))
+      subtitleCallback(newSubtitleFile(cleanSubtitleLabel(entry.optString("label").ifBlank { language }),subtitleUrl))
      }
     }
    }
