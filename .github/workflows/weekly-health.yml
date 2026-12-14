@@ -431,7 +431,7 @@ jobs:
                   wrapper_probe.feed(wrapper_html)
                   wrapper_host = (urlsplit(donghuazone_multisub_wrapper).hostname or "").lower()
                   def media_path_summary(text):
-                      paths = re.findall(r"/media/v1\\.[A-Za-z0-9._~-]+", text, re.I)
+                      paths = re.findall(r"/media/v1\.[A-Za-z0-9._~-]+", text, re.I)
                       return [len(path) for path in paths[:8]]
                   print("DIAG: 9anime HTML media token path lengths: " + repr(media_path_summary(wrapper_html)))
                   html_hints = []
@@ -440,8 +440,8 @@ jobs:
                       if position >= 0:
                           snippet = wrapper_html[max(0, position - 60):position + 150]
                           snippet = re.sub(r"/media/v1\\.[A-Za-z0-9._~-]+", "/media/v1.<redacted>", snippet, flags=re.I)
-                          snippet = re.sub(r"([?&][^=\\s\\\"'<>]+)=([^&\\s\\\"'<>]+)", r"\\1=<redacted>", snippet)
-                          html_hints.append(re.sub(r"\\s+", " ", snippet)[:180])
+                          snippet = re.sub(r"([?&][^=\s\"'<>]+)=([^&\s\"'<>]+)", r"\1=<redacted>", snippet)
+                          html_hints.append(re.sub(r"\s+", " ", snippet)[:180])
                   if html_hints:
                       print("DIAG: 9anime HTML player hints: " + repr(html_hints[:8]))
                   for inline_script in wrapper_probe.scripts[:12]:
@@ -480,6 +480,7 @@ jobs:
                               position = script_lower.find(token)
                               if position >= 0:
                                   snippet = script_body[max(0, position - 70):position + 150]
+                                  snippet = re.sub(r"/media/v1\.[A-Za-z0-9._~-]+", "/media/v1.<redacted>", snippet, flags=re.I)
                                   snippet = re.sub(r"([?&][^=\s\"'<>]+)=([^&\s\"'<>]+)", r"\1=<redacted>", snippet)
                                   script_hints.append(re.sub(r"\s+", " ", snippet)[:180])
                           if script_hints:
