@@ -168,7 +168,7 @@ jobs:
               ("ChineseAnime player page", "https://chineseanime.in/2026/12/10/jade-dynasty-season-4-episode-19-multiple-subtitle/",
                "embed", r"(?:geo\.dailymotion\.com|rumble\.com|ok\.ru|streamwish|mp4upload)", 1),
               ("ChineseAnime Martial Master series archive", "https://chineseanime.in/anime/martial-master-wushen-zhuzai/",
-               "href", r"/20\\d{2}/\\d{1,2}/\\d{1,2}/martial-master-episode-\\d+", 100),
+               "href", r"/20\d{2}/\d{1,2}/\d{1,2}/martial-master-episode-\d+", 100),
               ("ChineseAnime Martial Master episode-to-series link", "https://chineseanime.in/2026/12/13/martial-master-episode-717-multiple-subtitles/",
                "href", r"/anime/martial-master-wushen-zhuzai/", 1),
               ("DonghuaZone Blogger homepage", "https://www.donghuazone.com/",
@@ -229,7 +229,7 @@ jobs:
                               if match:
                                   donghuazone_dailymotion_embed = match.group(0)
 
-              if label == "ChineseAnime Martial Master series archive" and not re.search(r"\\bType\\s*:\\s*TV\\b", body, re.I):
+              if label == "ChineseAnime Martial Master series archive" and not re.search(r"\bType\s*:\s*TV\b", body, re.I):
                   raise SystemExit("FAIL: ChineseAnime Martial Master archive no longer identifies as a TV series")
               if count < minimum:
                   if mode == "optional_embed":
