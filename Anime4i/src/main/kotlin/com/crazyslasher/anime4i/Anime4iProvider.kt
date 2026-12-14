@@ -210,6 +210,9 @@ class Anime4iProvider : MainAPI() {
         ).find(candidate)?.groupValues?.getOrNull(1)
         val attempts = linkedSetOf(candidate)
         if (!videoId.isNullOrBlank()) {
+            // Resolve the server's public media metadata first; this avoids
+            // depending solely on extractor URL matching for the live mirror.
+            if (loadOkRuMetadataLinks(videoId, pageUrl, callback)) return true
             // OK.ru exposes both watch-page and embed-page forms. Try both
             // explicitly so a site-side player wrapper cannot hide the mirror.
             attempts.add("https://ok.ru/videoembed/$videoId")
@@ -225,6 +228,131 @@ class Anime4iProvider : MainAPI() {
                 emitted = true
                 break
             }
+        }
+        return emitted
+    }
+
+    /**
+     * Resolve OK.ru's public embed metadata before relying on a registered extractor.
+     * The page can expose a valid mirror even when the Dailymotion embed is dead.
+     */
+    private suspend fun loadOkRuMetadataLinks(
+        videoId: String,
+        pageUrl: String,
+        callback: (ExtractorLink) -> Unit
+    ): Boolean {
+        if (!videoId.matches(Regex("""\d{8,}"""))) return false
+        val embedUrl = "https://ok.ru/videoembed/" + videoId
+        val playerHeaders = mapOf(
+            "User-Agent" to "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36",
+            "Accept" to "text/html,application/json, text/plain, */*",
+            "Origin" to "https://ok.ru",
+            "Referer" to "https://ok.ru/"
+        )
+
+        fun parseObject(raw: String?): JSONObject? {
+            if (raw.isNullOrBlank()) return null
+            val cleaned = raw.replace("&quot;", "\"").replace("&amp;", "&").replace("\\/", "/")
+            return runCatching { JSONObject(cleaned) }.getOrNull()
+        }
+
+        var metadata: JSONObject? = null
+        val embedHtml = withTimeoutOrNull(8_000L) {
+            runCatching {
+                app.get(embedUrl, referer = pageUrl, headers = playerHeaders).text
+            }.getOrNull()
+        }
+        val options = embedHtml?.let {
+            runCatching { Jsoup.parse(it).selectFirst("[data-options]")?.attr("data-options") }.getOrNull()
+        }
+        val flashvars = parseObject(options)?.optJSONObject("flashvars")
+        val embeddedMetadata = flashvars?.opt("metadata")
+        metadata = when (embeddedMetadata) {
+            is JSONObject -> embeddedMetadata
+            is String -> parseObject(embeddedMetadata)
+            else -> null
+        }
+
+        // Some OK.ru pages provide a metadata URL instead of inline metadata.
+        if (metadata == null) {
+            val rawMetadataUrl = flashvars?.optString("metadataUrl").orEmpty()
+            val metadataUrl = rawMetadataUrl.takeIf { it.isNotBlank() && it != "null" }?.let {
+                runCatching { URLDecoder.decode(it, "UTF-8") }.getOrDefault(it)
+            }
+            if (!metadataUrl.isNullOrBlank() &&
+                runCatching { URI(metadataUrl).host.orEmpty().endsWith("ok.ru", true) }.getOrDefault(false)
+            ) {
+                val fetched = withTimeoutOrNull(6_000L) {
+                    runCatching { app.get(metadataUrl, referer = embedUrl, headers = playerHeaders).text }.getOrNull()
+                }
+                metadata = parseObject(fetched)
+                if (metadata == null) {
+                    val posted = withTimeoutOrNull(6_000L) {
+                        runCatching { app.post(metadataUrl, referer = embedUrl, headers = playerHeaders).text }.getOrNull()
+                    }
+                    metadata = parseObject(posted)
+                }
+            }
+        }
+
+        // Fallback to OK.ru's public video metadata endpoint when the embed
+        // does not carry flashvars metadata or a metadataUrl.
+        if (metadata == null) {
+            val apiBody = withTimeoutOrNull(6_000L) {
+                runCatching {
+                    app.post(
+                        "https://www.ok.ru/dk?cmd=videoPlayerMetadata",
+                        data = mapOf("mid" to videoId),
+                        referer = embedUrl,
+                        headers = playerHeaders
+                    ).text
+                }.getOrNull()
+            }
+            val root = parseObject(apiBody)
+            metadata = root?.optJSONObject("result") ?: root?.optJSONObject("data") ?: root
+        }
+        val resolved = metadata ?: return false
+
+        val media = linkedMapOf<String, String>()
+        listOf("hlsManifestUrl", "hlsMasterPlaylistUrl", "ondemandHls").forEach { key ->
+            resolved.optString(key).takeIf { it.startsWith("https://") || it.startsWith("http://") }
+                ?.let { media.putIfAbsent("Auto", it) }
+        }
+        val videos = resolved.optJSONArray("videos")
+        if (videos != null) {
+            for (index in 0 until videos.length()) {
+                val item = videos.opt(index)
+                val label: String
+                val url: String
+                when (item) {
+                    is JSONObject -> {
+                        label = item.optString("name").ifBlank { item.optString("quality") }.ifBlank { "Video" }
+                        url = item.optString("url")
+                    }
+                    is org.json.JSONArray -> {
+                        label = item.optString(0).ifBlank { "Video" }
+                        url = item.optString(1)
+                    }
+                    else -> continue
+                }
+                if (url.startsWith("https://") || url.startsWith("http://")) {
+                    media.putIfAbsent(label, url)
+                }
+            }
+        }
+
+        var emitted = false
+        media.forEach { (label, streamUrl) ->
+            val type = if (streamUrl.contains(".m3u8", true)) ExtractorLinkType.M3U8
+                else ExtractorLinkType.VIDEO
+            val quality = Regex("""\b(2160|1440|1080|720|480|360|240|144)\b""")
+                .find(label)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: Qualities.Unknown.value
+            callback(newExtractorLink(name, "OK.ru · " + label, streamUrl, type) {
+                referer = "https://ok.ru/"
+                headers = playerHeaders
+                this.quality = quality
+            })
+            emitted = true
         }
         return emitted
     }
