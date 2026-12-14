@@ -180,7 +180,7 @@ jobs:
               ("DonghuaZone English/Multi player controls", "https://www.donghuazone.com/2026/12/beyond-times-gaze-episode-52-4k-indo.html",
                "controls", r"(?:english|eng|multi).*sub", 1),
               ("DonghuaZone English/Multi player embed payload", "https://www.donghuazone.com/2026/12/beyond-times-gaze-episode-52-4k-indo.html",
-               "control_embeds", r"(?:dailymotion|youtube|rumble|ok\\.ru|streamwish|vidhide|9anime\\.cx)", 1),
+               "control_embeds", r"(?:dailymotion|youtube|rumble|ok\.ru|streamwish|vidhide|9anime\.cx)", 1),
           ]
 
           donghuazone_dailymotion_embed = None
