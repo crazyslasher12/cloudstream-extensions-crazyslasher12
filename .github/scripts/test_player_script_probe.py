@@ -98,6 +98,17 @@ class PlayerScriptProbeTests(unittest.TestCase):
         found = PROBE.extract_urls(token, "https://example.invalid/watch")
         self.assertIn("https://bysejikuar.com/d/abc123", found)
 
+    def test_counts_rumble_hls_variants_from_embed_metadata(self):
+        body = """{
+          "ua": {"hls": {
+            "high": {"url": "https://cdn.example/high.m3u8"},
+            "low": {"url": "https://cdn.example/low.m3u8"}
+          }},
+          "u": {"hls": {"url": "https://cdn.example/fallback.m3u8"}}
+        }"""
+        self.assertEqual(PROBE.rumble_hls_count(body), 3)
+        self.assertEqual(PROBE.rumble_hls_count("not-json"), 0)
+
     def test_unknown_hosts_are_only_retained_for_labelled_player_controls(self):
         url = "https://dark-player.example/embed/abc"
         self.assertEqual(PROBE.extract_urls(url, "https://donghuaworld.live/watch"), [])
