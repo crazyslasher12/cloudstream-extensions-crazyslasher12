@@ -115,7 +115,7 @@ def host(url):
 def is_player(url):
     parsed_host = host(url)
     return any(parsed_host == item or parsed_host.endswith("." + item) for item in PLAYER_HOSTS) or bool(
-        re.search(r"\\.(?:m3u8|mp4|mkv|webm)(?:$|[?#])", url, re.I)
+        re.search(r"\.(?:m3u8|mp4|mkv|webm)(?:$|[?#])", url, re.I)
     )
 
 
