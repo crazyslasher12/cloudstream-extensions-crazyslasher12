@@ -676,7 +676,8 @@ class DonghuaZoneProvider : MainAPI() {
                 """(?is)\{\s*['"]kind['"]\s*:\s*['"]captions['"]\s*,\s*['"]file['"]\s*:\s*['"]([^'"]+)['"]\s*,\s*['"]label['"]\s*:\s*['"]([^'"]+)['"]"""
             )
             for (track in subtitlePattern.findAll(decodedPlayer)) {
-                val subtitleUrl = absoluteUrl(track.groupValues[1], wrapperUrl) ?: continue
+                val subtitlePath = track.groupValues[1].replace("\\/", "/").replace(" ", "%20")
+                val subtitleUrl = absoluteUrl(subtitlePath, wrapperUrl) ?: continue
                 subtitleCallback(newSubtitleFile(cleanSubtitleLabel(track.groupValues[2]), subtitleUrl))
             }
         }
@@ -695,6 +696,8 @@ class DonghuaZoneProvider : MainAPI() {
                     Regex("""/media/v1\.[A-Za-z0-9_-]+(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.VIDEO
                 else -> null
             }
+            if (host.endsWith(".workers.dev") && directType == null) continue
+
             if (directType != null) {
                 val mirrorLabel = if (host.endsWith(".workers.dev")) {
                     host.substringBefore(".workers.dev").substringBefore(".")
