@@ -19,6 +19,17 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertEqual(len(PROBE.SOURCES), 11)
         self.assertEqual(len({name for name, _ in PROBE.SOURCES}), 11)
 
+    def test_chineseanime_episode_posts_resolve_to_series_and_never_movie(self):
+        root = pathlib.Path(__file__).parents[2]
+        source = (
+            root / "ChineseAnime/src/main/kotlin/com/crazyslasher/chineseanime/ChineseAnimeProvider.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn("val allEpisodesUrl", source)
+        self.assertIn("val isEpisodePost", source)
+        self.assertIn("typeText.equals(\"Movie\", true) && !isEpisodePost", source)
+        self.assertIn("if (isEpisode || episodes.isNotEmpty() || declaredTvSeries || !declaredMovie)", source)
+        self.assertIn("listOf(newEpisode(url)", source)
+
     def test_all_provider_modules_use_shared_emission_resolver(self):
         root = pathlib.Path(__file__).parents[2]
         modules = {
