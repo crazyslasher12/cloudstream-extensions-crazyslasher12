@@ -8,6 +8,7 @@ and whether Dailymotion metadata actually exposes an HLS stream.
 from __future__ import annotations
 import base64
 import json
+from http.client import HTTPException
 from concurrent.futures import ThreadPoolExecutor
 import re
 import sys
@@ -110,7 +111,7 @@ def get(url, referer=None):
         body = exc.read(500_000).decode("utf-8", "replace")
         return {"status": exc.code, "url": exc.geturl(),
                 "type": exc.headers.get("Content-Type", ""), "body": body, "error": str(exc)}
-    except (URLError, TimeoutError, OSError) as exc:
+    except (URLError, TimeoutError, OSError, HTTPException) as exc:
         return {"status": 0, "url": url, "type": "", "body": "", "error": str(exc)}
 
 
@@ -276,7 +277,7 @@ def post_json(url, payload, referer):
             return {"status": response.status, "body": response.read(1_000_000).decode("utf-8", "replace")}
     except HTTPError as exc:
         return {"status": exc.code, "body": exc.read(500_000).decode("utf-8", "replace")}
-    except (URLError, TimeoutError, OSError):
+    except (URLError, TimeoutError, OSError, HTTPException):
         return {"status": 0, "body": ""}
 
 
