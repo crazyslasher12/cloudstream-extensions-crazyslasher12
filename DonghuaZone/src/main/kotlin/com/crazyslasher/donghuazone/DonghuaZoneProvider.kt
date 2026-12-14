@@ -737,6 +737,62 @@ class DonghuaZoneProvider : MainAPI() {
                 // A failed mirror should not suppress the other advertised choices.
             }
         }
+        // Recovery pass: refresh the episode page once if all first-pass
+        // sources failed. Re-scan server controls and embedded payloads so a
+        // delayed/alternate player does not become a false "No links" result.
+        if (!found) {
+            val beforeRecovery = candidates.toSet()
+            val recoveryHtml = withTimeoutOrNull(4_000L) {
+                runCatching { app.get(pageUrl, referer = mainUrl).text }.getOrNull()
+            }.orEmpty()
+            if (recoveryHtml.isNotBlank()) {
+                extractFrameUrls(recoveryHtml, pageUrl).forEach { candidates.add(it) }
+                val recoveryDoc = Jsoup.parse(recoveryHtml, pageUrl)
+                recoveryDoc.select(
+                    "iframe, video, source, embed, object, select option, " +
+                        "button, a[href], [role=tab], [data-src], [data-url], [data-embed], " +
+                        "[data-player], [data-server], [onclick]"
+                ).filterNot { it.isPlayerNoise() }.forEach { element ->
+                    (listOf("src", "data-src", "data-lazy-src", "data-url", "data-embed",
+                        "data-player", "data-server", "data-content", "data-id", "value",
+                        "href", "onclick") +
+                        element.attributes().map { it.key }.filter { it.startsWith("data-") })
+                        .distinct().forEach { key ->
+                            extractFrameUrls(element.attr(key), pageUrl).forEach { candidates.add(it) }
+                        }
+                }
+                val recoveryCandidates = candidates.filterNot { it in beforeRecovery }
+                for (embed in recoveryCandidates) {
+                    try {
+                        val directType = when {
+                            Regex("""\\.m3u8(?:$|[?#])""").containsMatchIn(embed.lowercase()) ->
+                                ExtractorLinkType.M3U8
+                            Regex("""\\.(?:mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(embed.lowercase()) ->
+                                ExtractorLinkType.VIDEO
+                            else -> null
+                        }
+                        if (directType != null) {
+                            callback(newExtractorLink(name, "DonghuaZone", embed, directType) {
+                                referer = pageUrl
+                            })
+                            found = true
+                        } else {
+                            val dmResolved = if (embed.contains("dailymotion", true) || embed.contains("dai.ly", true)) {
+                                loadDailymotionLinks(embed, subtitleCallback, callback)
+                            } else false
+                            found = dmResolved || found
+                            if (!dmResolved) {
+                                found = loadExtractorWithEmission(
+                                    embed, referer = pageUrl, subtitleCallback, callback
+                                ) || found
+                            }
+                        }
+                    } catch (_: Exception) {
+                        // Keep trying the remaining recovered sources.
+                    }
+                }
+            }
+        }
         return found
     }
     /**
