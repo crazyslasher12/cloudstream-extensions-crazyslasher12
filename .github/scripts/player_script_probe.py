@@ -684,25 +684,30 @@ def inspect(name, page_url):
             for payload in nested_probe.media_payloads:
                 nested_urls.update(extract_urls(payload, candidate, allow_unknown=True))
             nested_urls.update(control_player_candidates(nested_probe.controls, candidate))
-            # Inspect a bounded set of advertised player scripts for static
-            # embed/media URLs. Do not execute scripts or guess dynamic tokens.
-            nested_script_urls = list(dict.fromkeys(
-                urljoin(candidate, unescape(raw)) for raw in nested_probe.script_urls
-            ))[:5]
-            probe_result["nested_script_paths"] = [
-                urlsplit(script_url).path for script_url in nested_script_urls
-            ]
-            probe_result["nested_script_results"] = []
-            for script_url in nested_script_urls:
+            # Inspect a small same-host script set only for the 9anime wrapper
+            # used by this player family. Keep the rest of the provider audit fast.
+            for script_src in (
+                nested_probe.script_urls[:2]
+                if host(candidate).endswith("9anime.cx") else []
+            ):
+                script_url = urljoin(candidate, unescape(script_src))
+                if host(script_url) != host(candidate):
+                    continue
                 script_response = get(script_url, candidate)
-                probe_result["nested_script_results"].append({
+                probe_result.setdefault("nested_script_results", []).append({
                     "path": urlsplit(script_url).path,
                     "status": script_response["status"],
                 })
-                if script_response["status"] == 200 and re.search(
-                    r"(player|video|embed|iframe|server|source|m3u8|mp4)", script_response["body"], re.I
-                ):
-                    nested_urls.update(extract_urls(script_response["body"], candidate))
+                if script_response["status"] != 200 or not script_response["body"]:
+                    continue
+                nested_urls.update(extract_urls(script_response["body"], candidate, allow_unknown=True))
+                for endpoint_match in ENDPOINT.finditer(script_response["body"]):
+                    endpoint_url = urljoin(candidate, unescape(endpoint_match.group(1)))
+                    if host(endpoint_url) != host(candidate) or re.search(r"[$\\{\\}]", endpoint_url):
+                        continue
+                    endpoint_response = get(endpoint_url, candidate)
+                    if endpoint_response["status"] == 200 and endpoint_response["body"]:
+                        nested_urls.update(extract_urls(endpoint_response["body"], endpoint_url, allow_unknown=True))
             for nested in nested_urls:
                 if nested not in candidates and nested not in nested_candidates:
                     nested_candidates.add(nested)
