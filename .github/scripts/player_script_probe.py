@@ -477,6 +477,10 @@ def inspect(name, page_url):
                 nested_probe = PageProbe()
                 nested_probe.feed(fallback["body"])
                 result["fallback_inline_hints"] = []
+                result["fallback_inline_scripts"] = [
+                    body[:40000] for body in nested_probe.script_bodies
+                    if re.search(r"(__MEDIA_POOL|jwplayer|playlist|sources|token)", body, re.I)
+                ][:3]
                 for payload in nested_probe.payloads + nested_probe.script_bodies + nested_probe.media_payloads:
                     for term in ("__MEDIA_POOL", "/media/v1.", "sources", "file", "jwplayer", "video", "stream", "pool", "token"):
                         offset = payload.lower().find(term.lower())
@@ -715,6 +719,10 @@ def inspect(name, page_url):
             nested_probe = PageProbe()
             nested_probe.feed(response["body"])
             probe_result["nested_inline_hints"] = []
+            probe_result["nested_inline_scripts"] = [
+                body[:40000] for body in nested_probe.script_bodies
+                if re.search(r"(__MEDIA_POOL|jwplayer|playlist|sources|token)", body, re.I)
+            ][:3]
             for payload in nested_probe.payloads + nested_probe.script_bodies + nested_probe.media_payloads:
                 for term in ("__MEDIA_POOL", "/media/v1.", "sources", "file", "jwplayer", "video", "stream", "pool", "token"):
                     offset = payload.lower().find(term.lower())
