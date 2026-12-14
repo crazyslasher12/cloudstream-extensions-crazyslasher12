@@ -180,10 +180,11 @@ jobs:
               ("DonghuaZone English/Multi player controls", "https://www.donghuazone.com/2026/12/beyond-times-gaze-episode-52-4k-indo.html",
                "controls", r"(?:english|eng|multi).*sub", 1),
               ("DonghuaZone English/Multi player embed payload", "https://www.donghuazone.com/2026/12/beyond-times-gaze-episode-52-4k-indo.html",
-               "control_embeds", r"(?:dailymotion|youtube|rumble|ok\\.ru|streamwish|vidhide)", 1),
+               "control_embeds", r"(?:dailymotion|youtube|rumble|ok\\.ru|streamwish|vidhide|9anime\\.cx)", 1),
           ]
 
           donghuazone_dailymotion_embed = None
+          donghuazone_multisub_wrapper = None
           donghuazone_player_page_available = False
           for label, url, mode, pattern, minimum in checks:
               request_headers = {
@@ -226,9 +227,12 @@ jobs:
                       for control_label, attrs in probe.control_payloads:
                           onclick = attrs.get("onclick", "")
                           if re.search(r"(?:english|eng|multi).*sub", control_label, re.I):
-                              match = re.search(r"https?://geo\.dailymotion\.com/player/[^']+", onclick, re.I)
+                              match = re.search(r"https?://geo\.dailymotion\.com/player/[^'\"\s]+", onclick, re.I)
                               if match:
                                   donghuazone_dailymotion_embed = match.group(0)
+                              wrapper_match = re.search(r"https?://(?:[A-Za-z0-9-]+\.)*9anime\.cx/[^'\"\s]+", onclick, re.I)
+                              if wrapper_match:
+                                  donghuazone_multisub_wrapper = wrapper_match.group(0)
 
               # Archive episode count and episode-to-series route are checked separately;
               # the source does not consistently publish a literal "Type: TV" label.
@@ -411,12 +415,53 @@ jobs:
           except (URLError, TimeoutError, ValueError) as error:
               print(f"WARN: MegaPlay native source check unavailable: {error}; no resolver conclusion")
 
-          # Verify the exact Dailymotion metadata endpoint used by DonghuaZone v25.
-          if not donghuazone_dailymotion_embed:
+          # The current Multi Sub control is a 9anime wrapper, not a Dailymotion URL.
+          # Validate that wrapper separately and do not mistake an HTTP 200 player shell
+          # for a verified direct stream.
+          if donghuazone_multisub_wrapper:
+              try:
+                  wrapper_request = Request(donghuazone_multisub_wrapper, headers={
+                      "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+                      "Referer": "https://www.donghuazone.com/2026/12/beyond-times-gaze-episode-52-4k-indo.html"
+                  })
+                  with urlopen(wrapper_request, timeout=20) as response:
+                      wrapper_html = response.read().decode("utf-8", errors="replace")
+                      wrapper_status = response.status
+                  wrapper_probe = MarkupProbe()
+                  wrapper_probe.feed(wrapper_html)
+                  direct_media = re.findall(
+                      r"https?://[^\s\"'<>]+?\.(?:m3u8|mp4|m4v|webm)(?:\?[^\s\"'<>]*)?",
+                      wrapper_html, re.I
+                  )
+                  nested_embeds = [
+                      value for value in wrapper_probe.embeds
+                      if any(host in value.lower() for host in (
+                          "workers.dev", "dailymotion", "rumble", "ok.ru", "odysee",
+                          "streamwish", "vidhide", "filemoon", "mp4upload"
+                      ))
+                  ]
+                  print(
+                      "PASS: DonghuaZone Multi Sub 9anime wrapper: "
+                      + f"HTTP {wrapper_status}, {len(direct_media)} static media URL(s), "
+                      + f"{len(nested_embeds)} nested player embed(s)"
+                  )
+                  if not direct_media and not nested_embeds:
+                      print("WARN: 9anime wrapper exposed no static stream; in-app dynamic extraction remains unverified")
+              except HTTPError as error:
+                  if error.code in (403, 429, 503):
+                      print(f"WARN: DonghuaZone 9anime wrapper temporarily blocked (HTTP {error.code}); no extraction conclusion")
+                  else:
+                      raise SystemExit(f"FAIL: DonghuaZone 9anime wrapper HTTP {error.code}")
+              except (URLError, TimeoutError) as error:
+                  print(f"WARN: DonghuaZone 9anime wrapper unavailable: {error}; no extraction conclusion")
+          elif not donghuazone_dailymotion_embed:
               if donghuazone_player_page_available:
-                  raise SystemExit("FAIL: DonghuaZone English/Multi control had no Geo-Dailymotion URL")
-              print("WARN: DonghuaZone player page was unavailable; skipping Dailymotion metadata check")
-          else:
+                  raise SystemExit("FAIL: DonghuaZone English/Multi control had no recognized player URL")
+              print("WARN: DonghuaZone player page was unavailable; skipping wrapper/player extraction check")
+
+          # Keep the Dailymotion metadata check when a separate English server
+          # actually advertises Geo-Dailymotion; Multi Sub is handled above.
+          if donghuazone_dailymotion_embed:
               video_match = re.search(r"[?&]video=([kx][A-Za-z0-9]+)", donghuazone_dailymotion_embed, re.I)
               if not video_match:
                   raise SystemExit("FAIL: DonghuaZone Geo-Dailymotion URL had no recognizable video ID")
