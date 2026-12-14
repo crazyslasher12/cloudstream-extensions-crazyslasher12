@@ -34,7 +34,7 @@ class OdyseeExtractor(
         val embedPath = rawPath.substringAfter("/embed/", "")
         if (embedPath.isBlank()) return
 
-        val claimPath = runCatching { URLDecoder.decode(embedPath, "UTF-8").replace(" ", "+") }
+        val claimPath = runCatching { URLDecoder.decode(embedPath.replace("+", "%2B"), "UTF-8") }
             .getOrDefault(embedPath).trim('/')
         if (!claimPath.startsWith("@") || !claimPath.contains("/")) return
 
@@ -43,7 +43,7 @@ class OdyseeExtractor(
                 val key = part.substringBefore("=")
                 val value = part.substringAfter("=", "")
                 if (key.isBlank()) null else
-                    URLDecoder.decode(key, "UTF-8") to URLDecoder.decode(value, "UTF-8")
+                    URLDecoder.decode(key, "UTF-8") to URLDecoder.decode(value.replace("+", "%2B"), "UTF-8")
             }.toMap()
         }.getOrDefault(emptyMap())
 
