@@ -388,8 +388,12 @@ class Anime4iProvider : MainAPI() {
                     )
                     val metadata = JSONObject(response.text)
                     val qualities = metadata.optJSONObject("qualities")
-                    val autoStreams = qualities?.optJSONArray("auto")
-                    val autoUrl = autoStreams?.let { streams ->
+                    val qualityNames = linkedSetOf("auto", "1080", "720", "480", "380", "240")
+                    qualities?.keys()?.let { keys ->
+                        while (keys.hasNext()) qualityNames.add(keys.next())
+                    }
+                    val autoUrl = qualityNames.firstNotNullOfOrNull { quality ->
+                        val streams = qualities?.optJSONArray(quality) ?: return@firstNotNullOfOrNull null
                         (0 until streams.length()).firstNotNullOfOrNull { index ->
                             streams.optJSONObject(index)?.optString("url")
                                 ?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
@@ -432,10 +436,17 @@ class Anime4iProvider : MainAPI() {
                 }.getOrDefault(false)
                 if (metadataLoaded) found = true
                 if (!metadataLoaded) {
-                    found = loadExtractorWithEmission(
-                        canonicalUrl, referer = pageUrl,
-                        subtitleCallback = subtitleCallback
-                    ) { callback(it) } || found
+                    // Try the canonical video URL and the original Geo player URL.
+                    // A mirror may expose one form to extractors while rejecting the other.
+                    for (fallbackUrl in linkedSetOf(canonicalUrl, embed)) {
+                        if (loadExtractorWithEmission(
+                                fallbackUrl, referer = pageUrl,
+                                subtitleCallback = subtitleCallback
+                            ) { callback(it) }) {
+                            found = true
+                            break
+                        }
+                    }
                 }
                 return@runCatching
             }
