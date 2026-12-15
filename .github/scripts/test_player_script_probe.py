@@ -384,7 +384,10 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertIn('fields["op"] = "embed"', extractor)
         self.assertIn('fields["file_code"] = code', extractor)
         self.assertIn('"/dl"', extractor)
-        self.assertIn("JsUnpacker(body).unpack()", extractor)
+        self.assertIn("packedPlayerCode.findAll(body)", extractor)
+        self.assertIn("JsUnpacker(packed.value).unpack()", extractor)
+        self.assertIn('Regex("""(?i)\\b4k\\b""")', extractor)
+        self.assertIn('Regex("""(?i)\\b(2160|1440|1080|720|480|360|240)p\\b""")', extractor)
 
     def test_common_odysee_resolver_uses_sdk_claim_syntax_and_playable_v6_stream(self):
         root = pathlib.Path(__file__).parents[2]
