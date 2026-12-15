@@ -126,34 +126,12 @@ class OdyseeExtractor(override val mainUrl: String = "https://odysee.com") : Ext
         subtitleCallback: (com.lagradost.cloudstream3.SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ) {
-        val parsed = parseEmbed(url) ?: return
-        val claimUri = "lbry://" + toSdkClaimPath(parsed.first)
-        val params = JSONObject().put("uri", claimUri).put("save_file", false)
-        listOf("signature", "signature_ts").forEach { key ->
-            parsed.second[key]?.takeIf { it.isNotBlank() }?.let { params.put(key, it) }
-        }
-
-        // Use Odysee's canonical SDK get response. Do not synthesize a v3 CDN
-        // URL from claim metadata: some Odysee CDN edges reject that unsigned
-        // fallback with HTTP 401. The returned streaming_url carries the
-        // correct current delivery URL.
-        val result = sdkCall("get", params) ?: return
-        val stream = validUrl(findString(result, "streaming_url", "streamingUrl")) ?: return
-        val type = if (stream.substringBefore('?').endsWith(".m3u8", true)) {
-            ExtractorLinkType.M3U8
-        } else {
-            ExtractorLinkType.VIDEO
-        }
-        val playerReferer = "https://odysee.com/"
-        callback(newExtractorLink(name, "Odysee", stream, type) {
-            this.referer = playerReferer
-            headers = mapOf(
-                "Referer" to playerReferer,
-                "Origin" to "https://odysee.com",
-                "User-Agent" to userAgent,
-                "Accept" to "*/*"
-            )
-            quality = Qualities.Unknown.value
-        })
+        // Use the shared resolver: it performs both resolve/get SDK calls,
+        // handles signed claim URLs, retries transient API responses, and
+        // only builds the CDN fallback when Odysee returns a genuine claim ID.
+        com.crazyslasher.common.OdyseeExtractor(mainUrl).getUrl(
+            url, referer, subtitleCallback, callback
+        )
     }
+}
 }
