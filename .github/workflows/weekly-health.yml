@@ -269,10 +269,10 @@ jobs:
               else:
                   raw_path = urlsplit(odysee_embed).path
                   embed_path = raw_path.split("/embed/", 1)[-1]
-                  claim_path = unquote(embed_path).strip("/")
+                  claim_path = unquote(embed_path).strip("/").replace(":", "#")
                   claim_uri = "lbry://" + claim_path
                   query_params = dict(parse_qsl(urlsplit(odysee_embed).query, keep_blank_values=True))
-                  api_params = {"uri": claim_uri}
+                  api_params = {"uri": claim_uri, "save_file": False}
                   for key in ("signature", "signature_ts", "r"):
                       if query_params.get(key):
                           api_params[key] = query_params[key]

@@ -31,7 +31,7 @@ class OdyseeExtractor(
         callback: (ExtractorLink) -> Unit
     ) {
         val rawPath = runCatching { URI(url).rawPath.orEmpty() }.getOrDefault("")
-        val embedPath = rawPath.substringAfter("/embed/", "")
+        val embedPath = rawPath.substringAfter("/embed/", rawPath.removePrefix("/"))
         if (embedPath.isBlank()) return
 
         val claimPath = runCatching { URLDecoder.decode(embedPath.replace("+", "%2B"), "UTF-8") }
@@ -47,7 +47,7 @@ class OdyseeExtractor(
             }.toMap()
         }.getOrDefault(emptyMap())
 
-        val apiParams = JSONObject().put("uri", "lbry://$claimPath")
+        val apiParams = JSONObject().put("uri", "lbry://${claimPath.replace(':', '#')}").put("save_file", false)
         listOf("signature", "signature_ts", "r").forEach { key ->
             queryParams[key]?.takeIf { it.isNotBlank() }?.let { apiParams.put(key, it) }
         }
