@@ -442,6 +442,17 @@ def dailymotion_metadata_summary(body):
     }
 
 
+def should_warn_player(player):
+    if player.get("dead_player_message"):
+        return True
+    host = str(player.get("host") or "").lower()
+    # GeoDailymotion embeds load their video/config dynamically; the iframe
+    # HTML is not expected to expose Dailymotion's HLS metadata endpoint.
+    if host == "geo.dailymotion.com":
+        return False
+    return host.endswith("dailymotion.com") and player.get("hls_auto_count") == 0
+
+
 def xianxia_stream_urls(body):
     try:
         root = json.loads(body)
@@ -1005,8 +1016,9 @@ def main():
         if item["page_status"] != 200:
             print(f"WARN: {item['provider']} source page probe inconclusive (HTTP {item['page_status']})")
         for player in item["player_probes"]:
-            if player.get("dead_player_message") or player.get("hls_auto_count") == 0 and player["host"].endswith("dailymotion.com"):
-                print(f"WARN: {item['provider']} has a player that appears unavailable or has no HLS metadata: {player['host']}")
+            if should_warn_player(player):
+                reason = "reported unavailable" if player.get("dead_player_message") else "has no HLS metadata"
+                print(f"WARN: {item['provider']} player {player['host']} {reason}")
     return 0
 
 
