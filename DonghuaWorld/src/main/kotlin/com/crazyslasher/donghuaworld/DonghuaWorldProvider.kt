@@ -322,8 +322,8 @@ class DonghuaWorldProvider : MainAPI() {
    if(raw.isBlank()) return
    val cleaned=raw.trim().replace("\\\\/","/").replace("&amp;","&").replace("&#038;","&")
    abs(cleaned,b)?.let(o::add)
-   Regex("""(?:https?:)?//[^\\s"'<>]+""").findAll(cleaned).forEach {
-    abs(it.value.trimEnd(')',',',';','\\\\'),b)?.let(o::add)
+   Regex("""(?:https?:)?//[^\s"'<>]+""").findAll(cleaned).forEach {
+    abs(it.value.trimEnd(')',',',';','\\'),b)?.let(o::add)
    }
   }
   inspect(v)
@@ -332,7 +332,7 @@ class DonghuaWorldProvider : MainAPI() {
    runCatching { String(Base64.decode(v.trim(),flags),Charsets.UTF_8) }
     .getOrNull()?.takeIf { it.isNotBlank() && it!=v }?.let(decoded::add)
   }
-  Regex("""(?i)(?:atob\\s*\\(\\s*['"])?([A-Za-z0-9+/_=-]{32,})""").findAll(v).forEach { match ->
+  Regex("""(?i)(?:atob\s*\(\s*['"])?([A-Za-z0-9+/_=-]{32,})""").findAll(v).forEach { match ->
    val token=match.groupValues[1]
    listOf(Base64.URL_SAFE or Base64.DEFAULT,Base64.DEFAULT).forEach { flags ->
     runCatching { String(Base64.decode(token,flags),Charsets.UTF_8) }
