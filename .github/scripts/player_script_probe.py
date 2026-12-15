@@ -275,7 +275,7 @@ def is_content_route(url):
 
 
 def is_direct_media_url(url):
-    return bool(re.search(r"(?i)\\.(?:m3u8|pmp4|mp4|mkv|webm|m4v)(?:$|[?#])", str(url or "")))
+    return bool(re.search(r"(?i)\.(?:m3u8|pmp4|mp4|mkv|webm|m4v)(?:$|[?#])", str(url or "")))
 
 
 def host_is_or_subdomain(parsed_host, domain):
@@ -283,6 +283,8 @@ def host_is_or_subdomain(parsed_host, domain):
 
 
 def is_player(url):
+    if is_direct_media_url(url):
+        return True
     parsed = urlsplit(url)
     parsed_host = host(url)
     path = parsed.path.lower()
@@ -474,7 +476,7 @@ def dailymotion_metadata_summary(body):
     ) if isinstance(auto, list) else 0
     progressive_count = sum(
         1 for item in auto
-        if isinstance(item, dict) and re.search(r"(?i)\\.(?:pmp4|mp4)(?:$|[?#])", str(item.get("url", "")))
+        if isinstance(item, dict) and re.search(r"(?i)\.(?:pmp4|mp4)(?:$|[?#])", str(item.get("url", "")))
     ) if isinstance(auto, list) else 0
     subtitle_data = ((root.get("subtitles") or {}).get("data") or {})
     labels = []
