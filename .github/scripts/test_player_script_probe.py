@@ -272,8 +272,11 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertIn('put("urls", JSONArray().put(claimUri))', local)
         self.assertIn("/api/v3/streams/free/", local)
         self.assertNotIn("/api/v4/streams/free/", local)
-        self.assertIn("isOdysee -> loadExtractorWithEmission(m,referer=u,subtitleCallback,callback)", donghuaworld)
-        self.assertNotIn("private suspend fun loadOdyseeLinks", donghuaworld)
+        self.assertIn("isOdysee -> loadOdyseeLinks(m,u,callback)", donghuaworld)
+        self.assertIn("private suspend fun loadOdyseeLinks", donghuaworld)
+        self.assertIn("api.na-backend.odysee.com/api/v1/proxy?m=get", donghuaworld)
+        self.assertIn('put("method","get")', donghuaworld)
+        self.assertIn("if(!resolved && isOdysee && loadExtractorWithEmission", donghuaworld)
 
     def test_extracts_signed_odysee_embed_from_base64_html_entity_payload(self):
         iframe = (
