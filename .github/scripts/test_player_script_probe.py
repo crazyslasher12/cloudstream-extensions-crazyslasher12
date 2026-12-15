@@ -126,6 +126,8 @@ class PlayerScriptProbeTests(unittest.TestCase):
                     self.assertIn("sourceUrlCandidates(", source)
                     self.assertIn("genericSourceLinks(", source)
                     self.assertIn("CloudStreamLinkResolver.loadExtractorWithEmission", source)
+                    self.assertIn("val resolvedLinks = mutableListOf<ExtractorLink>()", source)
+                    self.assertIn("resolvedLinks.forEach", source)
                     self.assertIn("if (links.isEmpty())", source)
                 else:
                     self.assertIn("CloudStreamLinkResolver.loadExtractorWithEmission", source)
