@@ -122,12 +122,12 @@ def get(url, referer=None):
 
 def decode_rsc(body):
     chunks = []
-    for match in re.finditer(r'self\\.__next_f\\.push\\(\\[1,"(.*?)"\\]\\)', body, re.S):
+    for match in re.finditer(r'self\.__next_f\.push\(\[1,"(.*?)"\]\)', body, re.S):
         try:
             chunks.append(json.loads('"' + match.group(1) + '"'))
         except (ValueError, TypeError):
             continue
-    return "\\n".join(chunks)
+    return "\n".join(chunks)
 
 
 def rsc_hints(body, terms):
@@ -137,7 +137,7 @@ def rsc_hints(body, terms):
         match = re.search(term, text, re.I)
         if match:
             snippets.append(text[max(0, match.start() - 180):match.start() + 620])
-    api_paths = sorted(set(re.findall(r"""["'](/api/[^"'\\s]+)""", text)))
+    api_paths = sorted(set(re.findall(r"""["'](/api/[^"'\s]+)""", text)))
     return {"api_paths": api_paths[:80], "snippets": snippets[:20]}
 
 
