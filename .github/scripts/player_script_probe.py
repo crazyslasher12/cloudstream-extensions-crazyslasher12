@@ -175,8 +175,8 @@ def host(url):
 
 
 def normalize_internal_link(raw, base_url):
-    value = unescape(str(raw)).strip().replace(r'\\"', '"').replace(r'\\/', '/')
-    value = value.strip().strip("\\\"'")
+    value = unescape(str(raw)).strip().replace(r'\"', '"').replace(r'\/', '/')
+    value = value.strip().strip("\"'")
     if not value or value.startswith(("javascript:", "mailto:", "data:", "#")):
         return None
     absolute = urljoin(base_url, value)
