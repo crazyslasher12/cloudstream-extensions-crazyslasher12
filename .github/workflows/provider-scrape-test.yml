@@ -48,7 +48,7 @@ jobs:
           missing = sorted(modules - probed)
           stale = sorted(probed - modules)
           print(f"Native modules: {len(modules)}; live probe fixtures: {len(probed)}")
-          if missing or stale or len(modules) != 11:
+          if missing or stale or len(modules) != 12:
               raise SystemExit(f"Provider fixture mismatch. Missing={missing}; stale={stale}; modules={sorted(modules)}")
           print("PASS: every native provider has exactly one live scrape fixture.")
           PY
