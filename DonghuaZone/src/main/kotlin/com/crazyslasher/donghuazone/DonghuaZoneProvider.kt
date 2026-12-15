@@ -9,6 +9,7 @@ import org.jsoup.nodes.Element
 import org.jsoup.parser.Parser
 import java.net.URI
 import java.net.URLEncoder
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -598,9 +599,13 @@ class DonghuaZoneProvider : MainAPI() {
         callback: (ExtractorLink) -> Unit,
         depth: Int = 0
     ): Boolean {
-        val response = runCatching {
+        val response = try {
             app.get(wrapperUrl, referer = episodeUrl, timeout = 12)
-        }.getOrNull() ?: return false
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return false
+        }
         val html = response.text
         if (html.isBlank()) return false
 
@@ -672,7 +677,13 @@ class DonghuaZoneProvider : MainAPI() {
         )
         for (scriptUrl in scriptUrls) {
             val body = withTimeoutOrNull(1800L) {
-                runCatching { app.get(scriptUrl, referer = wrapperUrl, timeout = 6).text }.getOrNull()
+                try {
+                    app.get(scriptUrl, referer = wrapperUrl, timeout = 6).text
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
             } ?: continue
             addDirectMedia(body)
             extractFrameUrls(body, wrapperUrl).forEach { candidate ->
@@ -689,7 +700,13 @@ class DonghuaZoneProvider : MainAPI() {
                 if (endpointHost != wrapperHost && !endpointHost.endsWith(".9anime.cx")) continue
                 if (endpoint.contains("{") || endpoint.contains("}") || endpoint.contains(36.toChar())) continue
                 val responseBody = withTimeoutOrNull(1800L) {
-                    runCatching { app.get(endpoint, referer = wrapperUrl, timeout = 6).text }.getOrNull()
+                    try {
+                        app.get(endpoint, referer = wrapperUrl, timeout = 6).text
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        null
+                    }
                 } ?: continue
                 addDirectMedia(responseBody)
                 extractFrameUrls(responseBody, wrapperUrl).forEach { candidate ->
@@ -716,13 +733,17 @@ class DonghuaZoneProvider : MainAPI() {
                 poolOrigins.forEach { origin -> candidates.add(origin + mediaPath) }
             }
 
-            val subtitlePattern = Regex(
-                """(?is)\{\s*['"]kind['"]\s*:\s*['"]captions['"]\s*,\s*['"]file['"]\s*:\s*['"]([^'"]+)['"]\s*,\s*['"]label['"]\s*:\s*['"]([^'"]+)['"]"""
-            )
-            for (track in subtitlePattern.findAll(decodedPlayer)) {
-                val subtitlePath = track.groupValues[1].replace("\\/", "/").replace(" ", "%20")
+            val trackObjects = Regex("""(?is)\{[^{}]{0,4096}\}""").findAll(decodedPlayer)
+            for (track in trackObjects) {
+                val trackText = track.value
+                if (!Regex("""(?i)['"]?kind['"]?\s*:\s*['"]captions['"]""").containsMatchIn(trackText)) continue
+                val subtitlePath = Regex("""(?i)['"]?file['"]?\s*:\s*['"]([^'"]+)['"]""")
+                    .find(trackText)?.groupValues?.getOrNull(1)
+                    ?.replace("\\/", "/")?.replace(" ", "%20") ?: continue
+                val label = Regex("""(?i)['"]?label['"]?\s*:\s*['"]([^'"]+)['"]""")
+                    .find(trackText)?.groupValues?.getOrNull(1) ?: "English"
                 val subtitleUrl = absoluteUrl(subtitlePath, wrapperUrl) ?: continue
-                subtitleCallback(newSubtitleFile(cleanSubtitleLabel(track.groupValues[2]), subtitleUrl))
+                subtitleCallback(newSubtitleFile(cleanSubtitleLabel(label), subtitleUrl))
             }
         }
 
@@ -1062,33 +1083,38 @@ class DonghuaZoneProvider : MainAPI() {
             callback,
             maxConcurrent = 4
         ) { embed, subtitles, links ->
-            runCatching {
+            try {
                 val embedHost = runCatching { URI(embed).host.orEmpty().lowercase() }.getOrDefault("")
                 if (embedHost.contains("9anime") || embedHost.endsWith(".9animetv.to") ||
                     embedHost == "9animetv.to"
                 ) {
-                    return@runCatching resolveNineAnimeWrapper(embed, pageUrl, subtitles, links)
-                }
-                val lower = embed.lowercase()
-                val directType = when {
-                    Regex("""\.m3u8(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.M3U8
-                    Regex("""\.(?:mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.VIDEO
-                    else -> null
-                }
-                if (directType != null) {
-                    links(newExtractorLink(name, "DonghuaZone", embed, directType) {
-                        referer = pageUrl
-                    })
-                    true
+                    resolveNineAnimeWrapper(embed, pageUrl, subtitles, links)
                 } else {
-                    val directDailymotion = if (
-                        embed.contains("dailymotion.com", true) || embed.contains("dai.ly", true)
-                    ) loadDailymotionLinks(embed, subtitles, links) else false
-                    directDailymotion || loadExtractorWithEmission(
-                        embed, referer = pageUrl, subtitleCallback = subtitles, callback = links
-                    )
+                    val lower = embed.lowercase()
+                    val directType = when {
+                        Regex("""\.m3u8(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.M3U8
+                        Regex("""\.(?:mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.VIDEO
+                        else -> null
+                    }
+                    if (directType != null) {
+                        links(newExtractorLink(name, "DonghuaZone", embed, directType) {
+                            referer = pageUrl
+                        })
+                        true
+                    } else {
+                        val directDailymotion = if (
+                            embed.contains("dailymotion.com", true) || embed.contains("dai.ly", true)
+                        ) loadDailymotionLinks(embed, subtitles, links) else false
+                        directDailymotion || loadExtractorWithEmission(
+                            embed, referer = pageUrl, subtitleCallback = subtitles, callback = links
+                        )
+                    }
                 }
-            }.getOrDefault(false)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                false
+            }
         }
 
         return found
