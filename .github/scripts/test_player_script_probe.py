@@ -83,6 +83,8 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertIn('result["content_routes"]', probe)
         self.assertIn('result["sitemap_checks"]', probe)
         self.assertIn('result["animecube_title_probes"]', probe)
+        self.assertIn('result["animecube_catalog_probe"]', probe)
+        self.assertIn("def decode_rsc(body)", probe)
         self.assertIn('https://animecube.live/watch/7bmpver', probe)
         self.assertIn('"/sitemap_index.xml"', probe)
         self.assertIn('"/sitemap-index.xml"', probe)
