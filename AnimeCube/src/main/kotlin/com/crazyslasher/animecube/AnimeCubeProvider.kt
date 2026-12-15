@@ -94,25 +94,57 @@ class AnimeCubeProvider : MainAPI() {
     private fun parseCardsFromHtml(html: String, pageUrl: String = mainUrl + "/"): List<Card> {
         val out = linkedMapOf<String, Card>()
         val doc = Jsoup.parse(html, pageUrl)
-        for (anchor in doc.select("a[href*='/anime/']")) {
-            val url = runCatching { URI(pageUrl).resolve(anchor.attr("href")).toString() }.getOrNull() ?: continue
-            val slug = runCatching { URI(url).path.orEmpty().trimEnd('/').substringAfterLast('/') }.getOrDefault("")
-            if (!SLUG.matches(slug) || slug.equals("anime", true) || slug.contains("episode", true)) continue
-            if (out.containsKey(slug)) continue
-            val card = anchor.closest("article,li,.anime-card,.card,.item") ?: anchor.parent() ?: anchor
+        val cards = doc.select("article.group.relative.min-w-0,article,.anime-card,.card")
+        for (card in cards) {
+            val anchor = card.selectFirst("a[href*='/watch/'],a[href*='/title/'],a[href*='/anime/']") ?: continue
+            val href = anchor.attr("href")
+            val watchCode = Regex("""(?i)/watch/([^/?#]+)""").find(href)?.groupValues?.getOrNull(1).orEmpty()
             val image = card.selectFirst("img")
-            val title = card.selectFirst(".title,.name,h2,h3")?.text()?.trim()
-                ?.takeIf { it.isNotBlank() }
-                ?: image?.attr("alt")?.takeIf { it.isNotBlank() }
-                ?: anchor.attr("title").takeIf { it.isNotBlank() }
-                ?: anchor.text().trim()
-            if (title.isBlank() || title.length > 180) continue
             val coverRaw = image?.let {
                 listOf("data-src", "data-lazy-src", "data-original", "src")
                     .firstNotNullOfOrNull { key -> it.attr(key).takeIf(String::isNotBlank) }
+            }.orEmpty()
+            val seriesCode = Regex("""(?i)/series/([A-Za-z0-9_-]+)/""").find(coverRaw)?.groupValues?.getOrNull(1)
+                ?: Regex("""(?i)/title/([^/?#]+)""").find(href)?.groupValues?.getOrNull(1)
+                ?: card.attr("data-anime-code").takeIf { it.isNotBlank() }
+                ?: watchCode
+            if (seriesCode.isBlank() || !CODE.matches(seriesCode) || out.containsKey(seriesCode)) continue
+            val title = image?.attr("alt")?.takeIf { it.isNotBlank() }
+                ?: card.selectFirst("h2,h3,.title,.name")?.text()?.trim()?.takeIf { it.isNotBlank() }
+                ?: anchor.attr("title").takeIf { it.isNotBlank() }
+                ?: anchor.text().trim()
+            if (title.isBlank() || title.length > 180) continue
+            val cover = coverRaw.takeIf { it.startsWith("http") }
+                ?: coverRaw.takeIf { it.isNotBlank() }?.let {
+                    runCatching { URI(pageUrl).resolve(it).toString() }.getOrNull()
+                }
+            out[seriesCode] = Card(
+                seriesCode, title, cover, null, 0.0, "", watchCode
+            )
+        }
+
+        // Legacy layout fallback, retained for old cached pages and mirrors.
+        if (out.isEmpty()) {
+            for (anchor in doc.select("a[href*='/anime/']")) {
+                val url = runCatching { URI(pageUrl).resolve(anchor.attr("href")).toString() }.getOrNull() ?: continue
+                val slug = runCatching { URI(url).path.orEmpty().trimEnd('/').substringAfterLast('/') }.getOrDefault("")
+                if (!CODE.matches(slug) || slug.equals("anime", true) || slug.contains("episode", true)) continue
+                if (out.containsKey(slug)) continue
+                val card = anchor.closest("article,li,.anime-card,.card,.item") ?: anchor.parent() ?: anchor
+                val image = card.selectFirst("img")
+                val title = card.selectFirst(".title,.name,h2,h3")?.text()?.trim()
+                    ?.takeIf { it.isNotBlank() }
+                    ?: image?.attr("alt")?.takeIf { it.isNotBlank() }
+                    ?: anchor.attr("title").takeIf { it.isNotBlank() }
+                    ?: anchor.text().trim()
+                if (title.isBlank() || title.length > 180) continue
+                val raw = image?.let {
+                    listOf("data-src", "data-lazy-src", "data-original", "src")
+                        .firstNotNullOfOrNull { key -> it.attr(key).takeIf(String::isNotBlank) }
+                }
+                val cover = raw?.let { runCatching { URI(pageUrl).resolve(it).toString() }.getOrNull() }
+                out[slug] = Card(slug, title, cover, null, 0.0, "")
             }
-            val cover = coverRaw?.let { runCatching { URI(pageUrl).resolve(it).toString() }.getOrNull() }
-            out[slug] = Card(slug, title, cover, null, 0.0, "")
         }
         return out.values.toList()
     }
@@ -126,7 +158,10 @@ class AnimeCubeProvider : MainAPI() {
         val body = requestText(url, mainUrl + "/") ?: return emptyList()
         val root = runCatching { JSONObject(body) }.getOrNull() ?: return emptyList()
         val data = root.optJSONObject("data") ?: root
-        val items = data.optJSONArray("items") ?: return emptyList()
+        val items = data.optJSONArray("items")
+            ?: root.optJSONArray("items")
+            ?: data.optJSONArray("results")
+            ?: return emptyList()
         val result = linkedMapOf<String, Card>()
         for (index in 0 until items.length()) {
             val item = items.optJSONObject(index) ?: continue
