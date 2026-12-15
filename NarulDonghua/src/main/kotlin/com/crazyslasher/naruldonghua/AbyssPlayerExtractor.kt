@@ -102,7 +102,8 @@ class AbyssPlayerExtractor : ExtractorApi() {
                 callback(
                     newExtractorLink(
                         source = name,
-                        name = "$name \${label.ifBlank { "Video" }}",
+                val displayLabel = label.ifBlank { "Video" }
+                        name = "$name $displayLabel",
                         url = streamUrl,
                         type = ExtractorLinkType.VIDEO
                     ) {
