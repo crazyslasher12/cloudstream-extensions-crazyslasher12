@@ -295,7 +295,13 @@ def is_player(url):
     if parsed_host.endswith("abyssplayer.com"):
         return bool(path.strip("/"))
     if parsed_host.endswith("bysejikuar.com"):
-        return path.startswith(("/embed", "/player/")) or bool(re.search(r"/[a-z0-9_-]{8,}", path))
+        return path.startswith(("/d/", "/embed", "/player/")) or bool(re.search(r"/[a-z0-9_-]{8,}", path))
+    if parsed_host == "odysee.com" or parsed_host.endswith(".odysee.com"):
+        return path.startswith(("/@", "/$/embed/@"))
+    if parsed_host == "vidhide.com" or parsed_host.endswith(".vidhide.com"):
+        return path.startswith(("/v/", "/embed/", "/player/"))
+    if parsed_host == "streamwish.to" or parsed_host.endswith(".streamwish.to"):
+        return path.startswith(("/e/", "/embed/", "/player/"))
     if parsed_host.endswith("d.tube"):
         return "/v/" in path or "/watch" in path
     if parsed_host.endswith("workers.dev"):
