@@ -798,7 +798,7 @@ class DonghuaZoneProvider : MainAPI() {
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         val pageUrl = absoluteUrl(data) ?: return false
-        val doc = app.get(pageUrl, referer = mainUrl).document
+        val doc = app.get(pageUrl, referer = mainUrl, timeout = 15).document
         com.crazyslasher.common.SiteSubtitleDiscovery.emitFromHtml(doc.html(), pageUrl, subtitleCallback)
         val candidates = linkedSetOf<String>()
 
