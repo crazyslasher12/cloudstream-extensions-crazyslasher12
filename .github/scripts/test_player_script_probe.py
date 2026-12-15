@@ -77,18 +77,25 @@ class PlayerScriptProbeTests(unittest.TestCase):
                     self.assertIn("registerExtractorAPI(OdyseeExtractor())", source)
                     self.assertIn('registerExtractorAPI(OdyseeExtractor("https://lbry.tv"))', source)
 
-    def test_donghive_registers_all_players_observed_by_live_probe(self):
+    def test_donghive_preserves_all_languages_and_site_player_choices(self):
         root = pathlib.Path(__file__).parents[2]
         plugin = (root / "Donghive/src/main/kotlin/com/crazyslasher/donghive/DonghivePlugin.kt").read_text(encoding="utf-8")
         provider = (root / "Donghive/src/main/kotlin/com/crazyslasher/donghive/DonghiveProvider.kt").read_text(encoding="utf-8")
         for extractor in ("Odnoklassniki()", "OdyseeExtractor()", "MorenciusExtractor()"):
             with self.subTest(extractor=extractor):
                 self.assertIn(extractor, plugin)
-        self.assertIn('host == "ok.ru"', provider)
-        self.assertIn('path.contains("/embed/")', provider)
-        self.assertIn('host == "morencius.com"', provider)
+        # The live episode page advertises Dtube, Dailymotion, Odysee and OK.ru;
+        # the extractor path also supports Morencius and direct HLS.
+        for host in ('host == "ok.ru"', 'host == "odysee.com"', 'host == "morencius.com"'):
+            self.assertIn(host, provider)
+        self.assertIn('select.mirror option,select option', provider)
+        self.assertIn("CloudStreamLinkResolver.loadExtractorWithEmission", provider)
         self.assertIn("ExtractorLinkType.M3U8", provider)
-        self.assertIn("Morencius", plugin)
+        # Do not drop the Indonesian episode page or its player choices before
+        # CloudStream gets a chance to resolve them.
+        self.assertNotIn("isIndonesian", provider)
+        self.assertNotIn("isEnglish", provider)
+        self.assertNotIn("if (!isEnglish", provider)
 
     def test_all_provider_modules_use_shared_emission_resolver(self):
         root = pathlib.Path(__file__).parents[2]
