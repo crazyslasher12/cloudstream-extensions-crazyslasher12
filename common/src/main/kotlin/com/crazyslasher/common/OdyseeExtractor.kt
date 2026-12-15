@@ -19,7 +19,7 @@ import java.net.URLEncoder
 /**
  * Independent Odysee resolver:
  * - resolve/get through the public SDK proxy, preserving signed embed parameters;
- * - fall back to Odysee's public player CDN v4 route using a real claim_id.
+ * - fall back to Odysee's public player CDN v6 route using claim_id and sd_hash.
  * A failed SDK route does not abort the CDN fallback.
  */
 class OdyseeExtractor(
