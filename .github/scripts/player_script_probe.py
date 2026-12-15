@@ -138,7 +138,7 @@ def rsc_hints(body, terms):
         if match:
             snippets.append(text[max(0, match.start() - 180):match.start() + 620])
     api_paths = sorted(set(re.findall(r"""["'](/api/[^"'\s]+)""", text)))
-    chunk_paths = sorted(set(re.findall(r'"(static/chunks/[^"]+\\.js)"', text)))
+    chunk_paths = sorted(set(re.findall(r'"(static/chunks/[^"]+\.js)"', text)))
     return {"api_paths": api_paths[:80], "chunk_paths": chunk_paths[:80], "snippets": snippets[:20]}
 
 
