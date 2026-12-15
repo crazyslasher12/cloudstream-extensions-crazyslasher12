@@ -52,6 +52,7 @@ object CloudStreamLinkResolver {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit,
         maxConcurrent: Int = 4,
+        timeoutMs: Long = 30_000L,
         resolver: suspend (
             String,
             (SubtitleFile) -> Unit,
@@ -71,7 +72,9 @@ object CloudStreamLinkResolver {
                     semaphore.withPermit {
                         val links = mutableListOf<ExtractorLink>()
                         val subtitles = mutableListOf<SubtitleFile>()
-                        val resolved = resolver(url, { subtitles.add(it) }, { links.add(it) })
+                        val resolved = withTimeoutOrNull(timeoutMs) {
+                            resolver(url, { subtitles.add(it) }, { links.add(it) })
+                        } ?: false
                         Resolution(resolved || links.isNotEmpty(), links, subtitles)
                     }
                 }
