@@ -94,7 +94,7 @@ def should_probe_ajax_endpoint(url):
 def abyssplayer_payload_urls(body, page_url):
     urls = set()
     summaries = []
-    pattern = re.compile(r"""(?is)\\bdatas\\s*[:=]\\s*["']([A-Za-z0-9_+/=-]{24,})["']""")
+    pattern = re.compile(r"""(?is)\bdatas\s*[:=]\s*["']([A-Za-z0-9_+/=-]{24,})["']""")
     for match in pattern.finditer(body or ""):
         token = match.group(1)
         try:
