@@ -285,7 +285,10 @@ class AnimeCubeProvider : MainAPI() {
             val source = sources.optJSONObject(index) ?: continue
             val platform = source.optString("platform")
             val quality = source.optString("quality").takeIf { it.isNotBlank() && it != "null" }
-            val links = when (platform) {
+            val platformLabel = source.optString("label").ifBlank {
+                source.optString("name").ifBlank { platform.ifBlank { "Player" } }
+            }
+            val links = when (platform.lowercase()) {
                 "dailymotion" -> {
                     val id = source.optString("privateId").ifBlank { source.optString("videoId") }
                     if (id.isBlank()) emptyList() else dailymotionLinks(id, quality, episodePage)
@@ -297,6 +300,11 @@ class AnimeCubeProvider : MainAPI() {
                 else -> emptyList()
             }
             links.forEach { callback(it); emitted++ }
+            if (links.isEmpty()) {
+                if (genericSourceLinks(source, platformLabel, episodePage, subtitleCallback, callback)) {
+                    emitted++
+                }
+            }
 
             val subtitles = source.optJSONArray("subtitles") ?: continue
             for (subIndex in 0 until subtitles.length()) {
@@ -340,6 +348,68 @@ class AnimeCubeProvider : MainAPI() {
             this.headers = headers
             this.quality = qualityValue(quality)
         })
+    }
+
+    private fun sourceUrlCandidates(source: JSONObject, pageUrl: String): List<String> {
+        val candidates = linkedSetOf<String>()
+        val keys = source.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            if (!Regex("(?i)(url|src|embed|iframe|link|player|server|video|file)").containsMatchIn(key)) continue
+            val raw = source.optString(key).trim()
+            if (raw.isBlank() || raw == "null") continue
+            val normalized = raw.replace("\\/", "/").replace("&amp;", "&")
+            Regex("""https?://[^\\s"'<>]+""").findAll(normalized).forEach { match ->
+                candidates.add(match.value.trimEnd(')', ',', ';'))
+            }
+            if (normalized.startsWith("/") || normalized.startsWith("//")) {
+                runCatching { URI(pageUrl).resolve(normalized).toString() }
+                    .getOrNull()?.let(candidates::add)
+            }
+        }
+        return candidates.filter { candidate ->
+            val uri = runCatching { URI(candidate) }.getOrNull() ?: return@filter false
+            val host = uri.host.orEmpty().lowercase()
+            (uri.scheme == "https" || uri.scheme == "http") &&
+                host.isNotBlank() && host != URI(mainUrl).host
+        }
+    }
+
+    private suspend fun genericSourceLinks(
+        source: JSONObject,
+        platformLabel: String,
+        episodePage: String,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit
+    ): Boolean {
+        var found = false
+        for (candidate in sourceUrlCandidates(source, episodePage)) {
+            val type = when {
+                Regex("""\\.m3u8(?:$|[?#])""", RegexOption.IGNORE_CASE).containsMatchIn(candidate) -> ExtractorLinkType.M3U8
+                Regex("""\\.(?:mp4|mkv|webm)(?:$|[?#])""", RegexOption.IGNORE_CASE).containsMatchIn(candidate) -> ExtractorLinkType.VIDEO
+                else -> null
+            }
+            if (type != null) {
+                callback(newExtractorLink(name, platformLabel, candidate, type) { referer = episodePage })
+                found = true
+                continue
+            }
+            val emitted = com.crazyslasher.common.CloudStreamLinkResolver.loadExtractorWithEmission(
+                url = candidate,
+                referer = episodePage,
+                subtitleCallback = subtitleCallback,
+                callback = { link ->
+                    callback(newExtractorLink(name, "$platformLabel · ${link.name}", link.url, link.type) {
+                        referer = link.referer
+                        headers = link.headers
+                        quality = link.quality
+                    })
+                    found = true
+                }
+            )
+            found = emitted || found
+        }
+        return found
     }
 
     private suspend fun rumbleLinks(videoId: String, quality: String?): List<ExtractorLink> {
