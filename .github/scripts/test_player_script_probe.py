@@ -231,7 +231,7 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertTrue(PROBE.is_player("https://lplaygo.com/e/lyrlqvhp8fh6"))
         self.assertTrue(PROBE.is_player("https://player.abyssplayer.com/0bLyc1UB-"))
         self.assertFalse(PROBE.is_player("https://a.workers.dev/"))
-        self.assertTrue(PROBE.is_player("https://dry-leaf-da96.sadbai161728.workers.dev/"))
+        self.assertFalse(PROBE.is_player("https://dry-leaf-da96.sadbai161728.workers.dev/"))
         self.assertTrue(PROBE.is_player("https://odysee.com/@channel/title/claim-id"))
         self.assertTrue(PROBE.is_player("https://vidhide.com/v/abc123"))
         self.assertTrue(PROBE.is_player("https://streamwish.to/e/abc123"))
