@@ -2,15 +2,6 @@ name: Provider scrape and player diagnostics
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - '.github/scripts/player_script_probe.py'
-      - '.github/scripts/source_monitor.py'
-      - '.github/scripts/test_catalogue_regressions.py'
-      - '.github/workflows/provider-scrape-test.yml'
-      - '*/src/main/kotlin/**'
-      - '*/build.gradle.kts'
   schedule:
     - cron: '23 8 * * 1'
 
@@ -53,10 +44,7 @@ jobs:
               )
           )
           probed = {item[0] for item in sources}
-          modules = {
-              path.parent.name
-              for path in root.glob("*/build.gradle.kts")
-          }
+          modules = {path.parent.name for path in root.glob("*/build.gradle.kts")}
           missing = sorted(modules - probed)
           stale = sorted(probed - modules)
           print(f"Native modules: {len(modules)}; live probe fixtures: {len(probed)}")
