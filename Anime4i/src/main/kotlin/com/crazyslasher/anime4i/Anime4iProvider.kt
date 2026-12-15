@@ -336,7 +336,11 @@ class Anime4iProvider : MainAPI() {
             if ((streamUrl.startsWith("https://") || streamUrl.startsWith("http://")) &&
                 !media.values.contains(streamUrl)
             ) {
-                val label = if (key == "hlsManifestUrl" || key == "hlsMasterPlaylistUrl") "Auto" else key
+                val label = when (key) {
+                    "hlsManifestUrl" -> "Auto"
+                    "hlsMasterPlaylistUrl" -> "HLS Master"
+                    else -> key
+                }
                 media.putIfAbsent(label, streamUrl)
             }
         }
