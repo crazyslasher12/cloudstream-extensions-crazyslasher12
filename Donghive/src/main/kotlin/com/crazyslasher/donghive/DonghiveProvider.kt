@@ -89,7 +89,7 @@ class DonghiveProvider : MainAPI() {
             val key = if (episodesOnly) cleanTitle.lowercase() else url
             result.putIfAbsent(key, newAnimeSearchResponse(cleanTitle, url, type) {
                 posterUrl = item.poster(base)
-                addDubStatus(dubExist = false, subExist = if (episodesOnly) true else null)
+                if (episodesOnly) addDubStatus(dubExist = false, subExist = true)
             })
         }
         return result.values.toList()
@@ -224,7 +224,6 @@ class DonghiveProvider : MainAPI() {
             posterUrl = abs(poster.orEmpty(), seriesUrl)
             this.plot = plot
             this.tags = tags
-            addDubStatus(dubExist = false, subExist = episodes.isNotEmpty())
         }
     }
 
@@ -308,12 +307,16 @@ class DonghiveProvider : MainAPI() {
                     callback(newExtractorLink(name, name, candidate, type) { referer = page })
                     found = true
                 } else {
-                    found = com.crazyslasher.common.CloudStreamLinkResolver.loadExtractorWithEmission(
-                        candidate, page, subtitleCallback
-                    ) { link ->
-                        found = true
-                        callback(link)
-                    } || found
+                    val emitted = com.crazyslasher.common.CloudStreamLinkResolver.loadExtractorWithEmission(
+                        url = candidate,
+                        referer = page,
+                        subtitleCallback = subtitleCallback,
+                        callback = { link ->
+                            found = true
+                            callback(link)
+                        }
+                    )
+                    found = emitted || found
                 }
             } catch (_: Exception) { }
         }
