@@ -460,7 +460,7 @@ private suspend fun loadDonghuaWorldDarkPlayer(
   val rumbleReferer="https://rumble.com/"
   val headers=mapOf("Referer" to rumbleReferer)
   var found=false
-  val master=Regex(""""file"\\s*:\\s*"(https://rumble\\.com/hls-vod/[^"]+\\.m3u8[^"]*)"""",RegexOption.IGNORE_CASE)
+  val master=Regex(""""file"\s*:\s*"(https://rumble\.com/hls-vod/[^"]+\.m3u8[^"]*)"""",RegexOption.IGNORE_CASE)
     .find(html)?.groupValues?.getOrNull(1)
   if(!master.isNullOrBlank()) {
     val variants=runCatching {
@@ -488,7 +488,7 @@ private suspend fun loadDonghuaWorldDarkPlayer(
     }
     found=true
   }
-  val mp4Pattern=Regex(""""file"\\s*:\\s*"(https://hugh\\.cdn\\.rumble\\.cloud/[^"]+)"\\s*,\\s*"type"\\s*:\\s*"video/mp4"\\s*,\\s*"label"\\s*:\\s*"([^"]+)"""",RegexOption.IGNORE_CASE)
+  val mp4Pattern=Regex(""""file"\s*:\s*"(https://hugh\.cdn\.rumble\.cloud/[^"]+)"\s*,\s*"type"\s*:\s*"video/mp4"\s*,\s*"label"\s*:\s*"([^"]+)"""",RegexOption.IGNORE_CASE)
   for(match in mp4Pattern.findAll(html)) {
     val url=match.groupValues[1]
     val label=match.groupValues[2]
@@ -499,7 +499,7 @@ private suspend fun loadDonghuaWorldDarkPlayer(
     })
     found=true
   }
-  val subtitlePattern=Regex("""\\{"file"\\s*:\\s*"(https:[^"]+\\.vtt)"\\s*,\\s*"label"\\s*:\\s*"([^"]+)"\\}""",RegexOption.IGNORE_CASE)
+  val subtitlePattern=Regex("""\{"file"\s*:\s*"(https:[^"]+\.vtt)"\s*,\s*"label"\s*:\s*"([^"]+)"\}""",RegexOption.IGNORE_CASE)
   for(match in subtitlePattern.findAll(html)) {
     subtitleCallback(newSubtitleFile(cleanSubtitleLabel(match.groupValues[2]),match.groupValues[1]))
   }
