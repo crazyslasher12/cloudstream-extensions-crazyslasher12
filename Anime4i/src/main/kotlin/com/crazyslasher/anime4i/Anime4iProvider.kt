@@ -170,7 +170,7 @@ class Anime4iProvider : MainAPI() {
             Regex("(?i)Episode\\s+\\d+").containsMatchIn(title(document))
         val seriesUrl = if (episodePost) findSeriesUrl(document, url) else url
         val seriesDocument = if (seriesUrl != url)
-            runCatching { app.get(seriesUrl, referer = url).document }.getOrNull() ?: document
+            com.crazyslasher.common.cancellableRunCatching { app.get(seriesUrl, referer = url).document }.getOrNull() ?: document
         else document
         val seriesTitle = title(seriesDocument).replace(Regex("(?i)\\s+Episode\\s+\\d+.*$"), "").trim()
         val episodes = parseEpisodes(seriesDocument, seriesUrl).ifEmpty {
@@ -271,7 +271,7 @@ class Anime4iProvider : MainAPI() {
 
         var metadata: JSONObject? = null
         val embedHtml = withTimeoutOrNull(8_000L) {
-            runCatching {
+            com.crazyslasher.common.cancellableRunCatching {
                 app.get(embedUrl, referer = pageUrl, headers = playerHeaders).text
             }.getOrNull()
         }
@@ -299,12 +299,12 @@ class Anime4iProvider : MainAPI() {
                 }.getOrDefault(false)
             ) {
                 val fetched = withTimeoutOrNull(6_000L) {
-                    runCatching { app.get(metadataUrl, referer = embedUrl, headers = playerHeaders).text }.getOrNull()
+                    com.crazyslasher.common.cancellableRunCatching { app.get(metadataUrl, referer = embedUrl, headers = playerHeaders).text }.getOrNull()
                 }
                 metadata = parseObject(fetched)
                 if (metadata == null) {
                     val posted = withTimeoutOrNull(6_000L) {
-                        runCatching { app.post(metadataUrl, referer = embedUrl, headers = playerHeaders).text }.getOrNull()
+                        com.crazyslasher.common.cancellableRunCatching { app.post(metadataUrl, referer = embedUrl, headers = playerHeaders).text }.getOrNull()
                     }
                     metadata = parseObject(posted)
                 }
@@ -315,7 +315,7 @@ class Anime4iProvider : MainAPI() {
         // does not carry flashvars metadata or a metadataUrl.
         if (metadata == null) {
             val apiBody = withTimeoutOrNull(6_000L) {
-                runCatching {
+                com.crazyslasher.common.cancellableRunCatching {
                     app.post(
                         "https://www.ok.ru/dk?cmd=videoPlayerMetadata",
                         data = mapOf("mid" to videoId),
@@ -423,7 +423,7 @@ class Anime4iProvider : MainAPI() {
         )
         var resolved: JSONObject? = null
         for (attempt in 0 until 2) {
-            val response = runCatching {
+            val response = com.crazyslasher.common.cancellableRunCatching {
                 app.post(
                     endpoint,
                     requestBody = payload.toRequestBody("application/json-rpc".toMediaType()),
@@ -624,7 +624,7 @@ class Anime4iProvider : MainAPI() {
                 ) continue
                 ajaxProbeCount++
                 val responseBody = withTimeoutOrNull(1500L) {
-                    runCatching { app.get(endpoint, referer = pageUrl).text }.getOrNull()
+                    com.crazyslasher.common.cancellableRunCatching { app.get(endpoint, referer = pageUrl).text }.getOrNull()
                 } ?: continue
                 collect(responseBody, pageUrl, allowExternal = false)
             }
@@ -634,7 +634,7 @@ class Anime4iProvider : MainAPI() {
         // External player scripts can reveal the actual server tab targets.
         for (scriptUrl in externalPlayerScripts) {
             val body = withTimeoutOrNull(1800L) {
-                runCatching { app.get(scriptUrl, referer = pageUrl).text }.getOrNull()
+                com.crazyslasher.common.cancellableRunCatching { app.get(scriptUrl, referer = pageUrl).text }.getOrNull()
             } ?: continue
             if (Regex("""(?i)(player|server|mirror|embed|iframe|dailymotion|ok\.ru|rumble|ajax)""")
                     .containsMatchIn(body)
@@ -649,7 +649,7 @@ class Anime4iProvider : MainAPI() {
                 ) continue
                 ajaxProbeCount++
                 val responseBody = withTimeoutOrNull(1500L) {
-                    runCatching { app.get(endpoint, referer = pageUrl).text }.getOrNull()
+                    com.crazyslasher.common.cancellableRunCatching { app.get(endpoint, referer = pageUrl).text }.getOrNull()
                 } ?: continue
                 collect(responseBody, pageUrl, allowExternal = false)
             }
@@ -671,7 +671,7 @@ class Anime4iProvider : MainAPI() {
             maxConcurrent = 4
         ) { embed, subtitles, links ->
             var resolvedAny = false
-            runCatching {
+            com.crazyslasher.common.cancellableRunCatching {
                 val lowerEmbed = embed.lowercase()
                 if (lowerEmbed.contains("odysee.com") || lowerEmbed.contains("lbry.tv")) {
                     val resolved = loadOdyseeLinks(embed, links)
@@ -717,7 +717,7 @@ class Anime4iProvider : MainAPI() {
                 if (playerId != null && videoId != null) {
                     val playerReferer = "https://geo.dailymotion.com/player/$playerId.html?video=$videoId"
                     val canonicalUrl = "https://www.dailymotion.com/video/$videoId"
-                    val metadataLoaded = runCatching {
+                    val metadataLoaded = com.crazyslasher.common.cancellableRunCatching {
                         val response = app.get(
                             "https://www.dailymotion.com/player/metadata/video/$videoId",
                             headers = mapOf(
