@@ -118,7 +118,8 @@ def main():
            "|---|---:|---:|---:|---:|---|"]
     for p in results:
         lines.append(f'| {p["name"]} | {p["home_status"]} | {p["sample_status"]} ({p["sample_state"]}) | {p["catalogue_link_count"]} | {p["player_embed_count"]} | {p["state"]} |')
-    lines += ["","## Redirect / baseline changes"] + [f"- {x}" for x in changes] or ["- None detected."]
+    lines += ["","## Redirect / baseline changes"]
+    lines += [f"- {x}" for x in changes] if changes else ["- None detected."]
     lines += ["","## Notes"]
     for p in results:
         if p["redirected"]: lines.append(f'- {p["name"]}: redirected to {p["home_final"]}; review before changing provider base URL.')
