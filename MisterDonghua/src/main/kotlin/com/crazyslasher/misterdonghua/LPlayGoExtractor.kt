@@ -31,7 +31,7 @@ class LPlayGoExtractor : ExtractorApi() {
                 embedUrl,
                 referer = referer ?: "$origin/",
                 headers = browserHeaders,
-                timeout = 15
+                timeout = 10
             )
             val pageUrl = pageResponse.url.ifBlank { embedUrl }
             val pageHtml = pageResponse.text
@@ -49,7 +49,7 @@ class LPlayGoExtractor : ExtractorApi() {
                     postRequest.first,
                     headers = postRequest.second,
                     data = postRequest.third,
-                    timeout = 15
+                    timeout = 10
                 )
                 playerText = postResponse.text
                 if (playerText.isBlank()) return
