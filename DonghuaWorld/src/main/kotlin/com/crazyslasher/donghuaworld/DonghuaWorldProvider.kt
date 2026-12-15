@@ -363,26 +363,24 @@ class DonghuaWorldProvider : MainAPI() {
   subtitleCallback:(SubtitleFile)->Unit,
   callback:(ExtractorLink)->Unit
  ):Boolean {
-  // Resolve the Odysee-backed iframe while preserving the server name
-  // selected on the DonghuaWorld page (for example Dark Player or Magaplay).
-  val resolvedLinks = mutableListOf<ExtractorLink>()
-  fun collectResolvedLink(link: ExtractorLink) {
-   resolvedLinks.add(link)
-  }
-  val emitted = loadExtractorWithEmission(
-   candidate,
-   referer=pageUrl,
-   subtitleCallback=subtitleCallback,
-   callback=::collectResolvedLink
+  // Call the provider-owned resolver directly. This avoids CloudStream's
+  // generic Odysee extractor taking precedence over the site-specific
+  // signed-embed handling, while retaining the server label from the page.
+  var found=false
+  val extractor=OdyseeExtractor(
+   if(candidate.contains("lbry.tv",true)) "https://lbry.tv" else "https://odysee.com"
   )
-  for (link in resolvedLinks) {
-   callback(newExtractorLink(name,linkLabel,link.url,link.type) {
-    referer=link.referer
-    headers=link.headers
-    quality=link.quality
-   })
+  runCatching {
+   extractor.getUrl(candidate,pageUrl,subtitleCallback) { link ->
+    callback(newExtractorLink(name,linkLabel,link.url,link.type) {
+     referer=link.referer
+     headers=link.headers
+     quality=link.quality
+    })
+    found=true
+   }
   }
-  return emitted
+  return found
  }
  private suspend fun loadDailymotionLinks(
   candidate:String,
