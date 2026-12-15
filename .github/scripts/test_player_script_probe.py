@@ -168,6 +168,30 @@ class PlayerScriptProbeTests(unittest.TestCase):
             "https://donghuanation.com/anime/martial-universe-season-7",
         )
 
+    def test_dead_player_detection_ignores_script_localization_strings(self):
+        self.assertFalse(PROBE.has_dead_player_message(
+            '<html><script>translations.videoUnavailable = "Video unavailable"</script><body><div>Player</div></body></html>'
+        ))
+        self.assertTrue(PROBE.has_dead_player_message(
+            '<html><body><div class="error">Video unavailable in your region</div></body></html>'
+        ))
+
+    def test_skips_admin_ajax_probe_without_action_parameter(self):
+        self.assertFalse(PROBE.should_probe_ajax_endpoint("https://naruldonghua.com/wp-admin/admin-ajax.php"))
+        self.assertTrue(PROBE.should_probe_ajax_endpoint(
+            "https://naruldonghua.com/wp-admin/admin-ajax.php?action=player"
+        ))
+
+    def test_decodes_abyssplayer_base64_stream_payload(self):
+        payload = json.dumps({"sources": [{"file": "https://cdn.example/video.m3u8"}]})
+        token = base64.b64encode(payload.encode()).decode()
+        urls, summaries = PROBE.abyssplayer_payload_urls(
+            f'<script>var datas = "{token}"; abyssplayer.stream({{...JSON.parse(atob(datas))}});</script>',
+            "https://player.abyssplayer.com/abc",
+        )
+        self.assertEqual(urls, ["https://cdn.example/video.m3u8"])
+        self.assertEqual(summaries[0]["candidate_hosts"], ["cdn.example"])
+
     def test_host_matching_rejects_suffix_spoofing(self):
         self.assertTrue(PROBE.is_player("https://geo.dailymotion.com/player/x.html"))
         self.assertTrue(PROBE.is_player("https://bysejikuar.com/d/abc"))
