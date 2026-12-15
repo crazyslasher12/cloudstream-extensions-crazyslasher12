@@ -194,12 +194,12 @@ class ChineseAnimeTVProvider : MainAPI() {
  override suspend fun search(query:String):List<SearchResponse>{
   if(query.isBlank())return emptyList(); val q=URLEncoder.encode(query.trim(),"UTF-8")
   for(u in listOf("$mainUrl/?s=$q","$mainUrl/search?q=$q","$mainUrl/?search=$q")){
-   val r=runCatching { cards(app.get(u,referer=mainUrl).text,u) }.getOrDefault(emptyList())
+   val r=com.crazyslasher.common.cancellableRunCatching { cards(app.get(u,referer=mainUrl).text,u) }.getOrDefault(emptyList())
    if(r.isNotEmpty())return r.distinctBy { it.url }
   }
   // The current site publishes its full catalogue at /anime-list. Use it as
   // a safe fallback when the site's newer search markup is not recognized.
-  val catalogue=runCatching { app.get("$mainUrl/anime-list",referer=mainUrl).text }.getOrDefault("")
+  val catalogue=com.crazyslasher.common.cancellableRunCatching { app.get("$mainUrl/anime-list",referer=mainUrl).text }.getOrDefault("")
   return catalogueSearch(catalogue,"$mainUrl/anime-list",query).distinctBy { it.url }
  }
  override suspend fun quickSearch(query:String)=search(query)
@@ -274,7 +274,7 @@ class ChineseAnimeTVProvider : MainAPI() {
   val referer=if(playerId!=null) "https://geo.dailymotion.com/player/$playerId.html?video=$videoId"
    else "https://www.dailymotion.com/embed/video/$videoId"
   val metadataUrl="https://www.dailymotion.com/player/metadata/video/$videoId"
-  val body=runCatching {
+  val body=com.crazyslasher.common.cancellableRunCatching {
    app.get(metadataUrl,headers=mapOf(
     "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
     "Accept" to "application/json, text/plain, */*",
@@ -321,7 +321,7 @@ class ChineseAnimeTVProvider : MainAPI() {
   val embedId=Regex("""rumble\.com/embed/(v[a-z0-9]+)""",RegexOption.IGNORE_CASE)
    .find(candidate)?.groupValues?.getOrNull(1)?:return false
   val endpoint="https://rumble.com/embedJS/u3/?request=video&ver=2&v="+URLEncoder.encode(embedId,"UTF-8")
-  val body=runCatching { app.get(endpoint,referer="https://rumble.com/").text.trim() }
+  val body=com.crazyslasher.common.cancellableRunCatching { app.get(endpoint,referer="https://rumble.com/").text.trim() }
    .getOrNull()?.takeIf { it.isNotBlank() && it!="false" && !it.startsWith("<") }?:return false
   val root=runCatching { JSONObject(body) }.getOrNull()?:return false
   val streams=linkedMapOf<String,String>()
@@ -377,7 +377,7 @@ class ChineseAnimeTVProvider : MainAPI() {
   }
   suspend fun scanPage(page:String):Set<String> {
    val out = linkedSetOf<String>()
-   val doc = runCatching { app.get(page,referer=if(page==start) mainUrl else start,timeout=15).document }.getOrNull() ?: return out
+   val doc = com.crazyslasher.common.cancellableRunCatching { app.get(page,referer=if(page==start) mainUrl else start,timeout=15).document }.getOrNull() ?: return out
    com.crazyslasher.common.SiteSubtitleDiscovery.emitFromHtml(doc.html(), page, subtitleCallback)
    doc.select("iframe,video,source,embed,object,track,select option,[data-em],[data-embed],[data-url],[data-link],[data-server],[data-player],[data-iframe],[data-video],[data-embed-url],[data-host],[data-content],[data-src],[data-id],[data-index],[data-post],[data-nume],[data-type],[data-hash],[data-server-id],[data-player-id],[onclick],a[href],button,[role=tab]").forEach { el ->
     if(el.isPlayerNoise()) return@forEach
