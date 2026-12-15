@@ -10,8 +10,7 @@ on:
       - ".github/workflows/provider-scrape-test.yml"
       - ".github/scripts/player_script_probe.py"
       - ".github/scripts/source_monitor.py"
-      - ".github/scripts/test_player_script_probe.py"
-      - ".github/scripts/test_catalogue_regressions.py"
+      - ".github/scripts/test_*.py"
       - "*/src/main/kotlin/**"
       - "*/build.gradle.kts"
 
