@@ -68,7 +68,7 @@ jobs:
           test "$package_count" -eq 13 || { echo "Expected exactly 13 provider packages, found $package_count"; exit 1; }
           jq -e '
             length == 13 and
-            ([.[].internalName] | sort == ["Anime4i","AnimeCube","ChineseAnime","ChineseAnimeTV","DonghuaNation","DonghuaWorld","DonghuaZone","Donghive","LMAnime","MisterDonghua","MyDonghua","NarulDonghua","XiaoBhai"]) and
+            ([.[].internalName] | sort == ["Anime4i","AnimeCube","ChineseAnime","ChineseAnimeTV","Donghive","DonghuaNation","DonghuaWorld","DonghuaZone","LMAnime","MisterDonghua","MyDonghua","NarulDonghua","XiaoBhai"]) and
             all(.[]; .status == 1 and .apiVersion == 1 and .fileSize > 0 and (.fileHash | startswith("sha256-")) and (.url | contains("/builds/")))
           ' build/plugins.json
           for module in $modules; do
@@ -122,7 +122,7 @@ jobs:
           find . -path "*/build/*.cs3" -exec cp {} /tmp/cs-build/ \;
           cp build/plugins.json /tmp/cs-build/plugins.json
           cp repo.json /tmp/cs-build/repo.json
-          for module in Anime4i ChineseAnime ChineseAnimeTV DonghuaNation DonghuaStream DonghuaWorld DonghuaZone LMAnime MisterDonghua MyDonghua NarulDonghua XiaoBhai; do
+          for module in Anime4i AnimeCube ChineseAnime ChineseAnimeTV DonghuaNation DonghuaWorld DonghuaZone Donghive LMAnime MisterDonghua MyDonghua NarulDonghua XiaoBhai; do
             test -s "/tmp/cs-build/$module.cs3"
           done
           ls -la /tmp/cs-build
