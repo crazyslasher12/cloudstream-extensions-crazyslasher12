@@ -37,7 +37,7 @@ jobs:
         run: python3 -m unittest discover -s .github/scripts -p 'test_catalogue_*.py' -v
       - name: Inspect external player scripts and static AJAX endpoints
         run: python3 .github/scripts/player_script_probe.py
-      - name: Archive twelve-provider player discovery report
+      - name: Archive eleven-provider player discovery report
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -77,17 +77,17 @@ jobs:
         run: gradle make makePluginsJson --parallel --build-cache --refresh-dependencies --info --warning-mode=all
       - name: Verify native provider packages and repository index
         run: |
-          modules="Anime4i ChineseAnime ChineseAnimeTV DonghuaNation DonghuaWorld DonghuaZone Donghive LMAnime MisterDonghua MyDonghua NarulDonghua XiaoBhai"
+          modules="Anime4i ChineseAnime ChineseAnimeTV DonghuaNation DonghuaZone Donghive LMAnime MisterDonghua MyDonghua NarulDonghua XiaoBhai"
           for module in $modules; do
             package="$(find "$module/build" -type f -name '*.cs3' -print -quit)"
             test -n "$package" || { echo "Missing $module .cs3 package"; exit 1; }
             test -s "$package" || { echo "Empty $module .cs3 package"; exit 1; }
           done
           package_count="$(find . -path '*/build/*' -type f -name '*.cs3' | wc -l | tr -d ' ')"
-          test "$package_count" -eq 12 || { echo "Expected exactly 12 provider packages, found $package_count"; exit 1; }
+          test "$package_count" -eq 11 || { echo "Expected exactly 11 provider packages, found $package_count"; exit 1; }
           jq -e '
-            length == 12 and
-            ([.[].internalName] | sort == ["Anime4i","ChineseAnime","ChineseAnimeTV","Donghive","DonghuaNation","DonghuaWorld","DonghuaZone","LMAnime","MisterDonghua","MyDonghua","NarulDonghua","XiaoBhai"]) and
+            length == 11 and
+            ([.[].internalName] | sort == ["Anime4i","ChineseAnime","ChineseAnimeTV","Donghive","DonghuaNation","DonghuaZone","LMAnime","MisterDonghua","MyDonghua","NarulDonghua","XiaoBhai"]) and
             all(.[]; .status == 1 and .apiVersion == 1 and .fileSize > 0 and (.fileHash | startswith("sha256-")) and (.url | contains("/builds/")))
           ' build/plugins.json
           for module in $modules; do
@@ -141,7 +141,7 @@ jobs:
           find . -path "*/build/*.cs3" -exec cp {} /tmp/cs-build/ \;
           cp build/plugins.json /tmp/cs-build/plugins.json
           cp repo.json /tmp/cs-build/repo.json
-          for module in Anime4i ChineseAnime ChineseAnimeTV DonghuaNation DonghuaWorld DonghuaZone Donghive LMAnime MisterDonghua MyDonghua NarulDonghua XiaoBhai; do
+          for module in Anime4i ChineseAnime ChineseAnimeTV DonghuaNation DonghuaZone Donghive LMAnime MisterDonghua MyDonghua NarulDonghua XiaoBhai; do
             test -s "/tmp/cs-build/$module.cs3"
           done
           ls -la /tmp/cs-build

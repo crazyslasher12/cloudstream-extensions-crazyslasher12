@@ -34,11 +34,9 @@ ENDPOINT = re.compile(
 URL_PATTERN = re.compile(r"""(?i)(?:https?:)?//[^\s"'<>\\]+""")
 SOURCES = (
     ("Anime4i", "https://anime4i.com/beyond-times-gaze-episode-52-english-subtitles"),
-    ("AnimeCube", "https://animecube.live/watch/7bmpver"),
     ("ChineseAnime", "https://chineseanime.in/2026/12/13/martial-master-episode-717-multiple-subtitles/"),
     ("ChineseAnimeTV", "https://chineseanimetv.com/watch/a-good-day-to-ascend-episode-24"),
     ("DonghuaNation", "https://donghuanation.com/watch/martial-universe-season-7-episode-5"),
-    ("DonghuaWorld", "https://donghuaworld.live/beyond-times-gaze-episode-52/"),
     ("Donghive", "https://donghive.vip/beyond-times-gaze-episode-52-subtitle-indonesia/"),
     ("DonghuaZone", "https://www.donghuazone.com/2026/12/beyond-times-gaze-episode-52-4k-indo.html"),
     ("LMAnime", "https://lmanime.com/jade-dynasty-episode-96/"),
@@ -580,119 +578,6 @@ def inspect(name, page_url):
     result["content_routes"] = sorted(
         url for url in internal_links if content_route_pattern.search(urlsplit(url).path)
     )[:100]
-    if name == "AnimeCube":
-        origin_parts = urlsplit(base_url)
-        origin = f"{origin_parts.scheme}://{origin_parts.netloc}"
-        robots = get(origin + "/robots.txt", base_url)
-        sitemap_queue = [
-            origin + "/sitemap.xml",
-            origin + "/sitemap_index.xml",
-            origin + "/sitemap-index.xml",
-        ]
-        if robots["status"] == 200:
-            sitemap_queue.extend(
-                unescape(match.group(1).strip())
-                for match in re.finditer(r"(?im)^\s*Sitemap:\s*(\S+)", robots["body"])
-            )
-        sitemap_checks = []
-        sitemap_content = set()
-        visited_sitemaps = set()
-        cursor = 0
-        while cursor < len(sitemap_queue) and len(visited_sitemaps) < 8:
-            sitemap_url = sitemap_queue[cursor]
-            cursor += 1
-            if sitemap_url in visited_sitemaps:
-                continue
-            visited_sitemaps.add(sitemap_url)
-            sitemap_response = get(sitemap_url, base_url)
-            locs = [
-                unescape(match.group(1).strip())
-                for match in re.finditer(r"(?is)<loc>\s*(.*?)\s*</loc>", sitemap_response["body"])
-            ]
-            sitemap_checks.append({
-                "path": urlsplit(sitemap_url).path,
-                "status": sitemap_response["status"],
-                "final_url": sitemap_response["url"],
-                "loc_count": len(locs),
-                "sample_locs": locs[:12],
-            })
-            for loc in locs:
-                if host(loc) != host(origin):
-                    continue
-                if urlsplit(loc).path.lower().endswith(".xml"):
-                    if loc not in visited_sitemaps and len(sitemap_queue) < 16:
-                        sitemap_queue.append(loc)
-                else:
-                    sitemap_content.add(loc)
-        result["robots_status"] = robots["status"]
-        result["sitemap_checks"] = sitemap_checks
-        result["sitemap_content_routes"] = sorted(
-            url for url in sitemap_content if content_route_pattern.search(urlsplit(url).path)
-        )[:120]
-        title_routes = sorted(
-            url for url in sitemap_content if urlsplit(url).path.startswith("/title/")
-        )
-        title_probes = []
-        for title_url in title_routes[:3]:
-            title_response = get(title_url, base_url)
-            title_parser = PageProbe()
-            title_parser.feed(title_response["body"])
-            title_links = set()
-            for payload in title_parser.anchor_links:
-                raw = unescape(str(payload)).strip()
-                if not raw or raw.startswith(("javascript:", "mailto:", "data:", "#")):
-                    continue
-                absolute = urljoin(title_response["url"], raw)
-                if host(absolute) == host(origin) and urlsplit(absolute).scheme in ("http", "https"):
-                    title_links.add(absolute)
-            title_text = re.search(r"(?is)<title[^>]*>(.*?)</title>", title_response["body"])
-            title_probes.append({
-                "url": title_url,
-                "status": title_response["status"],
-                "final_url": title_response["url"],
-                "title": unescape(title_text.group(1)).strip() if title_text else "",
-                "watch_routes": sorted(
-                    url for url in title_links if urlsplit(url).path.startswith("/watch/")
-                )[:40],
-                "internal_links": sorted(title_links)[:60],
-                "rsc": rsc_hints(
-                    title_response["body"],
-                    ("episode", "watch", "season", "source", "player", "video", "tab", "id")
-                ),
-                "next_chunks": probe_next_chunks(origin, title_response["body"], title_url),
-            })
-        result["animecube_title_probes"] = title_probes
-        catalog_response = get(origin + "/catalog", base_url)
-        catalog_parser = PageProbe()
-        catalog_parser.feed(catalog_response["body"])
-        catalog_links = set()
-        for href in catalog_parser.anchor_links:
-            raw = unescape(str(href)).strip()
-            if not raw or raw.startswith(("javascript:", "mailto:", "data:", "#")):
-                continue
-            absolute = urljoin(catalog_response["url"], raw)
-            if host(absolute) == host(origin) and urlsplit(absolute).scheme in ("http", "https"):
-                catalog_links.add(absolute)
-        catalog_title = re.search(r"(?is)<title[^>]*>(.*?)</title>", catalog_response["body"])
-        result["animecube_catalog_probe"] = {
-            "status": catalog_response["status"],
-            "final_url": catalog_response["url"],
-            "title": unescape(catalog_title.group(1)).strip() if catalog_title else "",
-            "title_routes": sorted(
-                url for url in catalog_links if urlsplit(url).path.startswith("/title/")
-            )[:100],
-            "internal_links": sorted(catalog_links)[:120],
-            "rsc": rsc_hints(
-                catalog_response["body"],
-                ("catalog", "title", "anime", "recent", "updated", "search", "id", "slug")
-            ),
-            "next_chunks": probe_next_chunks(origin, catalog_response["body"], origin + "/catalog"),
-        }
-        result["animecube_watch_rsc"] = rsc_hints(
-            page["body"],
-            ("player", "embed", "source", "video", "m3u8", "iframe", "episode", "token", "api")
-        )
-        result["animecube_watch_chunks"] = probe_next_chunks(origin, page["body"], base_url)
     result["control_labels"] = [item["label"] for item in probe.controls if item["label"]]
     result["control_details"] = [
         {
@@ -767,9 +652,6 @@ def inspect(name, page_url):
                 f"Advertised mirror route returned HTTP {mirror['status']}: {urlsplit(mirror_url).path}"
             )
 
-    # DonghuaWorld labels its non-default choices "Dark Server" and "AV Player".
-    # Their hostnames can change, so retain external URLs only when they are
-    # explicitly attached to those labelled controls; never widen page-wide URL scraping.
     candidates.update(control_player_candidates(probe.controls, page_url))
 
     page_host = host(page_url)

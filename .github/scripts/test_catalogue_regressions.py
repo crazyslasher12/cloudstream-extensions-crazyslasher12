@@ -111,7 +111,7 @@ def classify_detail(*, explicit_movie=False, episode_page=False,
 class CatalogueRegressionTests(unittest.TestCase):
     BASE = "https://example-donghua.test/show/"
 
-    def test_donghuaworld_title_normalization_removes_repeated_titles(self):
+    def test_title_normalization_removes_repeated_prefixes(self):
         self.assertEqual(normalize_repeated_title("Martial Master Martial Master"), "Martial Master")
         self.assertEqual(
             normalize_repeated_title("Beyond Times Gaze Beyond Times Gaze Season 2"),

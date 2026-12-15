@@ -8,7 +8,6 @@ One row is required per provider and per observed player choice. Unknown means n
 | ChineseAnime | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown |
 | ChineseAnimeTV | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown |
 | DonghuaNation | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown |
-| DonghuaWorld | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown |
 | DonghuaZone | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown |
 | LMAnime | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown |
 | MisterDonghua | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown |

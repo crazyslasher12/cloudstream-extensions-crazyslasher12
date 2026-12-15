@@ -143,13 +143,6 @@ jobs:
                "href", r"(?:/anime/|/series/|-episode-\\d+)", 2),
               ("DonghuaStream Dark Player episode page", "https://donghuastream.org/beyond-times-gaze-episode-52-multiple-subtitles/",
                "optional_embed", r"(?:dark.?player|dark.?server|megaplay)", 1),
-              ("DonghuaWorld.live homepage", "https://donghuaworld.live/",
-               "href", r"/(?:[^/?#]+-episode-\d+|anime/[^/?#]+)", 2),
-              ("DonghuaWorld.live latest player page", "https://donghuaworld.live/wu-dong-qian-kun-7th-season-episode-5/",
-               "embed", r"(?:dailymotion|rumble|ok\.ru|vidhide|streamwish|mp4upload|iframe)", 1),
-              ("DonghuaWorld Beyond Times Gaze series archive", "https://donghuaworld.live/series/beyond-times-gaze/",
-               "href", r"-episode-\d+", 10),
-              ("DonghuaWorld Beyond Times Gaze episode page", "https://donghuaworld.live/beyond-times-gaze-episode-52/",
                "href", r"-episode-\d+", 10),
               ("NarulDonghua homepage", "https://naruldonghua.com/",
                "href", r"-episode-\d+", 2),
@@ -281,77 +274,6 @@ jobs:
               print(f"PASS: {label}: HTTP {status}, {count} provider-specific {mode} matches")
 
 
-          # Validate the exact Odysee embed currently served for Beyond Time's Gaze 52.
-          # This distinguishes a broken site embed from a resolver/API regression.
-          try:
-              request = Request("https://donghuaworld.live/beyond-times-gaze-episode-52/", headers={
-                  "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
-              })
-              with urlopen(request, timeout=30) as response:
-                  episode_html = response.read().decode("utf-8", errors="replace")
-              episode_probe = MarkupProbe()
-              episode_probe.feed(episode_html)
-              signed_odysee_embeds = [
-                  value
-                  for payload_value in episode_probe.payloads
-                  for value in extract_urls(payload_value, request.full_url, allow_unknown=True)
-                  if host(value) == "odysee.com"
-                  and "/embed/" in urlsplit(value).path
-                  and "signature=" in value
-              ]
-              odysee_embed = next(iter(signed_odysee_embeds), None) or next(
-                  (value for value in episode_probe.embeds if "odysee.com" in value.lower() and "/embed/" in value.lower()),
-                  None
-              )
-              if not odysee_embed:
-                  print("WARN: DonghuaWorld episode 52 did not expose an Odysee embed to the diagnostic probe")
-              else:
-                  raw_path = urlsplit(odysee_embed).path
-                  embed_path = raw_path.split("/embed/", 1)[-1]
-                  claim_path = unquote(embed_path).strip("/").replace(":", "#")
-                  claim_uri = "lbry://" + claim_path
-                  query_params = dict(parse_qsl(urlsplit(odysee_embed).query, keep_blank_values=True))
-                  api_params = {"uri": claim_uri, "save_file": False}
-                  for key in ("signature", "signature_ts", "r"):
-                      if query_params.get(key):
-                          api_params[key] = query_params[key]
-                  payload = json.dumps({"jsonrpc":"2.0","method":"get","params":api_params,"id":1}).encode()
-                  api_request = Request("https://api.na-backend.odysee.com/api/v1/proxy?m=get", data=payload, headers={
-                      "Content-Type":"application/json-rpc","Accept":"application/json",
-                      "Origin":"https://odysee.com","Referer":"https://odysee.com/"
-                  })
-                  with urlopen(api_request, timeout=30) as response:
-                      api_body = response.read().decode("utf-8", errors="replace")
-                  api_json = json.loads(api_body)
-                  api_result = api_json.get("result") or {}
-                  print("DIAG: DonghuaWorld Odysee claim URI: " + claim_uri)
-                  print("DIAG: DonghuaWorld Odysee API result keys: " + repr(sorted(api_result.keys()) if isinstance(api_result, dict) else type(api_result).__name__))
-                  print("DIAG: DonghuaWorld Odysee streaming_url present: " + str(bool(api_result.get("streaming_url")) if isinstance(api_result, dict) else False))
-                  if api_json.get("error"):
-                      print("DIAG: DonghuaWorld Odysee API error: " + repr(api_json.get("error"))[:700])
-                  if not isinstance(api_result, dict) or not api_result.get("streaming_url"):
-                      raise SystemExit("FAIL: DonghuaWorld signed Odysee embed did not return a streaming_url")
-                  stream_url = api_result["streaming_url"]
-                  stream_request = Request(stream_url, headers={
-                      "User-Agent":"Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36",
-                      "Referer":odysee_embed,"Origin":"https://odysee.com","Range":"bytes=0-1"
-                  })
-                  try:
-                      with urlopen(stream_request, timeout=30) as response:
-                          stream_status = response.status
-                          stream_type = response.headers.get("Content-Type", "")
-                          print("DIAG: DonghuaWorld Odysee stream probe status/type: " + repr((stream_status, stream_type)))
-                          if stream_status not in (200, 206):
-                              raise SystemExit("FAIL: DonghuaWorld Odysee stream URL returned HTTP " + str(stream_status))
-                  except HTTPError as stream_error:
-                      if stream_error.code in (403, 429, 503):
-                          print(f"WARN: DonghuaWorld Odysee stream temporarily blocked (HTTP {stream_error.code}); source API itself returned a streaming_url")
-                      else:
-                          raise SystemExit(f"FAIL: DonghuaWorld Odysee stream URL HTTP {stream_error.code}")
-          except HTTPError as error:
-              print(f"WARN: DonghuaWorld Odysee resolver diagnostic HTTP {error.code}")
-          except (URLError, TimeoutError, ValueError, KeyError) as error:
-              print(f"WARN: DonghuaWorld Odysee resolver diagnostic unavailable: {error}")
 
 
           # Resolve MegaPlay's native source endpoint using the same browser context
