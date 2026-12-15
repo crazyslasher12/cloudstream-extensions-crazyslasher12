@@ -366,19 +366,29 @@ class DonghuaWorldProvider : MainAPI() {
   // Call the provider-owned resolver directly. This avoids CloudStream's
   // generic Odysee extractor taking precedence over the site-specific
   // signed-embed handling, while retaining the server label from the page.
-  var found=false
+  val resolvedLinks = mutableListOf<ExtractorLink>()
+  fun collectResolvedLink(link: ExtractorLink) {
+   resolvedLinks.add(link)
+  }
   val extractor=OdyseeExtractor(
    if(candidate.contains("lbry.tv",true)) "https://lbry.tv" else "https://odysee.com"
   )
   runCatching {
-   extractor.getUrl(candidate,pageUrl,subtitleCallback) { link ->
-    callback(newExtractorLink(name,linkLabel,link.url,link.type) {
-     referer=link.referer
-     headers=link.headers
-     quality=link.quality
-    })
-    found=true
+   extractor.getUrl(candidate,pageUrl,subtitleCallback,::collectResolvedLink)
+  }
+  var found=false
+  for (link in resolvedLinks) {
+   val displayLabel = if (linkLabel.equals(link.name, ignoreCase = true)) {
+    linkLabel
+   } else {
+    "$linkLabel · ${link.name}"
    }
+   callback(newExtractorLink(name,displayLabel,link.url,link.type) {
+    referer=link.referer
+    headers=link.headers
+    quality=link.quality
+   })
+   found=true
   }
   return found
  }
