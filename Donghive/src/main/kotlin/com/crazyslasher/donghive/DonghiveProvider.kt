@@ -62,7 +62,10 @@ class DonghiveProvider : MainAPI() {
 
     private fun parseItems(doc: Document, selector: String, base: String, episodesOnly: Boolean): List<SearchResponse> {
         val result = linkedMapOf<String, SearchResponse>()
-        for (item in doc.select(selector)) {
+        val selected = doc.select(selector).ifEmpty {
+            doc.select(".listupd article,.listupd .bs,.listupd .bsx,.listupd .item,article.bs")
+        }
+        for (item in selected) {
             val anchor = item.selectFirst(".bsx > a[href],a[href]") ?: continue
             val url = abs(anchor.attr("href"), base) ?: continue
             if (URI(url).host != URI(mainUrl).host) continue
@@ -95,9 +98,44 @@ class DonghiveProvider : MainAPI() {
         return result.values.toList()
     }
 
+
+    /**
+     * Donghive's List Mode is the site's alphabetical title index. It is not
+     * rendered as the normal .listupd article.bs cards, so parse its title
+     * anchors directly instead of returning an empty catalogue.
+     */
+    private fun parseListModeItems(doc: Document, base: String): List<SearchResponse> {
+        val result = linkedMapOf<String, SearchResponse>()
+        val ownHost = runCatching { URI(mainUrl).host.orEmpty() }.getOrDefault("")
+        val ignored = setOf("home", "schedule", "list mode", "image mode", "anime", "search", "next", "previous")
+        for (anchor in doc.select("a[href]")) {
+            val url = abs(anchor.attr("href"), base) ?: continue
+            val uri = runCatching { URI(url) }.getOrNull() ?: continue
+            if (!uri.host.equals(ownHost, true)) continue
+            val path = uri.path.orEmpty().trimEnd('/')
+            if (path.isBlank() || path.contains("/anime/list-mode") || path.contains("/page/") ||
+                path.contains("/category/") || path.contains("/tag/") || path.contains("/schedule") ||
+                path.contains("-episode-", true) || path.contains("/episode/", true)) continue
+            val label = anchor.text().trim().ifBlank { anchor.attr("title").trim() }
+                .ifBlank { anchor.selectFirst("img")?.attr("alt").orEmpty().trim() }
+            if (label.length < 2 || label.length > 180 || label.lowercase() in ignored) continue
+            if (episodeNumber(label) != null || isIndonesian(label)) continue
+            val slug = path.substringAfterLast('/')
+            if (slug.isBlank() || slug in ignored) continue
+            val card = anchor.closest("article,li,.bs,.bsx,.item,.list-item") ?: anchor.parent() ?: anchor
+            val poster = card.poster(base)
+            val type = if (Regex("(?i)\\bmovie\\b").containsMatchIn(label)) TvType.AnimeMovie else TvType.Anime
+            result.putIfAbsent(url, newAnimeSearchResponse(label, url, type) {
+                posterUrl = poster
+                addDubStatus(dubExist = false, subExist = true)
+            })
+        }
+        return result.values.toList()
+    }
+
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
         val url = when (request.data) {
-            "catalogue" -> mainUrl + "/anime/?order=update&status=&type=" + if (page > 1) "&page=" + page else ""
+            "catalogue" -> mainUrl + "/anime/list-mode/" + if (page > 1) "page/" + page + "/" else ""
             "latest" -> if (page == 1) mainUrl + "/" else mainUrl + "/anime/?order=update&status=&type=&page=" + page
             else -> if (page == 1) mainUrl + "/" else mainUrl + "/anime/?order=popular&status=&type=&page=" + page
         }
@@ -105,7 +143,10 @@ class DonghiveProvider : MainAPI() {
         val items = when (request.data) {
             "popular" -> parseItems(doc, ".listupd.popularslider article.bs", url, episodesOnly = true)
             "latest" -> parseItems(doc, ".listupd.normal article.bs", url, episodesOnly = true)
-            else -> parseItems(doc, ".listupd article.bs", url, episodesOnly = false)
+            else -> {
+                val cards = parseItems(doc, ".listupd article.bs", url, episodesOnly = false)
+                if (cards.isNotEmpty()) cards else parseListModeItems(doc, url)
+            }
         }
         return newHomePageResponse(request.name, items, hasNext = doc.selectFirst("a.next,a[rel=next],.pagination a") != null)
     }
