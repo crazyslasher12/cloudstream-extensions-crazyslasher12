@@ -92,6 +92,13 @@ class OdyseeExtractor(override val mainUrl: String = "https://odysee.com") : Ext
         return null
     }
 
+    private fun toSdkClaimPath(claimPath: String): String = claimPath.split('/').joinToString("/") { segment ->
+        val separator = segment.indexOfAny(charArrayOf(':', '#'))
+        if (separator > 0 && segment.substring(separator + 1).matches(Regex("[a-fA-F0-9]{20,40}"))) {
+            segment.substring(0, separator) + "#" + segment.substring(separator + 1)
+        } else segment
+    }
+
     private fun validUrl(value: String?): String? {
         if (value.isNullOrBlank() || value == "null") return null
         return value.takeIf { (it.startsWith("https://", true) || it.startsWith("http://", true)) &&
@@ -115,7 +122,9 @@ class OdyseeExtractor(override val mainUrl: String = "https://odysee.com") : Ext
         callback: (ExtractorLink) -> Unit) {
         val parsed = parseEmbed(url) ?: return
         val claimPath = parsed.first
-        val claimUri = "lbry://$claimPath"
+        // Odysee's current frontend canonicalizes claim IDs with # separators.
+        val sdkClaimPath = toSdkClaimPath(claimPath)
+        val claimUri = "lbry://$sdkClaimPath"
         val getParams = JSONObject().put("uri", claimUri).put("save_file", false)
         listOf("signature", "signature_ts", "r").forEach { key ->
             parsed.second[key]?.takeIf { it.isNotBlank() }?.let { getParams.put(key, it) }
@@ -127,9 +136,9 @@ class OdyseeExtractor(override val mainUrl: String = "https://odysee.com") : Ext
         val sdkStream = validUrl(findString(getResult, "streaming_url", "streamingUrl", "media_url", "mediaUrl"))
         val claimId = findString(metadata, "claim_id", "claimId")
             ?: findString(getResult, "claim_id", "claimId")
-            ?: Regex(""":([a-f0-9]{20,})$""", RegexOption.IGNORE_CASE).find(claimPath)?.groupValues?.getOrNull(1)
+            ?: Regex("""[#:]([a-f0-9]{20,40})$""", RegexOption.IGNORE_CASE).find(claimPath)?.groupValues?.getOrNull(1)
         val lastSegment = claimPath.substringAfterLast('/')
-        val claimName = lastSegment.substringBefore(':').takeIf { it.isNotBlank() }
+        val claimName = lastSegment.substringBefore(':').substringBefore('#').takeIf { it.isNotBlank() }
         val sdHash = findString(metadata, "sd_hash", "sdHash") ?: findString(getResult, "sd_hash", "sdHash")
         val mediaType = findString(metadata, "media_type", "mediaType") ?: findString(getResult, "media_type", "mediaType")
         val extension = sourceExtension(mediaType)
