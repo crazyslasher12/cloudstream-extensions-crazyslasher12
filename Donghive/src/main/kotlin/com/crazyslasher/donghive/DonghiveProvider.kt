@@ -54,12 +54,6 @@ class DonghiveProvider : MainAPI() {
         Regex("(?i)(?:episode|ep|e)[- _#]*0*(\\d{1,4})").find(raw)?.groupValues?.getOrNull(1)?.toIntOrNull()
             ?: Regex("^\\s*0*(\\d{1,4})\\s*$").find(raw)?.groupValues?.getOrNull(1)?.toIntOrNull()
 
-    private fun isIndonesian(raw: String): Boolean =
-        Regex("(?i)\\b(subtitle\\s+indonesia|sub\\s+indo|indo\\s+sub|bahasa\\s+indonesia)\\b").containsMatchIn(raw)
-
-    private fun isEnglish(raw: String): Boolean =
-        !isIndonesian(raw) && Regex("(?i)\\b(english\\s+sub(?:bed)?|eng\\s+sub|multi\\s+sub(?:title)?s?)\\b").containsMatchIn(raw)
-
     private fun parseItems(doc: Document, selector: String, base: String, episodesOnly: Boolean): List<SearchResponse> {
         val result = linkedMapOf<String, SearchResponse>()
         val fallbackSelector = when {
@@ -84,12 +78,11 @@ class DonghiveProvider : MainAPI() {
             val episodeText = item.selectFirst(".eggepisode,.bt .epx")?.text().orEmpty()
             val isEpisode = path.contains("episode", true) || episodeNumber(rawTitle + " " + path) != null
             if (episodesOnly != isEpisode) continue
-            val langText = rawTitle + " " + episodeText + " " + item.text()
-            if (episodesOnly && !isEnglish(langText)) continue
             val cleanTitle = rawTitle
                 .replace(Regex("(?i)^\\s*(?:ONA|OVA|Movie)\\s*"), "")
                 .replace(Regex("(?i)\\s*(?:Episode|Ep)\\s*#?\\s*\\d+.*$"), "")
                 .replace(Regex("(?i)\\s*(?:English|Eng|Multi)\\s+Sub(?:bed|title)?s?.*$"), "")
+                .replace(Regex("(?i)\\s*(?:Subtitle\\s+Indonesia|Sub\\s+Indo|Indo\\s+Sub|Bahasa\\s+Indonesia).*$"), "")
                 .replace(Regex("\\s+"), " ").trim()
             if (cleanTitle.isBlank() || cleanTitle.length > 180) continue
             val typeText = item.selectFirst(".eggtype,.typez")?.text()?.trim()
@@ -124,7 +117,7 @@ class DonghiveProvider : MainAPI() {
             val label = anchor.text().trim().ifBlank { anchor.attr("title").trim() }
                 .ifBlank { anchor.selectFirst("img")?.attr("alt").orEmpty().trim() }
             if (label.length < 2 || label.length > 180 || label.lowercase() in ignored) continue
-            if (episodeNumber(label) != null || isIndonesian(label)) continue
+            if (episodeNumber(label) != null) continue
             val slug = path.substringAfterLast('/')
             if (slug.isBlank() || slug in ignored) continue
             val card = anchor.closest("article,li,.bs,.bsx,.item,.list-item") ?: anchor.parent() ?: anchor
@@ -190,7 +183,7 @@ class DonghiveProvider : MainAPI() {
         return array.optJSONObject(0)?.optInt("id")?.takeIf { it > 0 }
     }
 
-    private suspend fun englishEpisodePosts(category: Int, poster: String?): List<Episode> {
+    private suspend fun episodePosts(category: Int, poster: String?): List<Episode> {
         val result = linkedMapOf<String, Episode>()
         for (page in 1..20) {
             val url = mainUrl + "/wp-json/wp/v2/posts?categories=" + category +
@@ -202,7 +195,6 @@ class DonghiveProvider : MainAPI() {
                 val post = posts.optJSONObject(i) ?: continue
                 val title = post.optJSONObject("title")?.optString("rendered").orEmpty()
                 val link = post.optString("link").takeIf { it.startsWith("http") } ?: continue
-                if (!isEnglish(title)) continue
                 val number = episodeNumber(title + " " + link)
                 val clean = Jsoup.parse(title).text().trim()
                 if (clean.isBlank()) continue
@@ -231,13 +223,12 @@ class DonghiveProvider : MainAPI() {
         val tags = doc.select(".genxed a").map { it.text().trim() }.filter { it.isNotBlank() }
         val slug = runCatching { URI(seriesUrl).path.orEmpty().trimEnd('/').substringAfterLast('/') }.getOrDefault("")
         val catId = categoryId(slug)
-        var episodes = if (catId != null) englishEpisodePosts(catId, abs(poster.orEmpty(), seriesUrl)) else emptyList()
+        var episodes = if (catId != null) episodePosts(catId, abs(poster.orEmpty(), seriesUrl)) else emptyList()
 
         if (episodes.isEmpty()) {
             val fromDom = doc.select(".eplister ul li a,.episodelist a,.episode-list a").mapNotNull { a ->
                 val href = abs(a.attr("href"), seriesUrl) ?: return@mapNotNull null
                 val label = a.selectFirst(".epl-title")?.text()?.trim().orEmpty().ifBlank { a.text().trim() }
-                if (!isEnglish(label)) return@mapNotNull null
                 val number = episodeNumber(label + " " + href)
                 newEpisode(href) {
                     name = label
@@ -250,7 +241,7 @@ class DonghiveProvider : MainAPI() {
 
         val pageTitle = doc.selectFirst("h1.entry-title")?.text().orEmpty()
         val currentNumber = episodeNumber(pageTitle + " " + page)
-        if (episodes.isEmpty() && currentNumber != null && isEnglish(pageTitle)) {
+        if (episodes.isEmpty() && currentNumber != null) {
             episodes = listOf(newEpisode(page) {
                 name = "Episode " + currentNumber
                 episode = currentNumber
