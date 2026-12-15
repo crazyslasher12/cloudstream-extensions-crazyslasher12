@@ -144,7 +144,7 @@ class MyDonghuaProvider : MainAPI() {
  override suspend fun search(query:String):List<SearchResponse>{
   if(query.isBlank())return emptyList(); val q=URLEncoder.encode(query.trim(),"UTF-8")
   for(u in listOf("$mainUrl/?s=$q","$mainUrl/search?q=$q","$mainUrl/?search=$q")){
-   val r=runCatching { withTimeoutOrNull(10_000L) { cards(app.get(u,referer=mainUrl).text,u) } ?: emptyList() }.getOrDefault(emptyList())
+   val r=com.crazyslasher.common.cancellableRunCatching { withTimeoutOrNull(10_000L) { cards(app.get(u,referer=mainUrl).text,u) } ?: emptyList() }.getOrDefault(emptyList())
    if(r.isNotEmpty())return r.distinctBy { it.url }
   }; return emptyList()
  }
@@ -201,7 +201,7 @@ class MyDonghuaProvider : MainAPI() {
     val pageDocs=coroutineScope {
      pageGroup.map { pageNo -> async {
       val pageUrl="$u/page/$pageNo"
-      runCatching { withTimeoutOrNull(8_000L) { app.get(pageUrl,referer=u).document } }.getOrNull()
+      com.crazyslasher.common.cancellableRunCatching { withTimeoutOrNull(8_000L) { app.get(pageUrl,referer=u).document } }.getOrNull()
      } }.awaitAll()
     }
     var finished=false
@@ -275,7 +275,7 @@ class MyDonghuaProvider : MainAPI() {
   val referer=if(playerId!=null) "https://geo.dailymotion.com/player/$playerId.html?video=$videoId"
    else "https://www.dailymotion.com/embed/video/$videoId"
   val metadataUrl="https://www.dailymotion.com/player/metadata/video/$videoId"
-  val body=runCatching { withTimeoutOrNull(10_000L) { app.get(metadataUrl,referer=referer).text } }.getOrNull()
+  val body=com.crazyslasher.common.cancellableRunCatching { withTimeoutOrNull(10_000L) { app.get(metadataUrl,referer=referer).text } }.getOrNull()
    ?.takeIf { it.isNotBlank() }?:return false
   val metadata=runCatching { JSONObject(body) }.getOrNull()?:return false
   val qualities=metadata.optJSONObject("qualities")?.optJSONArray("auto")?:return false
