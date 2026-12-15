@@ -244,7 +244,7 @@ class ChineseAnimeProvider : MainAPI() {
         } else url
 
         val seriesDocument = if (seriesUrl != url) {
-            runCatching { app.get(seriesUrl, referer = mainUrl).document }.getOrNull() ?: document
+            com.crazyslasher.common.cancellableRunCatching { app.get(seriesUrl, referer = mainUrl).document }.getOrNull() ?: document
         } else document
 
         val title = pageTitle(seriesDocument)
@@ -316,7 +316,7 @@ class ChineseAnimeProvider : MainAPI() {
             else -> candidate
         }
         val metadataUrl = "https://www.dailymotion.com/player/metadata/video/$videoId"
-        val response = runCatching { app.get(metadataUrl, referer = embedUrl).text }
+        val response = com.crazyslasher.common.cancellableRunCatching { app.get(metadataUrl, referer = embedUrl).text }
             .getOrNull()?.takeIf { it.isNotBlank() } ?: return false
         val metadata = runCatching { JSONObject(response) }.getOrNull() ?: return false
         val qualities = metadata.optJSONObject("qualities")?.optJSONArray("auto") ?: return false
@@ -366,7 +366,7 @@ class ChineseAnimeProvider : MainAPI() {
         ).find(candidate)?.groupValues?.getOrNull(1) ?: return false
         val embedUrl = "https://rumble.com/embedJS/u3/?request=video&ver=2&v=" +
             URLEncoder.encode(embedId, "UTF-8")
-        val response = runCatching {
+        val response = com.crazyslasher.common.cancellableRunCatching {
             app.get(embedUrl, referer = "https://rumble.com/").text.trim()
         }.getOrNull()?.takeIf { it.isNotBlank() && it != "false" && !it.startsWith("<") }
             ?: return false
@@ -494,7 +494,7 @@ override suspend fun loadLinks(
             }.distinct().take(2)
 
             for (episodePage in episodePages) {
-                val episodeDocument = runCatching {
+                val episodeDocument = com.crazyslasher.common.cancellableRunCatching {
                     app.get(episodePage, referer = data, timeout = 15).document
                 }.getOrNull() ?: continue
                 episodeDocument.select("iframe, video[src], video source[src]").filterNot { it.isPlayerNoise() }.forEach { frame ->
