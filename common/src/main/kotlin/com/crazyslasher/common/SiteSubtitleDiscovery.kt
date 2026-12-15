@@ -73,6 +73,7 @@ object SiteSubtitleDiscovery {
 
     private fun normalizeLabel(value: String): String {
         val label = value.trim().replace(Regex("""\s+"""), " ")
+        val lower = label.lowercase()
         val languageToken = label.substringBefore('?').substringBefore('#').substringAfterLast('/').substringBeforeLast('.').lowercase()
         return when {
             languageToken == "en" || languageToken == "eng" || languageToken.startsWith("en-") || languageToken.startsWith("en_") || languageToken.contains("english") -> "English"
