@@ -274,6 +274,10 @@ def is_content_route(url):
     return bool(CONTENT_ROUTE_PATH.search(path) or CONTENT_ROUTE_SLUG.search(path))
 
 
+def is_direct_media_url(url):
+    return bool(re.search(r"(?i)\\.(?:m3u8|pmp4|mp4|mkv|webm|m4v)(?:$|[?#])", str(url or "")))
+
+
 def host_is_or_subdomain(parsed_host, domain):
     return parsed_host == domain or parsed_host.endswith("." + domain)
 
@@ -461,12 +465,16 @@ def dailymotion_metadata_summary(body):
     try:
         root = json.loads(body)
     except (ValueError, TypeError):
-        return {"hls_auto_count": 0, "subtitle_count": 0, "subtitle_labels": []}
+        return {"hls_auto_count": 0, "progressive_auto_count": 0, "subtitle_count": 0, "subtitle_labels": []}
     qualities = root.get("qualities") or {}
     auto = qualities.get("auto") or []
     hls_count = sum(
         1 for item in auto
         if isinstance(item, dict) and ".m3u8" in str(item.get("url", "")).lower()
+    ) if isinstance(auto, list) else 0
+    progressive_count = sum(
+        1 for item in auto
+        if isinstance(item, dict) and re.search(r"(?i)\\.(?:pmp4|mp4)(?:$|[?#])", str(item.get("url", "")))
     ) if isinstance(auto, list) else 0
     subtitle_data = ((root.get("subtitles") or {}).get("data") or {})
     labels = []
@@ -479,6 +487,7 @@ def dailymotion_metadata_summary(body):
                 labels.append(str(entry.get("label") or key))
     return {
         "hls_auto_count": hls_count,
+        "progressive_auto_count": progressive_count,
         "subtitle_count": len(labels),
         "subtitle_labels": sorted(set(labels)),
     }
@@ -487,12 +496,21 @@ def dailymotion_metadata_summary(body):
 def should_warn_player(player):
     if player.get("dead_player_message"):
         return True
+    if player.get("kind") == "direct_media" or is_direct_media_url(player.get("url")):
+        return False
     host = str(player.get("host") or "").lower()
     # GeoDailymotion embeds load their video/config dynamically; the iframe
     # HTML is not expected to expose Dailymotion's HLS metadata endpoint.
     if host == "geo.dailymotion.com":
         return False
-    return host.endswith("dailymotion.com") and player.get("hls_auto_count") == 0
+    if not host.endswith("dailymotion.com"):
+        return False
+    metadata_status = player.get("metadata_status")
+    if metadata_status is not None and metadata_status != 200:
+        return True
+    return metadata_status == 200 and not (
+        player.get("hls_auto_count", 0) or player.get("progressive_auto_count", 0)
+    )
 
 
 def xianxia_stream_urls(body):
@@ -856,8 +874,11 @@ def inspect(name, page_url):
             continue
         probed_candidates.add(candidate)
         response = get(candidate, page_url)
-        probe_result = {"host": host(candidate), "http_status": response["status"],
-                        "content_type": response["type"], "dead_player_message": False}
+        direct_media = is_direct_media_url(candidate)
+        probe_result = {"url": candidate, "host": host(candidate),
+                        "kind": "direct_media" if direct_media else "player",
+                        "http_status": response["status"], "content_type": response["type"],
+                        "dead_player_message": False}
         probe_result["dead_player_message"] = has_dead_player_message(response["body"])
         video_match = re.search(r"[?&]video=([kx][A-Za-z0-9]+)", candidate, re.I)
         if not video_match:
@@ -935,7 +956,7 @@ def inspect(name, page_url):
             metadata = get(endpoint, candidate)
             probe_result["rumble_metadata_status"] = metadata["status"]
             probe_result["hls_variant_count"] = rumble_hls_count(metadata["body"])
-        if "dailymotion.com" in host(candidate) and video_match:
+        if "dailymotion.com" in host(candidate) and video_match and not direct_media:
             video_id = video_match.group(1)
             metadata_url = f"https://www.dailymotion.com/player/metadata/video/{video_id}"
             metadata = get(metadata_url, candidate)
