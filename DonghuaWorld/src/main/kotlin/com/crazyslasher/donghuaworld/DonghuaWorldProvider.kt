@@ -596,6 +596,7 @@ private suspend fun collectNestedPlayerMirrors(
    ),timeout=20)
   }.getOrNull() ?: return false
   val d=pageResponse.document
+  com.crazyslasher.common.SiteSubtitleDiscovery.emitFromHtml(d.html(), u, subtitleCallback)
   val mirrors=linkedSetOf<String>()
   val mirrorLabels=linkedMapOf<String,String>()
   // Donghua World exposes several independent server choices (DM Player,
