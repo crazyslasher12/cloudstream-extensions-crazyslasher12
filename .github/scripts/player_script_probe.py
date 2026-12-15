@@ -187,7 +187,7 @@ def normalize_internal_link(raw, base_url):
 
 CONTENT_ROUTE_PATH = re.compile(
     r"/(?:anime|series|donghua|title|watch|episode|detail|search/label|a-z)(?:/|$)"
-    r"|/\\d{4}/\\d{1,2}/\\d{1,2}/",
+    r"|/\d{4}/\d{1,2}/\d{1,2}/",
     re.I,
 )
 CONTENT_ROUTE_SLUG = re.compile(
