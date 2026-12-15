@@ -75,7 +75,6 @@ class DonghiveProvider : MainAPI() {
                 .ifBlank { anchor.attr("title") }
                 .ifBlank { anchor.selectFirst("img")?.attr("alt").orEmpty() }
                 .ifBlank { anchor.text() }
-            val episodeText = item.selectFirst(".eggepisode,.bt .epx")?.text().orEmpty()
             val isEpisode = path.contains("episode", true) || episodeNumber(rawTitle + " " + path) != null
             if (episodesOnly != isEpisode) continue
             val cleanTitle = rawTitle
