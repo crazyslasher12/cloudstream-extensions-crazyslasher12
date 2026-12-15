@@ -449,6 +449,63 @@ class DonghuaWorldProvider : MainAPI() {
     .replace(Regex("\\s+"), " ").trim()
     .ifBlank { "English" }
 
+private suspend fun loadDonghuaWorldDarkPlayer(
+  playerUrl:String,
+  pageUrl:String,
+  subtitleCallback:(SubtitleFile)->Unit,
+  callback:(ExtractorLink)->Unit
+):Boolean {
+  val html=runCatching { app.get(playerUrl,referer=pageUrl,timeout=15).text }
+    .getOrNull()?.replace("\\/", "/") ?: return false
+  val rumbleReferer="https://rumble.com/"
+  val headers=mapOf("Referer" to rumbleReferer)
+  var found=false
+  val master=Regex(""""file"\\s*:\\s*"(https://rumble\\.com/hls-vod/[^"]+\\.m3u8[^"]*)"""",RegexOption.IGNORE_CASE)
+    .find(html)?.groupValues?.getOrNull(1)
+  if(!master.isNullOrBlank()) {
+    val variants=runCatching {
+      M3u8Helper.generateM3u8(
+        source=name,
+        streamUrl=master,
+        referer=rumbleReferer,
+        headers=headers,
+        name="Dark Player · Rumble"
+      )
+    }.getOrDefault(emptyList())
+    if(variants.isNotEmpty()) {
+      variants.forEach { link ->
+        callback(newExtractorLink(name,"Dark Player · Rumble ${link.quality}p",link.url,link.type) {
+          referer=rumbleReferer
+          this.headers=headers
+          quality=link.quality
+        })
+      }
+    } else {
+      callback(newExtractorLink(name,"Dark Player · Rumble",master,ExtractorLinkType.M3U8) {
+        referer=rumbleReferer
+        this.headers=headers
+      })
+    }
+    found=true
+  }
+  val mp4Pattern=Regex(""""file"\\s*:\\s*"(https://hugh\\.cdn\\.rumble\\.cloud/[^"]+)"\\s*,\\s*"type"\\s*:\\s*"video/mp4"\\s*,\\s*"label"\\s*:\\s*"([^"]+)"""",RegexOption.IGNORE_CASE)
+  for(match in mp4Pattern.findAll(html)) {
+    val url=match.groupValues[1]
+    val label=match.groupValues[2]
+    callback(newExtractorLink(name,"Dark Player · Rumble ${label}",url,ExtractorLinkType.VIDEO) {
+      referer=rumbleReferer
+      this.headers=headers
+      quality=label.filter { it.isDigit() }.toIntOrNull() ?: Qualities.Unknown.value
+    })
+    found=true
+  }
+  val subtitlePattern=Regex("""\\{"file"\\s*:\\s*"(https:[^"]+\\.vtt)"\\s*,\\s*"label"\\s*:\\s*"([^"]+)"\\}""",RegexOption.IGNORE_CASE)
+  for(match in subtitlePattern.findAll(html)) {
+    subtitleCallback(newSubtitleFile(cleanSubtitleLabel(match.groupValues[2]),match.groupValues[1]))
+  }
+  return found
+}
+
 private suspend fun collectNestedPlayerMirrors(
   startUrl:String,
   pageUrl:String,
@@ -547,7 +604,10 @@ private suspend fun collectNestedPlayerMirrors(
     .map { e.attr(it) }.filter { it.isNotBlank() }.forEach { raw ->
      findUrls(raw,u).forEach { candidate ->
       mirrors.add(candidate)
-      if(e.tagName()=="option" && playerLabel.length in 2..60)
+      val fromServerControl=(listOf(e)+e.parents()).any { parent ->
+       parent.hasClass("server-item") || parent.hasClass("server") || parent.hasClass("player-option")
+      }
+      if((e.tagName()=="option" || fromServerControl) && playerLabel.length in 2..60)
        mirrorLabels.putIfAbsent(candidate,playerLabel)
      }
     }
@@ -647,13 +707,19 @@ private suspend fun collectNestedPlayerMirrors(
     }else{
      val isDailymotion=m.contains("dailymotion.com",true)||m.contains("dai.ly",true)
      val isOdysee=m.contains("odysee.com",true)||m.contains("lbry.tv",true)
+     val host=runCatching { URI(m).host.orEmpty().lowercase() }.getOrDefault("")
+     val isDarkPlayer=host=="playing.donghuaworld.in" || host.endsWith(".playing.donghuaworld.in")
+     val darkResolved=if(isDarkPlayer) loadDonghuaWorldDarkPlayer(m,u,subtitleCallback,callback) else false
      val resolved=when {
       isDailymotion -> loadDailymotionLinks(m,u,subtitleCallback,callback)
-      isOdysee -> loadOdyseeLinks(m,u,mirrorLabels[m] ?: "Dark Player",subtitleCallback,callback)
+      isDarkPlayer -> darkResolved
+      isOdysee -> false
       else -> false
      }
      found=resolved||found
-     if(!resolved && !isOdysee && loadExtractorWithEmission(m,referer=u,subtitleCallback,callback)) found=true
+     // Do not route an unrelated Odysee iframe through the Dark Player label.
+     // The site-specific player is the playing.donghuaworld.in JW wrapper.
+     if(!resolved && !isOdysee && !isDarkPlayer && loadExtractorWithEmission(m,referer=u,subtitleCallback,callback)) found=true
     }
    } catch (e: CancellationException) {
     throw e
