@@ -212,6 +212,15 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertEqual(urls, ["https://cdn.example/video.m3u8"])
         self.assertEqual(summaries[0]["candidate_hosts"], ["cdn.example"])
 
+    def test_player_host_matching_rejects_static_and_non_player_routes(self):
+        self.assertFalse(PROBE.is_player("https://ok.ru/cookiepolicy"))
+        self.assertFalse(PROBE.is_player("https://st.okcdn.ru/static/MegaPlayer/player.js"))
+        self.assertTrue(PROBE.is_player("https://ok.ru/videoembed/17189115791925"))
+        self.assertTrue(PROBE.is_player("https://lplaygo.com/e/lyrlqvhp8fh6"))
+        self.assertTrue(PROBE.is_player("https://player.abyssplayer.com/0bLyc1UB-"))
+        self.assertFalse(PROBE.is_player("https://a.workers.dev/"))
+        self.assertTrue(PROBE.is_player("https://dry-leaf-da96.sadbai161728.workers.dev/"))
+
     def test_host_matching_rejects_suffix_spoofing(self):
         self.assertTrue(PROBE.is_player("https://geo.dailymotion.com/player/x.html"))
         self.assertTrue(PROBE.is_player("https://bysejikuar.com/d/abc"))
