@@ -139,6 +139,10 @@ jobs:
           # navigation labels, comments, scripts, and unrelated page text cannot
           # make a provider pass its catalogue/player check.
           checks = [
+              ("DonghuaStream.com homepage", "https://donghuastream.com/",
+               "href", r"(?:/anime/|/series/|-episode-\\d+)", 2),
+              ("DonghuaStream Dark Player episode page", "https://donghuastream.com/beyond-times-gaze-episode-47-multiple-subtitles/",
+               "embed", r"(?:dark.?player|player|iframe|video|m3u8|mp4)", 1),
               ("DonghuaWorld.live homepage", "https://donghuaworld.live/",
                "href", r"/(?:[^/?#]+-episode-\d+|anime/[^/?#]+)", 2),
               ("DonghuaWorld.live latest player page", "https://donghuaworld.live/wu-dong-qian-kun-7th-season-episode-5/",
