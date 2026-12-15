@@ -216,7 +216,7 @@ class DonghiveProvider : MainAPI() {
 
     private suspend fun resolveSeriesUrl(url: String): String {
         if (!url.contains("-episode-", true)) return url
-        val breadcrumb = runCatching {
+        val breadcrumb = com.crazyslasher.common.cancellableRunCatching {
             app.get(url, headers = headers, timeout = 15).document.select(".ts-breadcrumb a[itemprop=item],.breadcrumb a")
                 .map { it.attr("href") }
                 .firstOrNull { it.isNotBlank() && it != "$mainUrl/" && it != url }
@@ -227,7 +227,7 @@ class DonghiveProvider : MainAPI() {
     private suspend fun categoryId(slug: String): Int? {
         val url = mainUrl + "/wp-json/wp/v2/categories?slug=" +
             URLEncoder.encode(slug, "UTF-8") + "&per_page=1&_fields=id"
-        val body = runCatching { app.get(url, headers = headers, timeout = 15).text }.getOrNull() ?: return null
+        val body = com.crazyslasher.common.cancellableRunCatching { app.get(url, headers = headers, timeout = 15).text }.getOrNull() ?: return null
         val array = runCatching { JSONArray(body) }.getOrNull() ?: return null
         return array.optJSONObject(0)?.optInt("id")?.takeIf { it > 0 }
     }
@@ -237,7 +237,7 @@ class DonghiveProvider : MainAPI() {
         for (page in 1..20) {
             val url = mainUrl + "/wp-json/wp/v2/posts?categories=" + category +
                 "&per_page=100&page=" + page + "&_fields=id,title,link"
-            val body = runCatching { app.get(url, headers = headers, timeout = 15).text }.getOrNull() ?: break
+            val body = com.crazyslasher.common.cancellableRunCatching { app.get(url, headers = headers, timeout = 15).text }.getOrNull() ?: break
             val posts = runCatching { JSONArray(body) }.getOrNull() ?: break
             if (posts.length() == 0) break
             for (i in 0 until posts.length()) {
@@ -261,7 +261,7 @@ class DonghiveProvider : MainAPI() {
     override suspend fun load(url: String): LoadResponse? {
         val page = abs(url) ?: return null
         val seriesUrl = resolveSeriesUrl(page)
-        val doc = runCatching { app.get(seriesUrl, headers = headers, timeout = 15).document }.getOrNull() ?: return null
+        val doc = com.crazyslasher.common.cancellableRunCatching { app.get(seriesUrl, headers = headers, timeout = 15).document }.getOrNull() ?: return null
         val title = doc.selectFirst("h1.entry-title")?.text()?.trim()
             ?: doc.selectFirst(".infolimit h2")?.text()?.trim()
             ?: return null
@@ -341,7 +341,7 @@ class DonghiveProvider : MainAPI() {
     ): Boolean {
         val videoId = Regex("""[?&]v=([\w-]+)""").find(url)?.groupValues?.getOrNull(1) ?: return false
         val userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-        val storedId = runCatching {
+        val storedId = com.crazyslasher.common.cancellableRunCatching {
             val body = app.get(
                 "https://api.d.tube/videos/$videoId",
                 referer = "https://play.d.tube/",
