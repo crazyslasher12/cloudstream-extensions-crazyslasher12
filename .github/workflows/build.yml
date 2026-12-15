@@ -58,7 +58,8 @@ jobs:
         run: |
           urls="
           https://jitpack.io/com/github/recloudstream/cloudstream/library/-SNAPSHOT/maven-metadata.xml
-          https://jitpack.io/com/github/recloudstream/gradle/-SNAPSHOT/maven-metadata.xml
+          https://jitpack.io/com/github/recloudstream/gradle/69fdb8fc4be2815cbdf5ecec7f407727001cc7c7/gradle-69fdb8fc4be2815cbdf5ecec7f407727001cc7c7.pom
+          https://jitpack.io/com/github/recloudstream/gradle/69fdb8fc4be2815cbdf5ecec7f407727001cc7c7/build.log
           https://jitpack.io/com/github/recloudstream/cloudstream/library/-e2ac19251e-1/library--e2ac19251e-1.pom
           https://jitpack.io/com/github/recloudstream/cloudstream/library/-e2ac19251e-1/library--e2ac19251e-1.module
           https://jitpack.io/com/github/recloudstream/cloudstream/library-android/-e2ac19251e-1/library-android--e2ac19251e-1.pom
