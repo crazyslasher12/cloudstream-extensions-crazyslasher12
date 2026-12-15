@@ -675,33 +675,33 @@ class Anime4iProvider : MainAPI() {
             runCatching {
                 val lowerEmbed = embed.lowercase()
                 if (lowerEmbed.contains("odysee.com") || lowerEmbed.contains("lbry.tv")) {
-                    val resolved = loadOdyseeLinks(embed, callback)
-                    resolvedAny = resolved || found
+                    val resolved = loadOdyseeLinks(embed, links)
+                    resolvedAny = resolved || resolvedAny
                     if (!resolved) {
                         resolvedAny = loadExtractorWithEmission(
-                            embed, referer = pageUrl, subtitles = subtitles
+                            embed, referer = pageUrl, subtitleCallback = subtitles
                         ) {
                             resolvedAny = true
                             links(it)
-                        } || found
+                        } || resolvedAny
                     }
                     return@runCatching
                 }
                 if (lowerEmbed.contains("ok.ru") || lowerEmbed.contains("odnoklassniki")) {
                     val resolved = loadOkRuLinks(
-                        embed, pageUrl, subtitles, callback
+                        embed, pageUrl, subtitles, links
                     )
-                    resolvedAny = resolved || found
+                    resolvedAny = resolved || resolvedAny
                     // A specialized resolver can fail on a changed host response.
                     // Give CloudStream's registered extractor a chance before moving
                     // on to the next independently discovered mirror.
                     if (!resolved) {
                         resolvedAny = loadExtractorWithEmission(
-                            embed, referer = pageUrl, subtitles = subtitles
+                            embed, referer = pageUrl, subtitleCallback = subtitles
                         ) {
                             resolvedAny = true
                             links(it)
-                        } || found
+                        } || resolvedAny
                     }
                     return@runCatching
                 }
@@ -746,12 +746,12 @@ class Anime4iProvider : MainAPI() {
                                     ?.takeIf { it.contains(".m3u8", true) }
                             }
                         }.orEmpty()
-                        val subtitles = metadata.optJSONObject("subtitles")?.optJSONObject("data")
-                        if (subtitles != null) {
-                            val keys = subtitles.keys()
+                        val subtitleData = metadata.optJSONObject("subtitles")?.optJSONObject("data")
+                        if (subtitleData != null) {
+                            val keys = subtitleData.keys()
                             while (keys.hasNext()) {
                                 val key = keys.next()
-                                val entry = subtitles.optJSONObject(key) ?: continue
+                                val entry = subtitleData.optJSONObject(key) ?: continue
                                 val urls = entry.optJSONArray("urls") ?: continue
                                 val subtitleUrl = urls.optString(0)
                                 if (subtitleUrl.isNotBlank()) {
@@ -787,11 +787,11 @@ class Anime4iProvider : MainAPI() {
                         // changed metadata response suppress CloudStream's own host
                         // extractor when it can still resolve this player.
                         resolvedAny = loadExtractorWithEmission(
-                            embed, referer = pageUrl, subtitles = subtitles
+                            embed, referer = pageUrl, subtitleCallback = subtitles
                         ) {
                             resolvedAny = true
                             links(it)
-                        } || found
+                        } || resolvedAny
                     }
                     return@runCatching
                 }
@@ -804,10 +804,10 @@ class Anime4iProvider : MainAPI() {
                     links(newExtractorLink(name, name, embed, directType) { referer = pageUrl })
                     resolvedAny = true
                 } else {
-                    resolvedAny = loadExtractorWithEmission(embed, referer = pageUrl, subtitles = subtitles) {
+                    resolvedAny = loadExtractorWithEmission(embed, referer = pageUrl, subtitleCallback = subtitles) {
                         resolvedAny = true
                         links(it)
-                    } || found
+                    } || resolvedAny
                 }
             }.getOrDefault(false) || resolvedAny
         }
