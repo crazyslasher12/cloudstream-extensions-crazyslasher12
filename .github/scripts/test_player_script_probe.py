@@ -89,7 +89,11 @@ class PlayerScriptProbeTests(unittest.TestCase):
         for host in ('host == "ok.ru"', 'host == "odysee.com"', 'host == "morencius.com"'):
             self.assertIn(host, provider)
         self.assertIn('select.mirror option,select option', provider)
+        self.assertIn("val candidateLabels = linkedMapOf<String, String>()", provider)
+        self.assertIn("candidateLabels.putIfAbsent(candidate, siteLabel)", provider)
         self.assertIn("CloudStreamLinkResolver.loadExtractorWithEmission", provider)
+        self.assertIn("val resolvedLinks = mutableListOf<ExtractorLink>()", provider)
+        self.assertIn("for (link in resolvedLinks)", provider)
         self.assertIn("ExtractorLinkType.M3U8", provider)
         # Do not drop the Indonesian episode page or its player choices before
         # CloudStream gets a chance to resolve them.
