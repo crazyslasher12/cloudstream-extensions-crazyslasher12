@@ -93,9 +93,10 @@ class PlayerScriptProbeTests(unittest.TestCase):
         root = pathlib.Path(__file__).parents[2]
         plugin = (root / "Donghive/src/main/kotlin/com/crazyslasher/donghive/DonghivePlugin.kt").read_text(encoding="utf-8")
         provider = (root / "Donghive/src/main/kotlin/com/crazyslasher/donghive/DonghiveProvider.kt").read_text(encoding="utf-8")
-        for extractor in ("Odnoklassniki()", "OdyseeExtractor()", "MorenciusExtractor()"):
+        for extractor in ("Odnoklassniki()", "OkRuExtractor()", "OdyseeExtractor()", "MorenciusExtractor()"):
             with self.subTest(extractor=extractor):
                 self.assertIn(extractor, plugin)
+        self.assertIn("class OkRuExtractor : Odnoklassniki()", plugin)
         # The live episode page advertises Dtube, Dailymotion, Odysee and OK.ru;
         # the extractor path also supports Morencius and direct HLS.
         for host in ('host == "ok.ru"', 'host == "odnoklassniki.ru"', 'host == "odysee.com"', 'host == "morencius.com"'):
@@ -131,6 +132,7 @@ class PlayerScriptProbeTests(unittest.TestCase):
             "ChineseAnimeTV": "ChineseAnimeTV/src/main/kotlin/com/crazyslasher/chineseanimetv/ChineseAnimeTVProvider.kt",
             "Donghive": "Donghive/src/main/kotlin/com/crazyslasher/donghive/DonghiveProvider.kt",
             "DonghuaNation": "DonghuaNation/src/main/kotlin/com/crazyslasher/donghuanation/DonghuaNationProvider.kt",
+            "DonghuaWorld": "DonghuaWorld/src/main/kotlin/com/crazyslasher/donghuaworld/DonghuaWorldProvider.kt",
             "DonghuaZone": "DonghuaZone/src/main/kotlin/com/crazyslasher/donghuazone/DonghuaZoneProvider.kt",
             "LMAnime": "LMAnime/src/main/kotlin/com/crazyslasher/lmanime/LMANIMEProvider.kt",
             "MisterDonghua": "MisterDonghua/src/main/kotlin/com/crazyslasher/misterdonghua/MisterDonghuaProvider.kt",
@@ -312,6 +314,16 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertIn("com.crazyslasher.common.OdyseeExtractor(mainUrl).getUrl(", extractor)
         self.assertIn('candidate.contains("odysee.com",true)', provider)
         self.assertIn('candidate.contains("lbry.tv",true)', provider)
+
+    def test_common_odysee_resolver_uses_sdk_claim_syntax_and_playable_v6_stream(self):
+        root = pathlib.Path(__file__).parents[2]
+        source = (root / "common/src/main/kotlin/com/crazyslasher/common/OdyseeExtractor.kt").read_text(encoding="utf-8")
+        self.assertIn("private fun toSdkClaimPath", source)
+        self.assertIn("segment.replace(':', '#')", source)
+        self.assertIn('val claimUri = "lbry://" + toSdkClaimPath(claimPath)', source)
+        self.assertIn("/v6/streams/", source)
+        self.assertIn('findString(getResult, "sd_hash", "sdHash")', source)
+        self.assertNotIn("/api/v4/streams/free/", source)
 
     def test_preserves_signed_odysee_embed_parameters(self):
         candidate = (
