@@ -34,6 +34,17 @@ class BoundedLinkResolutionTests(unittest.TestCase):
             source = (ROOT / relative_path).read_text()
             self.assertIn("resolveCandidatesBounded", source, relative_path)
 
+    def test_cancellable_wrapper_rethrows_cancelled_requests(self):
+        helper = (ROOT / "common/src/main/kotlin/com/crazyslasher/common/CancellableRunCatching.kt").read_text()
+        self.assertIn("catch (cancelled: CancellationException)", helper)
+        self.assertIn("throw cancelled", helper)
+        all_providers = PROVIDERS + [
+            "Donghive/src/main/kotlin/com/crazyslasher/donghive/DonghiveProvider.kt",
+        ]
+        for relative_path in all_providers:
+            source = (ROOT / relative_path).read_text()
+            self.assertIn("cancellableRunCatching", source, relative_path)
+
     def test_donghive_keeps_its_existing_bounded_resolver(self):
         source = (ROOT / "Donghive/src/main/kotlin/com/crazyslasher/donghive/DonghiveProvider.kt").read_text()
         self.assertIn("Semaphore(4)", source)
