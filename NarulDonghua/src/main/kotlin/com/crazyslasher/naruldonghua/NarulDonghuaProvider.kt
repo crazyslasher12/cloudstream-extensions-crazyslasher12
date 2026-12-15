@@ -264,11 +264,15 @@ class NarulDonghuaProvider : MainAPI() {
    for(index in 0 until qualities.length()) {
     val item=qualities.optJSONObject(index) ?: continue
     val stream=item.optString("url").takeIf { it.startsWith("https://") || it.startsWith("http://") } ?: continue
-    if(!stream.contains(".m3u8",true)) continue
+    val streamType=when {
+     stream.contains(".m3u8",true)->ExtractorLinkType.M3U8
+     Regex("""(?i)\.(?:pmp4|mp4)(?:$|[?#])""").containsMatchIn(stream)->ExtractorLinkType.VIDEO
+     else->continue
+    }
     val headers=linkedMapOf("Referer" to playerReferer)
     Regex("""[?&]dmV1st=([^&]+)""").find(stream)?.groupValues?.getOrNull(1)
      ?.takeIf { it.isNotBlank() }?.let { headers["Cookie"]="v1st=$it" }
-    callback(newExtractorLink(name,"Dailymotion · Auto",stream,ExtractorLinkType.M3U8) {
+    callback(newExtractorLink(name,"Dailymotion · Auto",stream,streamType) {
      referer=playerReferer
      this.headers=headers
      quality=Qualities.Unknown.value
