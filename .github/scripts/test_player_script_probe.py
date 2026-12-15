@@ -77,6 +77,15 @@ class PlayerScriptProbeTests(unittest.TestCase):
                     self.assertIn("registerExtractorAPI(OdyseeExtractor())", source)
                     self.assertIn('registerExtractorAPI(OdyseeExtractor("https://lbry.tv"))', source)
 
+    def test_dtube_live_probe_checks_api_and_hls_delivery(self):
+        root = pathlib.Path(__file__).parents[2]
+        probe = (root / ".github/scripts/player_script_probe.py").read_text(encoding="utf-8")
+        self.assertIn('"d.tube"', probe)
+        self.assertIn('https://api.d.tube/videos/{video_id}', probe)
+        self.assertIn("dtube_delivery_results", probe)
+        self.assertIn("https://nas1.d.tube", probe)
+        self.assertIn("https://nas2.d.tube", probe)
+
     def test_donghive_preserves_all_languages_and_site_player_choices(self):
         root = pathlib.Path(__file__).parents[2]
         plugin = (root / "Donghive/src/main/kotlin/com/crazyslasher/donghive/DonghivePlugin.kt").read_text(encoding="utf-8")
