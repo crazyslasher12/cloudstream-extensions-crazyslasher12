@@ -12,6 +12,7 @@ class NarulDonghuaPlugin : BasePlugin() {
     override fun load() {
         registerExtractorAPI(OdyseeExtractor())
         registerExtractorAPI(OdyseeExtractor("https://lbry.tv"))
+        registerExtractorAPI(AbyssPlayerExtractor())
         // Register all common site-provided mirrors; only links found on the page are offered.
         registerExtractorAPI(Dailymotion())
         registerExtractorAPI(Geodailymotion())
