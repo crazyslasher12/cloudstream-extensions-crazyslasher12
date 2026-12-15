@@ -291,6 +291,13 @@ class DonghiveProvider : MainAPI() {
         for (candidate in candidates) {
             if (candidate == page || candidate.contains("donghive.vip/") ||
                 candidate.contains("google-analytics", true) || candidate.contains("googletag", true)) continue
+            val candidateUri = runCatching { URI(candidate) }.getOrNull() ?: continue
+            val host = candidateUri.host.orEmpty().lowercase()
+            val path = candidateUri.path.orEmpty()
+            if (host == "ok.ru" && !Regex("""^/video(?:embed)?/\\d+/?$""").matches(path)) continue
+            if (host == "odysee.com" && !path.contains("/embed/")) continue
+            if (host == "morencius.com" && !path.startsWith("/embed/")) continue
+            if (host.endsWith("okcdn.ru") && !path.endsWith(".m3u8", true) && !path.endsWith(".mp4", true)) continue
             try {
                 val type = when {
                     Regex("""\.m3u8(?:$|[?#])""", RegexOption.IGNORE_CASE).containsMatchIn(candidate) -> ExtractorLinkType.M3U8
