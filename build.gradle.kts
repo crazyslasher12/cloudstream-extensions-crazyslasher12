@@ -12,7 +12,7 @@ buildscript {
     dependencies {
         // AGP 8.13.2 bundles R8 8.13.19, which supports Kotlin 2.3 metadata.
         classpath("com.android.tools.build:gradle:8.13.2")
-        classpath("com.github.recloudstream:gradle:-SNAPSHOT")
+        classpath("com.github.recloudstream:gradle:master-SNAPSHOT")
         classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.3.0")
     }
 }
