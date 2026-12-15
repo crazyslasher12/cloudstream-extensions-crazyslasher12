@@ -149,7 +149,7 @@ class AnimeCubeProvider : MainAPI() {
                     callback(newExtractorLink(name, name, candidate, type) { referer = page })
                     found = true
                 } else {
-                    loadExtractor(candidate, page, subtitleCallback) { found = true; callback(it) }
+                    com.crazyslasher.common.CloudStreamLinkResolver.loadExtractorWithEmission(candidate, page, subtitleCallback) { found = true; callback(it) }
                 }
             } catch (_: Exception) { }
         }
