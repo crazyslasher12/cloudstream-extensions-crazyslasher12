@@ -5,12 +5,8 @@ import com.lagradost.cloudstream3.utils.*
 import org.jsoup.nodes.Element
 import org.json.JSONObject
 import java.net.URI
-import java.net.URLDecoder
 import java.net.URLEncoder
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.RequestBody.Companion.toRequestBody
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 class DonghuaWorldProvider : MainAPI() {
  private fun Element.isCommunityElement():Boolean = closest(
   "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,img.avatar,img[class*='avatar'],img[id*='avatar'],img[class*='profile'],img[class*='author'],img[class*='user'],img[src*='gravatar'],img[data-src*='gravatar'],img[src*='avatar'],img[data-src*='avatar'],.sidebar,.widget_recent_comments,nav,footer"
@@ -322,116 +318,6 @@ class DonghuaWorldProvider : MainAPI() {
   Regex("""(?:https?:)?//[^\s"'<>]+""").findAll(dec).forEach { abs(it.value,b)?.let(o::add) }
   Regex("""https?://[^\s"'<>]+""").findAll(v).forEach { abs(it.value,b)?.let(o::add) };return o
  }
- private suspend fun loadOdyseeLinks(
-  candidate:String,
-  callback:(ExtractorLink)->Unit
- ):Boolean {
-  val rawPath=runCatching { URI(candidate).rawPath.orEmpty() }.getOrDefault("")
-  val embedPath=rawPath.substringAfter("/embed/","")
-  if(embedPath.isBlank()) return false
-  // URLDecoder treats '+' as a space; preserve literal plus characters in
-  // claim names while decoding the %2F separator used by Odysee embeds.
-  val claimPath=runCatching { URLDecoder.decode(embedPath.replace("+","%2B"),"UTF-8") }
-   .getOrDefault(embedPath).trim('/')
-  if(!claimPath.startsWith("@") || !claimPath.contains("/")) return false
-  val claimUri="lbry://$claimPath"
-  // The site's iframe handoff can be signed. Preserve the signature tuple
-  // when converting /embed/<claim> into the SDK get() request; otherwise
-  // the embed URL is discovered correctly but its authenticated claim is lost.
-  val queryParams=runCatching {
-   URI(candidate).rawQuery.orEmpty().split("&").mapNotNull { part ->
-    val key=part.substringBefore("=")
-    val value=part.substringAfter("=", "")
-    if(key.isBlank()) null else
-     URLDecoder.decode(key,"UTF-8") to URLDecoder.decode(value.replace("+","%2B"),"UTF-8")
-   }.toMap()
-  }.getOrDefault(emptyMap())
-  val apiParams=JSONObject().put("uri",claimUri).put("save_file",false)
-  listOf("signature","signature_ts","r").forEach { key ->
-   queryParams[key]?.takeIf { it.isNotBlank() }?.let { apiParams.put(key,it) }
-  }
-  val endpoint="https://api.na-backend.odysee.com/api/v1/proxy?m=get"
-  val payload=JSONObject().apply {
-   put("jsonrpc","2.0")
-   put("method","get")
-   put("params",apiParams)
-   put("id",1)
-  }.toString()
-  val apiHeaders=mapOf(
-   "Accept" to "application/json",
-   "User-Agent" to "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36",
-   "Origin" to "https://odysee.com",
-   "Referer" to "https://odysee.com/",
-   "X-Requested-With" to "XMLHttpRequest"
-  )
-  // Odysee can throttle anonymous SDK-proxy calls. Respect Retry-After when
-  // supplied, otherwise use bounded exponential backoff instead of failing on
-  // the first 429/temporary upstream error.
-  var result:JSONObject?=null
-  for(attempt in 0 until 2){
-   val response=runCatching {
-    app.post(
-     endpoint,
-     requestBody=payload.toRequestBody("application/json-rpc".toMediaType()),
-     headers=apiHeaders,
-     timeout=12
-    )
-   }.getOrNull()
-   if(response!=null){
-    val body=runCatching { response.text }.getOrDefault("")
-    val parsed=runCatching { JSONObject(body) }.getOrNull()
-    result=parsed?.optJSONObject("result") ?: parsed?.optJSONObject("data")
-    // SDK proxy versions differ slightly in response nesting. Normalize the
-    // common get() shapes before deciding that the Odysee mirror is unusable.
-    val resultValue=result?.optJSONObject("value")
-    val firstOutput=result?.optJSONArray("outputs")?.optJSONObject(0)
-    val outputValue=firstOutput?.optJSONObject("value")
-    val streamCandidate=listOfNotNull(
-     result?.optString("streaming_url")?.takeIf { it.isNotBlank() && it!="null" },
-     resultValue?.optString("streaming_url")?.takeIf { it.isNotBlank() && it!="null" },
-     firstOutput?.optString("streaming_url")?.takeIf { it.isNotBlank() && it!="null" },
-     outputValue?.optString("streaming_url")?.takeIf { it.isNotBlank() && it!="null" }
-    ).firstOrNull()
-    if(streamCandidate!=null){
-     result=JSONObject().put("streaming_url",streamCandidate)
-     break
-    }
-    val nestedResult=result?.optJSONObject("result")
-    if(nestedResult?.optString("streaming_url")?.isNotBlank()==true){
-     result=nestedResult
-     break
-    }
-    val retryable=response.code==429 || response.code in 500..599
-    if(!retryable) return false
-    if(attempt<1){
-     val retryAfter=response.headers["Retry-After"]?.toLongOrNull()?.times(1000L)
-     delay((retryAfter ?: (750L shl attempt)).coerceIn(500L,1500L))
-    }
-   } else if(attempt<1){
-    delay(500L shl attempt)
-   }
-  }
-  val resolved=result ?: return false
-  val stream=resolved.optString("streaming_url").takeIf {
-   (it.startsWith("https://") || it.startsWith("http://")) &&
-    runCatching { URI(it).host.orEmpty().isNotBlank() }.getOrDefault(false)
-  } ?: return false
-  val type=if(stream.contains(".m3u8",true)) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
-  callback(newExtractorLink(name,"Odysee",stream,type) {
-   // Odysee serves media from its CDN; use the site origin as the playback
-   // context rather than the signed iframe URL, and a browser UA instead of
-   // OkHttp default headers which can be throttled by the CDN.
-   referer="https://odysee.com/"
-   headers=mapOf(
-    "Referer" to "https://odysee.com/",
-    "Origin" to "https://odysee.com",
-    "User-Agent" to "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36",
-    "Accept" to "*/*"
-   )
-   quality=Qualities.Unknown.value
-  })
-  return true
- }
  private suspend fun loadDailymotionLinks(
   candidate:String,
   pageUrl:String,
@@ -668,13 +554,13 @@ private suspend fun collectNestedPlayerMirrors(
      val isOdysee=m.contains("odysee.com",true)||m.contains("lbry.tv",true)
      val resolved=when {
       isDailymotion -> loadDailymotionLinks(m,u,subtitleCallback,callback)
-      isOdysee -> loadOdyseeLinks(m,callback)
+      isOdysee -> loadExtractorWithEmission(m,referer=u,subtitleCallback,callback)
       else -> false
      }
      found=resolved||found
      // Prefer the host-specific resolver; invoke CloudStream's registered
      // extractor only when that resolver did not emit a playable link.
-     if(!resolved && loadExtractorWithEmission(m,referer=u,subtitleCallback,callback)) found=true
+     if(!resolved && !isOdysee && loadExtractorWithEmission(m,referer=u,subtitleCallback,callback)) found=true
     }
    } catch (e: CancellationException) {
     throw e
