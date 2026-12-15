@@ -156,10 +156,14 @@ class OdyseeExtractor(override val mainUrl: String = "https://odysee.com") : Ext
 
         val stream = sdkStream ?: validUrl(cdnStream) ?: return
         val type = if (stream.contains(".m3u8", true)) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
-        val pageReferer = referer?.takeIf { it.isNotBlank() } ?: "https://odysee.com/"
+        // The media request is made by Odysee's embedded player, not by the
+        // parent DonghuaWorld page. Use the actual embed URL as Referer so the
+        // CDN sees the same origin/referrer context as a browser iframe request.
+        val playerReferer = url.takeIf { it.contains("odysee.com", true) }
+            ?: "https://odysee.com/"
         callback(newExtractorLink(name, "Odysee", stream, type) {
-            this.referer = pageReferer
-            headers = mapOf("Referer" to pageReferer, "Origin" to "https://odysee.com",
+            this.referer = playerReferer
+            headers = mapOf("Referer" to playerReferer, "Origin" to "https://odysee.com",
                 "User-Agent" to userAgent, "Accept" to "*/*")
             quality = Qualities.Unknown.value
         })
