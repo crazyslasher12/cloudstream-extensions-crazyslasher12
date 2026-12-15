@@ -366,11 +366,14 @@ class DonghuaWorldProvider : MainAPI() {
   // Resolve the Odysee-backed iframe while preserving the server name
   // selected on the DonghuaWorld page (for example Dark Player or Magaplay).
   val resolvedLinks = mutableListOf<ExtractorLink>()
+  fun collectResolvedLink(link: ExtractorLink) {
+   resolvedLinks.add(link)
+  }
   val emitted = loadExtractorWithEmission(
    candidate,
    referer=pageUrl,
    subtitleCallback=subtitleCallback,
-   callback={ link -> resolvedLinks.add(link) }
+   callback=::collectResolvedLink
   )
   for (link in resolvedLinks) {
    callback(newExtractorLink(name,linkLabel,link.url,link.type) {
