@@ -356,6 +356,26 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertIn('candidate.contains("odysee.com",true)', provider)
         self.assertIn('candidate.contains("lbry.tv",true)', provider)
 
+    def test_narul_registers_local_abyssplayer_resolver(self):
+        root = pathlib.Path(__file__).parents[2]
+        plugin = (root / "NarulDonghua/src/main/kotlin/com/crazyslasher/naruldonghua/NarulDonghuaPlugin.kt").read_text(encoding="utf-8")
+        extractor = (root / "NarulDonghua/src/main/kotlin/com/crazyslasher/naruldonghua/AbyssPlayerExtractor.kt").read_text(encoding="utf-8")
+        self.assertIn("registerExtractorAPI(AbyssPlayerExtractor())", plugin)
+        self.assertIn("AES/CTR/NoPadding", extractor)
+        self.assertIn("/sora/", extractor)
+        self.assertIn('Regex("""datas\\s*=\\s*"([^"]+)"""")', extractor)
+        self.assertNotIn("enc-dec.app", extractor)
+
+    def test_misterdonghua_registers_site_lplaygo_xfs_resolver(self):
+        root = pathlib.Path(__file__).parents[2]
+        plugin = (root / "MisterDonghua/src/main/kotlin/com/crazyslasher/misterdonghua/MisterDonghuaPlugin.kt").read_text(encoding="utf-8")
+        extractor = (root / "MisterDonghua/src/main/kotlin/com/crazyslasher/misterdonghua/LPlayGoExtractor.kt").read_text(encoding="utf-8")
+        self.assertIn("registerExtractorAPI(LPlayGoExtractor())", plugin)
+        self.assertIn('fields["op"] = "embed"', extractor)
+        self.assertIn('fields["file_code"] = code', extractor)
+        self.assertIn('"/dl"', extractor)
+        self.assertIn("JsUnpacker(body).unpack()", extractor)
+
     def test_common_odysee_resolver_uses_sdk_claim_syntax_and_playable_v6_stream(self):
         root = pathlib.Path(__file__).parents[2]
         source = (root / "common/src/main/kotlin/com/crazyslasher/common/OdyseeExtractor.kt").read_text(encoding="utf-8")
