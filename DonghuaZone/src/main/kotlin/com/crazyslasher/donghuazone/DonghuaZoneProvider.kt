@@ -148,7 +148,7 @@ class DonghuaZoneProvider : MainAPI() {
     private suspend fun searchFeed(query: String): List<SearchResponse> {
         val encoded = URLEncoder.encode(query.trim(), "UTF-8")
         val feedUrl = "$mainUrl/feeds/posts/default?q=$encoded&alt=atom&max-results=50"
-        return runCatching { parseFeed(app.get(feedUrl, referer = mainUrl).text, feedUrl) }
+        return com.crazyslasher.common.cancellableRunCatching { parseFeed(app.get(feedUrl, referer = mainUrl).text, feedUrl) }
             .getOrDefault(emptyList())
     }
 
@@ -158,7 +158,7 @@ class DonghuaZoneProvider : MainAPI() {
         val pageSize = 50
         val startIndex = ((page - 1).coerceAtLeast(0) * pageSize) + 1
         val feedUrl = "$mainUrl/feeds/posts/default?alt=atom&orderby=published&max-results=$pageSize&start-index=$startIndex"
-        val feedHtml = runCatching { app.get(feedUrl, referer = mainUrl).text }.getOrDefault("")
+        val feedHtml = com.crazyslasher.common.cancellableRunCatching { app.get(feedUrl, referer = mainUrl).text }.getOrDefault("")
         val feedDocument = Jsoup.parse(feedHtml, feedUrl, Parser.xmlParser())
         val feedResults = if (feedHtml.isNotBlank()) parseFeed(feedHtml, feedUrl, episodesOnly = true) else emptyList()
 
@@ -254,7 +254,7 @@ class DonghuaZoneProvider : MainAPI() {
          suspend fun fetchFeedPage(startIndex: Int): List<Pair<String, String>> {
             val pageFeedUrl = feedUrl.substringBefore("&max-results=") +
                 "&max-results=100&start-index=$startIndex"
-            return runCatching {
+            return com.crazyslasher.common.cancellableRunCatching {
                 val feedText = app.get(pageFeedUrl, referer = pageUrl).text
                 val feed = Jsoup.parse(feedText, pageFeedUrl, Parser.xmlParser())
                 feed.select("entry").mapNotNull { entry ->
@@ -428,7 +428,7 @@ class DonghuaZoneProvider : MainAPI() {
             else -> candidate
         }
         val metadataUrl = "https://www.dailymotion.com/player/metadata/video/$videoId"
-        val response = runCatching { app.get(metadataUrl, referer = embedUrl).text }
+        val response = com.crazyslasher.common.cancellableRunCatching { app.get(metadataUrl, referer = embedUrl).text }
             .getOrNull()?.takeIf { it.isNotBlank() } ?: return false
         val metadata = runCatching { JSONObject(response) }.getOrNull() ?: return false
         val qualities = metadata.optJSONObject("qualities")?.optJSONArray("auto") ?: return false
@@ -945,7 +945,7 @@ class DonghuaZoneProvider : MainAPI() {
                 ) continue
                 ajaxProbeCount++
                 val responseBody = withTimeoutOrNull(1500L) {
-                    runCatching { app.get(endpoint, referer = pageUrl).text }.getOrNull()
+                    com.crazyslasher.common.cancellableRunCatching { app.get(endpoint, referer = pageUrl).text }.getOrNull()
                 } ?: continue
                 extractFrameUrls(responseBody, pageUrl).forEach { candidate ->
                     val host = runCatching { URI(candidate).host.orEmpty().lowercase() }.getOrDefault("")
@@ -957,7 +957,7 @@ class DonghuaZoneProvider : MainAPI() {
 
         for (scriptUrl in externalPlayerScripts) {
             val body = withTimeoutOrNull(1800L) {
-                runCatching { app.get(scriptUrl, referer = pageUrl).text }.getOrNull()
+                com.crazyslasher.common.cancellableRunCatching { app.get(scriptUrl, referer = pageUrl).text }.getOrNull()
             } ?: continue
             if (Regex("""(?i)(player|server|mirror|embed|iframe|english|multi|dailymotion|ok\.ru|rumble|ajax)""")
                     .containsMatchIn(body)
@@ -976,7 +976,7 @@ class DonghuaZoneProvider : MainAPI() {
                 ) continue
                 ajaxProbeCount++
                 val responseBody = withTimeoutOrNull(1500L) {
-                    runCatching { app.get(endpoint, referer = pageUrl).text }.getOrNull()
+                    com.crazyslasher.common.cancellableRunCatching { app.get(endpoint, referer = pageUrl).text }.getOrNull()
                 } ?: continue
                 extractFrameUrls(responseBody, pageUrl).forEach { candidate ->
                     val host = runCatching { URI(candidate).host.orEmpty().lowercase() }.getOrDefault("")
