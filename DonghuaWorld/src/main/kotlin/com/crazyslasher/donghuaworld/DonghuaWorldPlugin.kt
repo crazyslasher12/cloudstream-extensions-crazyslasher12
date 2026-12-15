@@ -1,6 +1,5 @@
 package com.crazyslasher.donghuaworld
 
-import com.crazyslasher.common.OdyseeExtractor
 import com.lagradost.cloudstream3.extractors.Dailymotion
 import com.lagradost.cloudstream3.extractors.Geodailymotion
 import com.lagradost.cloudstream3.extractors.Odnoklassniki
