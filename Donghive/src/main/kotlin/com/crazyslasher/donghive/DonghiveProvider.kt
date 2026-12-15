@@ -287,7 +287,6 @@ class DonghiveProvider : MainAPI() {
 
     private suspend fun extractDTube(
         url: String,
-        pageReferer: String,
         siteLabel: String,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
@@ -400,7 +399,7 @@ class DonghiveProvider : MainAPI() {
                 }
                 val siteLabel = candidateLabels[candidate]
                 if (host == "play.d.tube") {
-                    found = extractDTube(candidate, page, siteLabel ?: "DTube", callback) || found
+                    found = extractDTube(candidate, siteLabel ?: "DTube", callback) || found
                     continue
                 }
                 if (type != null) {
