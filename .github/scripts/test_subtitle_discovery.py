@@ -29,6 +29,9 @@ class SiteSubtitleDiscoveryRegressionTests(unittest.TestCase):
     def test_kotlin_language_label_normalization_uses_whitespace_regex(self):
         self.assertIn(r'Regex("""\s+""")', self.source)
         self.assertIn("val languageToken = label.substringBefore('?')", self.source)
+        self.assertIn("val lower = label.lowercase()", self.source)
+        self.assertIn('lower.startsWith("en_")', self.source)
+        self.assertIn('lower.contains("chinese")', self.source)
 
     def test_all_applicable_provider_modules_keep_shared_subtitle_discovery(self):
         providers = [
@@ -37,6 +40,7 @@ class SiteSubtitleDiscoveryRegressionTests(unittest.TestCase):
             "ChineseAnimeTV/src/main/kotlin/com/crazyslasher/chineseanimetv/ChineseAnimeTVProvider.kt",
             "Donghive/src/main/kotlin/com/crazyslasher/donghive/DonghiveProvider.kt",
             "DonghuaNation/src/main/kotlin/com/crazyslasher/donghuanation/DonghuaNationProvider.kt",
+            "DonghuaWorld/src/main/kotlin/com/crazyslasher/donghuaworld/DonghuaWorldProvider.kt",
             "DonghuaZone/src/main/kotlin/com/crazyslasher/donghuazone/DonghuaZoneProvider.kt",
             "LMAnime/src/main/kotlin/com/crazyslasher/lmanime/LMANIMEProvider.kt",
             "MisterDonghua/src/main/kotlin/com/crazyslasher/misterdonghua/MisterDonghuaProvider.kt",
