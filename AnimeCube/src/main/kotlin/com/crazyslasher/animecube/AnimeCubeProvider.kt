@@ -54,7 +54,7 @@ class AnimeCubeProvider : MainAPI() {
             val slug = getField(obj, "slug") ?: continue
             if (slug.isBlank() || result.containsKey(slug)) continue
             if (!obj.contains("coverImage") && !obj.contains("title")) continue
-            val cover = getField(obj, "coverImage")?.let { fixUrlNull(it) }
+            val cover = getField(obj, "coverImage")
             val year = getField(obj, "year")?.toIntOrNull()
             val rating = RATING.find(obj)?.groupValues?.getOrNull(1)?.toDoubleOrNull() ?: 0.0
             val updated = UPDATED.find(obj)?.groupValues?.getOrNull(1).orEmpty()
