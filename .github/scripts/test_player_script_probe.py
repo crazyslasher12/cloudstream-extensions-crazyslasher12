@@ -160,6 +160,8 @@ class PlayerScriptProbeTests(unittest.TestCase):
             "https://chineseanime.in/2026/12/13/martial-master-episode-717-multiple-subtitles/",
             "https://donghuanation.com/anime/martial-universe-season-7",
         )
+        self.assertTrue(PROBE.is_player("https://player.abyssplayer.com/0bLyc1UB-"))
+        self.assertTrue(PROBE.is_player("https://lplaygo.com/embed-123456.html"))
         for route in routes:
             with self.subTest(route=route):
                 self.assertTrue(PROBE.is_content_route(route))
