@@ -66,9 +66,16 @@ class PlayerScriptProbeTests(unittest.TestCase):
         for relative in plugin_paths:
             source = (root / relative).read_text(encoding="utf-8")
             with self.subTest(plugin=relative):
-                self.assertIn("import com.crazyslasher.common.OdyseeExtractor", source)
-                self.assertIn("registerExtractorAPI(OdyseeExtractor())", source)
-                self.assertIn('registerExtractorAPI(OdyseeExtractor("https://lbry.tv"))', source)
+                if relative.startswith("DonghuaWorld/"):
+                    self.assertNotIn("import com.crazyslasher.common.OdyseeExtractor", source)
+                    local = (root / "DonghuaWorld/src/main/kotlin/com/crazyslasher/donghuaworld/OdyseeExtractor.kt").read_text(encoding="utf-8")
+                    self.assertIn("class OdyseeExtractor", local)
+                    self.assertIn("registerExtractorAPI(OdyseeExtractor())", source)
+                    self.assertIn('registerExtractorAPI(OdyseeExtractor("https://lbry.tv"))', source)
+                else:
+                    self.assertIn("import com.crazyslasher.common.OdyseeExtractor", source)
+                    self.assertIn("registerExtractorAPI(OdyseeExtractor())", source)
+                    self.assertIn('registerExtractorAPI(OdyseeExtractor("https://lbry.tv"))', source)
 
     def test_all_provider_modules_use_shared_emission_resolver(self):
         root = pathlib.Path(__file__).parents[2]
@@ -257,8 +264,13 @@ class PlayerScriptProbeTests(unittest.TestCase):
         root = pathlib.Path(__file__).parents[2]
         common = (root / "common/src/main/kotlin/com/crazyslasher/common/OdyseeExtractor.kt").read_text(encoding="utf-8")
         donghuaworld = (root / "DonghuaWorld/src/main/kotlin/com/crazyslasher/donghuaworld/DonghuaWorldProvider.kt").read_text(encoding="utf-8")
+        local = (root / "DonghuaWorld/src/main/kotlin/com/crazyslasher/donghuaworld/OdyseeExtractor.kt").read_text(encoding="utf-8")
         self.assertIn('"lbry://$claimPath"', common)
         self.assertIn('put("save_file", false)', common)
+        self.assertIn('"lbry://$claimPath"', local)
+        self.assertIn('put("urls", JSONArray().put(claimUri))', local)
+        self.assertIn("/api/v3/streams/free/", local)
+        self.assertNotIn("/api/v4/streams/free/", local)
         self.assertIn("isOdysee -> loadExtractorWithEmission(m,referer=u,subtitleCallback,callback)", donghuaworld)
         self.assertNotIn("private suspend fun loadOdyseeLinks", donghuaworld)
 
