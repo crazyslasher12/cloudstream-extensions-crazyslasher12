@@ -141,7 +141,7 @@ jobs:
           checks = [
               ("DonghuaStream.com homepage", "https://donghuastream.com/",
                "href", r"(?:/anime/|/series/|-episode-\\d+)", 2),
-              ("DonghuaStream Dark Player episode page", "https://donghuastream.com/beyond-times-gaze-episode-52/",
+              ("DonghuaStream Dark Player episode page", "https://donghuastream.com/beyond-times-gaze-episode-47-multiple-subtitles/",
                "optional_embed", r"(?:dark.?player|dark.?server|megaplay)", 1),
               ("DonghuaWorld.live homepage", "https://donghuaworld.live/",
                "href", r"/(?:[^/?#]+-episode-\d+|anime/[^/?#]+)", 2),
