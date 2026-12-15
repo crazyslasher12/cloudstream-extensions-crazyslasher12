@@ -85,7 +85,7 @@ class MorenciusExtractor : ExtractorApi() {
 
         val subtitleRegex = Regex("""(?is)(?:file|src)\s*:\s*['"]([^'"]+\.(?:vtt|srt|ass)[^'"]*)['"]\s*,\s*(?:label|name)\s*:\s*['"]([^'"]+)['"]""")
         subtitleRegex.findAll(unpacked).forEach { match ->
-            val subtitleUrl = match.groupValues[1]
+            val subtitleUrl = match.groupValues[1].replace("\\/", "/")
             val label = match.groupValues[2]
             if (subtitleUrl.startsWith("http")) subtitleCallback(newSubtitleFile(label, subtitleUrl))
         }
