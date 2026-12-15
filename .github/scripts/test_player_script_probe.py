@@ -294,6 +294,23 @@ class PlayerScriptProbeTests(unittest.TestCase):
             ["https://cdn.example/video.m3u8"],
         )
 
+    def test_anime4i_keeps_okru_metadata_and_extractor_fallbacks(self):
+        root = pathlib.Path(__file__).parents[2]
+        provider = (root / "Anime4i/src/main/kotlin/com/crazyslasher/anime4i/Anime4iProvider.kt").read_text(encoding="utf-8")
+        self.assertIn("loadOkRuMetadataLinks(videoId, pageUrl, callback)", provider)
+        self.assertIn('attempts.add("https://ok.ru/videoembed/$videoId")', provider)
+        self.assertIn('attempts.add("https://ok.ru/video/$videoId")', provider)
+        self.assertIn("loadExtractorWithEmission(", provider)
+        self.assertIn("var emitted = !videoId.isNullOrBlank()", provider)
+
+    def test_donghuaworld_uses_shared_odysee_resolver(self):
+        root = pathlib.Path(__file__).parents[2]
+        extractor = (root / "DonghuaWorld/src/main/kotlin/com/crazyslasher/donghuaworld/OdyseeExtractor.kt").read_text(encoding="utf-8")
+        provider = (root / "DonghuaWorld/src/main/kotlin/com/crazyslasher/donghuaworld/DonghuaWorldProvider.kt").read_text(encoding="utf-8")
+        self.assertIn("com.crazyslasher.common.OdyseeExtractor(mainUrl).getUrl(", extractor)
+        self.assertIn('candidate.contains("odysee.com",true)', provider)
+        self.assertIn('candidate.contains("lbry.tv",true)', provider)
+
     def test_preserves_signed_odysee_embed_parameters(self):
         candidate = (
             "https://odysee.com/$/embed/%40channel%3A9/video"
