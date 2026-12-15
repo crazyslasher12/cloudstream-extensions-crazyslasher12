@@ -122,7 +122,16 @@ class AnimeCubeProvider : MainAPI() {
     }
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse? {
-        val cards = homeCards()
+        val homepage = homeCards()
+        val cards = if (request.data == DATA_ALL) {
+            val bySlug = homepage.associateBy { it.slug }
+            val slugs = siteSlugs()
+            if (slugs.isNotEmpty()) {
+                slugs.map { slug ->
+                    bySlug[slug] ?: Card(slug, titleFromSlug(slug), null, null, 0.0, "")
+                }
+            } else homepage
+        } else homepage
         if (cards.isEmpty()) return null
         val items = when (request.data) {
             DATA_NEW -> cards.sortedByDescending { it.updatedAt }.take(ROW_SIZE)
