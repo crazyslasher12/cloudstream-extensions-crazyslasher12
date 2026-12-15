@@ -302,7 +302,7 @@ class MisterDonghuaProvider : MainAPI() {
         }
 
         val mirrorDocument = if (value.startsWith("http://", true) || value.startsWith("https://", true)) {
-            runCatching { app.get(value, referer = episodeUrl, timeout = 8).document }.getOrNull()
+            com.crazyslasher.common.cancellableRunCatching { app.get(value, referer = episodeUrl, timeout = 8).document }.getOrNull()
                 ?: return emptyList()
         } else {
             val decoded = runCatching { base64Decode(value) }.getOrNull()
@@ -378,7 +378,7 @@ class MisterDonghuaProvider : MainAPI() {
         ).find(candidate)?.groupValues?.getOrNull(1) ?: return false
         val embedUrl = "https://rumble.com/embedJS/u3/?request=video&ver=2&v=" +
             URLEncoder.encode(embedId, "UTF-8")
-        val response = runCatching {
+        val response = com.crazyslasher.common.cancellableRunCatching {
             app.get(embedUrl, referer = "https://rumble.com/").text.trim()
         }.getOrNull()?.takeIf { it.isNotBlank() && it != "false" && !it.startsWith("<") }
             ?: return false
@@ -431,7 +431,7 @@ class MisterDonghuaProvider : MainAPI() {
             "https://www.dailymotion.com/embed/video/$videoId"
         }
         val metadataUrl = "https://www.dailymotion.com/player/metadata/video/$videoId"
-        val body = runCatching { app.get(metadataUrl, referer = referer).text }
+        val body = com.crazyslasher.common.cancellableRunCatching { app.get(metadataUrl, referer = referer).text }
             .getOrNull()?.takeIf { it.isNotBlank() } ?: return false
         val metadata = runCatching { JSONObject(body) }.getOrNull() ?: return false
         val qualities = metadata.optJSONObject("qualities")?.optJSONArray("auto") ?: return false
