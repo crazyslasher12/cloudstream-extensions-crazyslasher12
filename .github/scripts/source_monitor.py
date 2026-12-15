@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Daily, conservative health monitor for the CloudStream source providers."""
 from __future__ import annotations
-import hashlib, json, os, re, sys, time
+import base64, hashlib, json, os, re, sys, time
 from datetime import datetime, timezone
 from html.parser import HTMLParser
 from concurrent.futures import ThreadPoolExecutor
@@ -9,29 +9,32 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 SOURCES = [
-    {"name":"Anime4i","home":"https://anime4i.com/","sample":"https://anime4i.com/martial-universe-season-7-episode-5-english-subtitles"},
-    {"name":"ChineseAnime","home":"https://chineseanime.in/","sample":"https://chineseanime.in/2026/12/10/jade-dynasty-season-4-episode-19-multiple-subtitle/"},
+    {"name":"Anime4i","home":"https://anime4i.com/","sample":"https://anime4i.com/beyond-times-gaze-episode-52-english-subtitles"},
+    {"name":"ChineseAnime","home":"https://chineseanime.in/","sample":"https://chineseanime.in/2026/12/13/martial-master-episode-717-multiple-subtitles/"},
     {"name":"ChineseAnimeTV","home":"https://chineseanimetv.com/","sample":"https://chineseanimetv.com/watch/a-good-day-to-ascend-episode-24"},
     {"name":"DonghuaNation","home":"https://donghuanation.com/","sample":"https://donghuanation.com/watch/martial-universe-season-7-episode-5"},
     {"name":"DonghuaWorld","home":"https://donghuaworld.live/","sample":"https://donghuaworld.live/beyond-times-gaze-episode-52/"},
     {"name":"Donghive","home":"https://donghive.vip/","sample":"https://donghive.vip/beyond-times-gaze-episode-52-subtitle-indonesia/"},
-    {"name":"DonghuaZone","home":"https://www.donghuazone.com/","sample":"https://www.donghuazone.com/2026/09/battle-through-heavens-season-5-episode_0199801964.html"},
+    {"name":"DonghuaZone","home":"https://www.donghuazone.com/","sample":"https://www.donghuazone.com/2026/12/beyond-times-gaze-episode-52-4k-indo.html"},
     {"name":"LMAnime","home":"https://lmanime.com/","sample":"https://lmanime.com/jade-dynasty-episode-96/"},
     {"name":"MisterDonghua","home":"https://misterdonghua.com/","sample":"https://misterdonghua.com/shrouding-the-heavens-episode-193-mister-donghua/"},
     {"name":"MyDonghua","home":"https://mydonghua.com/","sample":"https://mydonghua.com/watch/a-record-of-a-mortals-journey-to-immortality.html/204"},
-    {"name":"NarulDonghua","home":"https://naruldonghua.com/","sample":"https://naruldonghua.com/perfect-world/"},
+    {"name":"NarulDonghua","home":"https://naruldonghua.com/","sample":"https://naruldonghua.com/the-demon-hunter-chang-yuan-tu-episode-107-multi-sub/"},
     {"name":"XiaoBhai","home":"https://xiaobhaidonghua.com/","sample":"https://xiaobhaidonghua.com/martial-master-episode-717-subtitle-multi/"},
 ]
 UA = "Mozilla/5.0 (compatible; CloudStreamSourceHealth/1.0; +https://github.com/crazyslasher12/cloudstream-extensions-crazyslasher12)"
-PLAYER = re.compile(r"dailymotion|rumble|youtube|ok\.ru|vidhide|streamwish|mp4upload|streamtape|odysee|xianxia|myplayer|player-config|megaplay|gogoanime|gogoplay|gogo|embed|dark.?player", re.I)
+PLAYER = re.compile(r"dailymotion|rumble|youtube|ok\\.ru|vidhide|streamwish|mp4upload|streamtape|odysee|xianxia|myplayer|player-config|abyssplayer|bysejikuar|morencius|d\\.tube|embed|dark.?player", re.I)
 CATALOGUE = re.compile(r"/(?:anime|watch|category|series|donghua)/|episode[-_/]?\d+|/20\d{2}/\d{1,2}/", re.I)
 
 class Probe(HTMLParser):
     def __init__(self):
-        super().__init__(); self.hrefs=[]; self.embeds=[]; self.title=False; self.title_text=[]
+        super().__init__(); self.hrefs=[]; self.embeds=[]; self.payloads=[]; self.title=False; self.title_text=[]
     def handle_starttag(self, tag, attrs):
         a=dict(attrs)
         if a.get("href"): self.hrefs.append(a["href"])
+        for key, value in a.items():
+            if value and (key.startswith("data-") or key in ("value", "onclick")):
+                self.payloads.append(value)
         if tag in ("iframe","video","source") or any(k in a for k in ("data-src","data-url","data-embed")):
             for k in ("src","data-src","data-url","data-embed"):
                 if a.get(k): self.embeds.append(a[k])
@@ -67,6 +70,17 @@ def inspect(source):
     if sample["body"]: sp.feed(sample["body"])
     links=[x for x in hp.hrefs if CATALOGUE.search(x)]
     embeds=[x for x in sp.embeds if PLAYER.search(x)]
+    for payload in sp.payloads:
+        candidates=[payload]
+        try:
+            decoded=base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)).decode("utf-8","replace")
+            if decoded and decoded != payload: candidates.append(decoded)
+        except (ValueError, TypeError):
+            pass
+        for value in candidates:
+            embeds.extend(match.group(0).rstrip(",;)]}") for match in re.finditer(r"https?://[^\\s\\\"'<>]+", value, re.I)
+                          if PLAYER.search(match.group(0)))
+    embeds=list(dict.fromkeys(embeds))
     title=" ".join(hp.title_text)[:160]
     record={
         "name":source["name"],"home_status":home["status"],"home_final":home["final_url"],
