@@ -44,10 +44,31 @@ class DonghiveProvider : MainAPI() {
     }
 
     private fun Element.poster(base: String): String? {
-        val img = selectFirst(".limit img,img") ?: return null
-        val raw = listOf("data-src", "data-lazy-src", "data-original", "src")
-            .firstNotNullOfOrNull { img.attr(it).takeIf(String::isNotBlank) } ?: return null
+        val img = selectFirst(".limit img,img,.thumb img,.poster img") ?: return null
+        val raw = listOf("data-src", "data-lazy-src", "data-original", "data-lazy", "src")
+            .firstNotNullOfOrNull { key ->
+                img.attr(key).takeIf { it.isNotBlank() && !it.startsWith("data:image") }
+            } ?: img.attr("srcset").substringBefore(",").substringBefore(" ") 
+                .takeIf { it.isNotBlank() }
+                ?: img.attr("data-srcset").substringBefore(",").substringBefore(" ")
+                    .takeIf { it.isNotBlank() }
+                ?: return null
         return abs(raw, base)
+    }
+
+    private fun normalizeTitle(raw: String): String {
+        var value = raw.replace(Regex("\\s+"), " ").trim()
+        // Some theme cards repeat the title in both nested heading and link text.
+        val words = value.split(" ")
+        for (size in (words.size / 2).coerceAtLeast(1) downTo 2) {
+            if (words.size >= size * 2 &&
+                words.take(size).map { it.lowercase() } ==
+                words.subList(size, size * 2).map { it.lowercase() }) {
+                value = (words.take(size) + words.drop(size * 2)).joinToString(" ")
+                break
+            }
+        }
+        return value.trim()
     }
 
     private fun episodeNumber(raw: String): Int? {
@@ -79,19 +100,20 @@ class DonghiveProvider : MainAPI() {
                 .ifBlank { anchor.text() }
             val isEpisode = path.contains("episode", true) || episodeNumber(rawTitle + " " + path) != null
             if (episodesOnly != isEpisode) continue
-            val cleanTitle = rawTitle
+            val cleanTitle = normalizeTitle(rawTitle
                 .replace(Regex("(?i)^\\s*(?:ONA|OVA|Movie)\\s*"), "")
                 .replace(Regex("(?i)\\s*(?:Episode|Ep)\\s*#?\\s*\\d+.*$"), "")
                 .replace(Regex("(?i)\\s*(?:English|Eng|Multi)\\s+Sub(?:bed|title)?s?.*$"), "")
-                .replace(Regex("(?i)\\s*(?:Subtitle\\s+Indonesia|Sub\\s+Indo|Indo\\s+Sub|Bahasa\\s+Indonesia).*$"), "")
-                .replace(Regex("\\s+"), " ").trim()
+                .replace(Regex("(?i)\\s*(?:Subtitle\\s+Indonesia|Sub\\s+Indo|Indo\\s+Sub|Bahasa\\s+Indonesia).*$"), ""))
             if (cleanTitle.isBlank() || cleanTitle.length > 180) continue
             val typeText = item.selectFirst(".eggtype,.typez")?.text()?.trim()
             val type = if (typeText.equals("Movie", true)) TvType.AnimeMovie else TvType.Anime
-            val key = if (episodesOnly) cleanTitle.lowercase() else url
+            val canonicalUrl = url.substringBefore("#").trimEnd('/')
+            val key = if (episodesOnly) canonicalUrl else cleanTitle.lowercase()
             result.putIfAbsent(key, newAnimeSearchResponse(cleanTitle, url, type) {
                 posterUrl = item.poster(base)
-                if (episodesOnly) addDubStatus(dubExist = false, subExist = true)
+                // Donghive is an English-sub source; do not mark it as an English dub.
+                addDubStatus(dubExist = false, subExist = true)
             })
         }
         return result.values.toList()
@@ -115,8 +137,8 @@ class DonghiveProvider : MainAPI() {
             if (path.isBlank() || path.contains("/anime/list-mode") || path.contains("/page/") ||
                 path.contains("/category/") || path.contains("/tag/") || path.contains("/schedule") ||
                 path.contains("-episode-", true) || path.contains("/episode/", true)) continue
-            val label = anchor.text().trim().ifBlank { anchor.attr("title").trim() }
-                .ifBlank { anchor.selectFirst("img")?.attr("alt").orEmpty().trim() }
+            val label = normalizeTitle(anchor.text().trim().ifBlank { anchor.attr("title").trim() }
+                .ifBlank { anchor.selectFirst("img")?.attr("alt").orEmpty().trim() })
             if (label.length < 2 || label.length > 180 || label.lowercase() in ignored) continue
             if (episodeNumber(label) != null) continue
             val slug = path.substringAfterLast('/')
