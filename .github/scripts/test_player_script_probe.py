@@ -108,6 +108,8 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertIn('override var mainUrl = "https://donghuastream.org"', provider)
         self.assertIn('context.contains("dark")', provider)
         self.assertIn('"Dark Player"', provider)
+        self.assertIn("decodePlayerOption", provider)
+        self.assertIn("Base64.getDecoder()", provider)
         self.assertIn("CloudStreamLinkResolver.loadExtractorWithEmission", provider)
         self.assertIn('!resolved.contains("odysee.com", true)', provider)
         self.assertNotIn("OdyseeExtractor", plugin)
