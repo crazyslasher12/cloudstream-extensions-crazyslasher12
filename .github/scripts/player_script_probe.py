@@ -48,6 +48,49 @@ SOURCES = (
 )
 
 
+class VisibleTextParser(HTMLParser):
+    HIDDEN = {"script", "style", "template", "noscript"}
+
+    def __init__(self):
+        super().__init__()
+        self.hidden_depth = 0
+        self.parts = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag.lower() in self.HIDDEN:
+            self.hidden_depth += 1
+
+    def handle_endtag(self, tag):
+        if tag.lower() in self.HIDDEN and self.hidden_depth:
+            self.hidden_depth -= 1
+
+    def handle_data(self, data):
+        if not self.hidden_depth and data.strip():
+            self.parts.append(data)
+
+
+def visible_text(html):
+    parser = VisibleTextParser()
+    parser.feed(html or "")
+    return " ".join(" ".join(parser.parts).split())
+
+
+def has_dead_player_message(html):
+    return bool(re.search(
+        r"video cannot be played|video unavailable|not available in your region",
+        visible_text(html)[:100_000],
+        re.I,
+    ))
+
+
+def should_probe_ajax_endpoint(url):
+    parsed = urlsplit(url)
+    return not (
+        parsed.path.rstrip("/").endswith("/admin-ajax.php")
+        and not re.search(r"(?:^|&)action=", parsed.query, re.I)
+    )
+
+
 class PageProbe(HTMLParser):
     def __init__(self):
         super().__init__()
@@ -715,7 +758,10 @@ def inspect(name, page_url):
                 ajax_urls.append(endpoint)
 
     ajax_urls = list(dict.fromkeys(ajax_urls))[:2]
+    skipped_ajax_urls = [item for item in ajax_urls if not should_probe_ajax_endpoint(item)]
+    ajax_urls = [item for item in ajax_urls if should_probe_ajax_endpoint(item)]
     result["static_ajax_urls"] = [urlsplit(item).path for item in ajax_urls]
+    result["static_ajax_skipped"] = [urlsplit(item).path for item in skipped_ajax_urls]
     for endpoint in ajax_urls:
         response = get(endpoint, page_url)
         result["static_ajax_endpoints_checked"] += 1
@@ -735,10 +781,7 @@ def inspect(name, page_url):
         response = get(candidate, page_url)
         probe_result = {"host": host(candidate), "http_status": response["status"],
                         "content_type": response["type"], "dead_player_message": False}
-        probe_result["dead_player_message"] = bool(
-            re.search(r"video cannot be played|video unavailable|not available in your region",
-                      response["body"][:100_000], re.I)
-        )
+        probe_result["dead_player_message"] = has_dead_player_message(response["body"])
         video_match = re.search(r"[?&]video=([kx][A-Za-z0-9]+)", candidate, re.I)
         if not video_match:
             video_match = re.search(r"/(?:video|embed/video)/([kx][A-Za-z0-9]+)", candidate, re.I)
