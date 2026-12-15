@@ -274,6 +274,10 @@ def is_content_route(url):
     return bool(CONTENT_ROUTE_PATH.search(path) or CONTENT_ROUTE_SLUG.search(path))
 
 
+def host_is_or_subdomain(parsed_host, domain):
+    return parsed_host == domain or parsed_host.endswith("." + domain)
+
+
 def is_player(url):
     parsed = urlsplit(url)
     parsed_host = host(url)
@@ -288,19 +292,19 @@ def is_player(url):
         return bool(path.strip("/"))
     if parsed_host in ("ok.ru", "m.ok.ru"):
         return bool(re.search(r"/(?:video|videoembed)/\d+", path))
-    if parsed_host.endswith("odycdn.com"):
+    if host_is_or_subdomain(parsed_host, "odycdn.com"):
         return "/streams/" in path or "/player/" in path
-    if parsed_host.endswith("rumble.cloud"):
+    if host_is_or_subdomain(parsed_host, "rumble.cloud"):
         return "/hls" in path or bool(re.search(r"\\.(?:m3u8|mp4)(?:$|[?#])", url, re.I))
-    if parsed_host.endswith("xianxiaplayer.online"):
+    if host_is_or_subdomain(parsed_host, "xianxiaplayer.online"):
         return "/api/v1/embed/" in path or "/embed/" in path or "/player/" in path
-    if parsed_host.endswith("lplaygo.com"):
+    if host_is_or_subdomain(parsed_host, "lplaygo.com"):
         return path.startswith(("/e/", "/embed", "/player/"))
-    if parsed_host.endswith("morencius.com"):
+    if host_is_or_subdomain(parsed_host, "morencius.com"):
         return path.startswith(("/e/", "/embed", "/player/"))
-    if parsed_host.endswith("abyssplayer.com"):
+    if host_is_or_subdomain(parsed_host, "abyssplayer.com"):
         return bool(path.strip("/"))
-    if parsed_host.endswith("bysejikuar.com"):
+    if host_is_or_subdomain(parsed_host, "bysejikuar.com"):
         return path.startswith(("/d/", "/embed", "/player/")) or bool(re.search(r"/[a-z0-9_-]{8,}", path))
     if parsed_host == "odysee.com" or parsed_host.endswith(".odysee.com"):
         return path.startswith(("/@", "/$/embed/@"))
@@ -308,9 +312,9 @@ def is_player(url):
         return path.startswith(("/v/", "/embed/", "/player/"))
     if parsed_host == "streamwish.to" or parsed_host.endswith(".streamwish.to"):
         return path.startswith(("/e/", "/embed/", "/player/"))
-    if parsed_host.endswith("d.tube"):
+    if host_is_or_subdomain(parsed_host, "d.tube"):
         return "/v/" in path or "/watch" in path
-    if parsed_host.endswith("workers.dev"):
+    if host_is_or_subdomain(parsed_host, "workers.dev"):
         return parsed_host != "a.workers.dev" and (path in ("", "/") or "/media/v1." in path)
     if parsed_host == "st.okcdn.ru":
         return bool(re.search(r"\.(?:m3u8|mp4)(?:$|[?#])", url, re.I))
