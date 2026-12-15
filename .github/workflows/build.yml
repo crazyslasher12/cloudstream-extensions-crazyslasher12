@@ -62,6 +62,7 @@ jobs:
           https://jitpack.io/com/github/recloudstream/cloudstream/library/-e2ac19251e-1/library--e2ac19251e-1.pom
           https://jitpack.io/com/github/recloudstream/cloudstream/library/-e2ac19251e-1/library--e2ac19251e-1.module
           https://jitpack.io/com/github/recloudstream/cloudstream/library-android/-e2ac19251e-1/library-android--e2ac19251e-1.pom
+          https://jitpack.io/com/github/recloudstream/cloudstream/library-android/v4.7.0/library-android-v4.7.0.pom
           https://jitpack.io/com/lagradost/api/library/1.0.1/library-1.0.1.pom
           https://jitpack.io/com/lagradost/api/library-android/1.0.1/library-android-1.0.1.pom
           https://jitpack.io/com/github/recloudstream/cloudstream/-e2ac19251e-1/build.log
