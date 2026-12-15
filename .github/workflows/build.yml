@@ -11,6 +11,7 @@ on:
       - ".github/workflows/weekly-health.yml"
       - ".github/scripts/player_script_probe.py"
       - ".github/scripts/source_monitor.py"
+      - ".github/scripts/test_*.py"
   pull_request:
     paths-ignore:
       - "README.md"
