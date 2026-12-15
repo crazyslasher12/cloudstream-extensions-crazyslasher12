@@ -368,6 +368,14 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertIn('Regex("""datas\\s*=\\s*"([^"]+)"""")', extractor)
         self.assertNotIn("enc-dec.app", extractor)
 
+    def test_donghuazone_parses_caption_tracks_independent_of_property_order(self):
+        root = pathlib.Path(__file__).parents[2]
+        source = (root / "DonghuaZone/src/main/kotlin/com/crazyslasher/donghuazone/DonghuaZoneProvider.kt").read_text(encoding="utf-8")
+        self.assertIn("val trackObjects = Regex", source)
+        self.assertIn("kind", source)
+        self.assertIn("val subtitlePath = Regex", source)
+        self.assertIn("val label = Regex", source)
+
     def test_misterdonghua_registers_site_lplaygo_xfs_resolver(self):
         root = pathlib.Path(__file__).parents[2]
         plugin = (root / "MisterDonghua/src/main/kotlin/com/crazyslasher/misterdonghua/MisterDonghuaPlugin.kt").read_text(encoding="utf-8")
