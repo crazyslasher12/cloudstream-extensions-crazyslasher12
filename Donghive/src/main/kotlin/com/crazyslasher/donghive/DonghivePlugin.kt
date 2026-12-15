@@ -19,6 +19,7 @@ class DonghivePlugin : BasePlugin() {
         registerExtractorAPI(Geodailymotion())
         registerExtractorAPI(Odnoklassniki())
         registerExtractorAPI(OdyseeExtractor())
+        registerExtractorAPI(OdyseeExtractor("https://lbry.tv"))
         registerExtractorAPI(DonghiveRumbleExtractor())
         registerExtractorAPI(MorenciusExtractor())
         registerMainAPI(DonghiveProvider())
