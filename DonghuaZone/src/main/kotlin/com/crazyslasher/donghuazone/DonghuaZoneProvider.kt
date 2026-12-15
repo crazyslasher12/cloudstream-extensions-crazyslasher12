@@ -438,12 +438,16 @@ class DonghuaZoneProvider : MainAPI() {
             val streamUrl = qualityItem.optString("url").takeIf {
                 it.startsWith("https://") || it.startsWith("http://")
             } ?: continue
-            if (!streamUrl.contains(".m3u8", true)) continue
+            val streamType = when {
+                streamUrl.contains(".m3u8", true) -> ExtractorLinkType.M3U8
+                Regex("""(?i)\.(?:pmp4|mp4)(?:$|[?#])""").containsMatchIn(streamUrl) -> ExtractorLinkType.VIDEO
+                else -> continue
+            }
             val streamHeaders = linkedMapOf("Referer" to embedUrl)
             Regex("""[?&]dmV1st=([^&]+)""").find(streamUrl)
                 ?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
                 ?.let { streamHeaders["Cookie"] = "v1st=$it" }
-            callback(newExtractorLink(name, "Dailymotion", streamUrl, ExtractorLinkType.M3U8) {
+            callback(newExtractorLink(name, "Dailymotion", streamUrl, streamType) {
                 referer = embedUrl
                 this.headers = streamHeaders
                 quality = Qualities.Unknown.value
