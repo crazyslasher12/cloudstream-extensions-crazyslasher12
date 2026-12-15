@@ -14,7 +14,7 @@ on:
 
 concurrency:
   group: cloudstream-build-v4-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -75,7 +75,7 @@ jobs:
             echo
           done
       - name: Build native plugin and repository index
-        run: gradle make makePluginsJson --parallel --build-cache --refresh-dependencies --info --warning-mode=all
+        run: gradle make makePluginsJson --parallel --build-cache --info --warning-mode=all
       - name: Verify native provider packages and repository index
         run: |
           modules="Anime4i ChineseAnime ChineseAnimeTV DonghuaNation DonghuaWorld DonghuaZone Donghive LMAnime MisterDonghua MyDonghua NarulDonghua XiaoBhai"
