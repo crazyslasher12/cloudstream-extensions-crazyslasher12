@@ -3,6 +3,7 @@ package com.crazyslasher.animecube
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
 import org.json.JSONObject
+import org.jsoup.Jsoup
 import java.net.URI
 import java.net.URLEncoder
 import okhttp3.Interceptor
@@ -89,8 +90,36 @@ class AnimeCubeProvider : MainAPI() {
             ).text
         }.getOrNull()
 
-    private suspend fun homeCards(): List<Card> =
-        parseCards(rsc(requestText(mainUrl + "/", mainUrl + "/").orEmpty()))
+    private fun parseCardsFromHtml(html: String, pageUrl: String = mainUrl + "/"): List<Card> {
+        val out = linkedMapOf<String, Card>()
+        val doc = Jsoup.parse(html, pageUrl)
+        for (anchor in doc.select("a[href*='/anime/']")) {
+            val url = runCatching { URI(pageUrl).resolve(anchor.attr("href")).toString() }.getOrNull() ?: continue
+            val slug = runCatching { URI(url).path.orEmpty().trimEnd('/').substringAfterLast('/') }.getOrDefault("")
+            if (!SLUG.matches(slug) || slug.equals("anime", true) || slug.contains("episode", true)) continue
+            if (out.containsKey(slug)) continue
+            val card = anchor.closest("article,li,.anime-card,.card,.item") ?: anchor.parent() ?: anchor
+            val image = card.selectFirst("img")
+            val title = card.selectFirst(".title,.name,h2,h3")?.text()?.trim()
+                ?.takeIf { it.isNotBlank() }
+                ?: image?.attr("alt")?.takeIf { it.isNotBlank() }
+                ?: anchor.attr("title").takeIf { it.isNotBlank() }
+                ?: anchor.text().trim()
+            if (title.isBlank() || title.length > 180) continue
+            val coverRaw = image?.let {
+                listOf("data-src", "data-lazy-src", "data-original", "src")
+                    .firstNotNullOfOrNull { key -> it.attr(key).takeIf(String::isNotBlank) }
+            }
+            val cover = coverRaw?.let { runCatching { URI(pageUrl).resolve(it).toString() }.getOrNull() }
+            out[slug] = Card(slug, title, cover, null, 0.0, "")
+        }
+        return out.values.toList()
+    }
+
+    private suspend fun homeCards(): List<Card> {
+        val html = requestText(mainUrl + "/", mainUrl + "/").orEmpty()
+        return parseCards(rsc(html)).ifEmpty { parseCardsFromHtml(html) }
+    }
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse? {
         val cards = homeCards()
@@ -108,7 +137,16 @@ class AnimeCubeProvider : MainAPI() {
     private suspend fun siteSlugs(): List<String> {
         cachedSlugs?.let { return it }
         val xml = requestText(mainUrl + "/sitemap.xml").orEmpty()
-        val slugs = SITEMAP.findAll(xml).map { it.groupValues[1] }.distinct().toList()
+        val sitemapUrls = Regex("""<loc>\\s*(https?://[^<]+)\\s*</loc>""", RegexOption.IGNORE_CASE)
+            .findAll(xml).map { it.groupValues[1].trim() }
+            .filter { it.endsWith(".xml", true) && it.contains("anime", true) }
+            .take(8).toList()
+        val sitemapBodies = sitemapUrls.mapNotNull { requestText(it, mainUrl + "/") }
+        val combined = (listOf(xml) + sitemapBodies).joinToString("\\n")
+        val slugs = SITEMAP.findAll(combined).map { it.groupValues[1] }
+            .filter { SLUG.matches(it) && !it.equals("anime", true) }
+            .distinct().toList()
+            .ifEmpty { parseCardsFromHtml(requestText(mainUrl + "/", mainUrl + "/").orEmpty()).map { it.slug } }
         if (slugs.isNotEmpty()) cachedSlugs = slugs
         return slugs
     }
@@ -161,7 +199,8 @@ class AnimeCubeProvider : MainAPI() {
         val html = requestText(contentUrl(slug), mainUrl + "/") ?: return null
         val payload = rsc(html)
         val card = parseCards(payload).firstOrNull { it.slug == slug }
-        val parsed = parseEpisodeSlugs(payload, slug)
+            ?: parseCardsFromHtml(html, contentUrl(slug)).firstOrNull { it.slug == slug }
+        val parsed = parseEpisodeSlugs(payload + "\\n" + html, slug)
         if (parsed.isEmpty()) return null
 
         val episodes = parsed.map { ep ->
