@@ -259,8 +259,8 @@ class PlayerScriptProbeTests(unittest.TestCase):
         donghuaworld = (root / "DonghuaWorld/src/main/kotlin/com/crazyslasher/donghuaworld/DonghuaWorldProvider.kt").read_text(encoding="utf-8")
         self.assertIn('"lbry://$claimPath"', common)
         self.assertIn('put("save_file", false)', common)
-        self.assertIn('val claimUri="lbry://$claimPath"', donghuaworld)
-        self.assertIn('put("save_file",false)', donghuaworld)
+        self.assertIn("isOdysee -> loadExtractorWithEmission(m,referer=u,subtitleCallback,callback)", donghuaworld)
+        self.assertNotIn("private suspend fun loadOdyseeLinks", donghuaworld)
 
     def test_extracts_signed_odysee_embed_from_base64_html_entity_payload(self):
         iframe = (
