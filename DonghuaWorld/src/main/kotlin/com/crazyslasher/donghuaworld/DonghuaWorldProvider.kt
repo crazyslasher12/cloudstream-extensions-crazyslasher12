@@ -558,8 +558,8 @@ private suspend fun collectNestedPlayerMirrors(
       else -> false
      }
      found=resolved||found
-     // Prefer the host-specific resolver; invoke CloudStream's registered
-     // extractor only when that resolver did not emit a playable link.
+     // Use CloudStream's registered Odysee extractor directly. For other
+     // hosts, keep the site-specific resolver first and fall back if it emits nothing.
      if(!resolved && !isOdysee && loadExtractorWithEmission(m,referer=u,subtitleCallback,callback)) found=true
     }
    } catch (e: CancellationException) {
