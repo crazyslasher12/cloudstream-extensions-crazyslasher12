@@ -308,6 +308,37 @@ def host_is_or_subdomain(parsed_host, domain):
     return parsed_host == domain or parsed_host.endswith("." + domain)
 
 
+def is_signed_dailymotion_media(url):
+    parsed = urlsplit(str(url or ""))
+    parsed_host = (parsed.hostname or "").lower()
+    return (
+        host_is_or_subdomain(parsed_host, "dailymotion.com")
+        and parsed.path.lower().startswith("/cdn/")
+        and "sec" in parse_qs(parsed.query)
+    )
+
+
+def is_okru_cdn_command(url):
+    parsed = urlsplit(str(url or ""))
+    parsed_host = (parsed.hostname or "").lower()
+    return parsed_host.endswith(".vkuser.net") and parse_qs(parsed.query).get("cmd") == ["videoPlayerCdn"]
+
+
+def is_worker_pool_origin(url):
+    parsed = urlsplit(str(url or ""))
+    parsed_host = (parsed.hostname or "").lower()
+    return host_is_or_subdomain(parsed_host, "workers.dev") and parsed.path in ("", "/")
+
+
+def is_rumble_non_player_page(url):
+    parsed = urlsplit(str(url or ""))
+    parsed_host = (parsed.hostname or "").lower()
+    path = parsed.path.lower()
+    return host_is_or_subdomain(parsed_host, "rumble.com") and (
+        path.startswith(("/v", "/share/", "/user/", "/search", "/i/"))
+    )
+
+
 def is_player(url):
     if is_direct_media_url(url):
         return True
@@ -326,6 +357,8 @@ def is_player(url):
         return bool(re.search(r"/(?:video|videoembed)/\d+", path))
     if host_is_or_subdomain(parsed_host, "odycdn.com"):
         return "/v6/streams/" in path or "/player/" in path
+    if host_is_or_subdomain(parsed_host, "rumble.com"):
+        return path.startswith("/embed/") or (parsed_host == "e.rumble.com" and path.startswith("/~"))
     if host_is_or_subdomain(parsed_host, "rumble.cloud"):
         return "/hls" in path or bool(re.search(r"\.(?:m3u8|mp4)(?:$|[?#])", url, re.I))
     if host_is_or_subdomain(parsed_host, "xianxiaplayer.online"):
@@ -347,7 +380,7 @@ def is_player(url):
     if host_is_or_subdomain(parsed_host, "d.tube"):
         return "/v/" in path or "/watch" in path
     if host_is_or_subdomain(parsed_host, "workers.dev"):
-        return parsed_host != "a.workers.dev" and (path in ("", "/") or "/media/v1." in path)
+        return parsed_host != "a.workers.dev" and ("/media/v1." in path or path.startswith("/media/v1/"))
     if parsed_host == "st.okcdn.ru":
         return bool(re.search(r"\.(?:m3u8|mp4)(?:$|[?#])", url, re.I))
     known_host = any(
@@ -382,6 +415,8 @@ def extract_urls(payload, base, allow_unknown=False):
             except ValueError:
                 continue
             parsed_host = host(absolute)
+            if is_okru_cdn_command(absolute) or is_worker_pool_origin(absolute) or is_rumble_non_player_page(absolute):
+                continue
             blocked = ("doubleclick", "googlesyndication", "google-analytics", "adservice", "ads.", "adserver",
                        "s.w.org", "w.org", "wordpress.org", "schema.org", "histats.com", "t.me", "telegram", "whatsapp", "dmca", "googletagmanager", "googleapis.com", "gstatic.com", "googleusercontent.com",
                        "facebook", "instagram", "twitter", "gravatar", "disqus", "tracker")
@@ -524,7 +559,7 @@ def dailymotion_metadata_summary(body):
 def should_warn_player(player):
     if player.get("dead_player_message"):
         return True
-    if player.get("kind") == "direct_media" or is_direct_media_url(player.get("url")):
+    if player.get("kind") in ("direct_media", "signed_media") or is_direct_media_url(player.get("url")):
         return False
     host = str(player.get("host") or "").lower()
     # GeoDailymotion embeds load their video/config dynamically; the iframe
@@ -923,14 +958,17 @@ def inspect(name, page_url):
         if candidate in probed_candidates:
             continue
         probed_candidates.add(candidate)
-        direct_media = is_direct_media_url(candidate)
+        signed_media = is_signed_dailymotion_media(candidate)
+        direct_media = is_direct_media_url(candidate) and not signed_media
         media_probe = probe_stream(candidate, page_url) if direct_media else None
         response = (
             {"status": media_probe["status"], "type": media_probe["content_type"], "body": ""}
-            if media_probe is not None else get(candidate, page_url)
+            if media_probe is not None else
+            {"status": None, "type": "signed Dailymotion media URL", "body": ""}
+            if signed_media else get(candidate, page_url)
         )
         probe_result = {"url": candidate, "host": host(candidate),
-                        "kind": "direct_media" if direct_media else "player",
+                        "kind": "signed_media" if signed_media else "direct_media" if direct_media else "player",
                         "http_status": response["status"], "content_type": response["type"],
                         "dead_player_message": False}
         if media_probe is not None:
@@ -1012,7 +1050,7 @@ def inspect(name, page_url):
             metadata = get(endpoint, candidate)
             probe_result["rumble_metadata_status"] = metadata["status"]
             probe_result["hls_variant_count"] = rumble_hls_count(metadata["body"])
-        if "dailymotion.com" in host(candidate) and video_match and not direct_media:
+        if "dailymotion.com" in host(candidate) and video_match and not direct_media and not signed_media:
             video_id = video_match.group(1)
             metadata_url = f"https://www.dailymotion.com/player/metadata/video/{video_id}"
             metadata = get(metadata_url, candidate)
