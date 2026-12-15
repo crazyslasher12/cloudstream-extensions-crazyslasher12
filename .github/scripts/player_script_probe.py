@@ -361,7 +361,7 @@ def odysee_request_params(candidate):
     raw_path = parsed.path
     if "/embed/" not in raw_path:
         return None
-    claim_path = unquote(raw_path.split("/embed/", 1)[1]).strip("/").replace(":", "#")
+    claim_path = unquote(raw_path.split("/embed/", 1)[1]).strip("/")
     if not claim_path.startswith("@") or "/" not in claim_path:
         return None
     params = {"uri": "lbry://" + claim_path, "save_file": False}
