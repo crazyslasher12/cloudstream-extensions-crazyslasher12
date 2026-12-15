@@ -327,6 +327,7 @@ class PlayerScriptProbeTests(unittest.TestCase):
             "qualities": {"auto": [
                 {"url": "https://cdn.example/master.m3u8"},
                 {"url": "https://cdn.example/backup.m3u8"},
+                {"url": "https://cdn.example/progressive.pmp4"},
             ]},
             "subtitles": {"data": {
                 "en": {"label": "English", "urls": ["https://cdn.example/en.vtt"]},
@@ -336,9 +337,53 @@ class PlayerScriptProbeTests(unittest.TestCase):
         }))
         self.assertEqual(summary, {
             "hls_auto_count": 2,
+            "progressive_auto_count": 1,
             "subtitle_count": 2,
             "subtitle_labels": ["English", "Multi"],
         })
+
+    def test_pmp4_is_direct_media_and_not_a_broken_dailymotion_player(self):
+        url = "https://www.dailymotion.com/cdn/H264-848x480/video/xc4tktu.pmp4"
+        self.assertTrue(PROBE.is_direct_media_url(url))
+        self.assertTrue(PROBE.is_player(url))
+        self.assertFalse(PROBE.should_warn_player({
+            "url": url,
+            "host": "www.dailymotion.com",
+            "kind": "direct_media",
+            "http_status": 403,
+            "hls_auto_count": 0,
+            "progressive_auto_count": 0,
+        }))
+
+    def test_dailymotion_progressive_streams_prevent_missing_hls_warning(self):
+        self.assertFalse(PROBE.should_warn_player({
+            "host": "www.dailymotion.com",
+            "metadata_status": 200,
+            "hls_auto_count": 0,
+            "progressive_auto_count": 1,
+        }))
+
+    def test_all_twelve_plugins_accept_progressive_pmp4_media(self):
+        root = pathlib.Path(__file__).parents[2]
+        providers = {
+            "Anime4i": "Anime4i/src/main/kotlin/com/crazyslasher/anime4i/Anime4iProvider.kt",
+            "ChineseAnime": "ChineseAnime/src/main/kotlin/com/crazyslasher/chineseanime/ChineseAnimeProvider.kt",
+            "ChineseAnimeTV": "ChineseAnimeTV/src/main/kotlin/com/crazyslasher/chineseanimetv/ChineseAnimeTVProvider.kt",
+            "Donghive": "Donghive/src/main/kotlin/com/crazyslasher/donghive/DonghiveProvider.kt",
+            "DonghuaNation": "DonghuaNation/src/main/kotlin/com/crazyslasher/donghuanation/DonghuaNationProvider.kt",
+            "DonghuaWorld": "DonghuaWorld/src/main/kotlin/com/crazyslasher/donghuaworld/DonghuaWorldProvider.kt",
+            "DonghuaZone": "DonghuaZone/src/main/kotlin/com/crazyslasher/donghuazone/DonghuaZoneProvider.kt",
+            "LMAnime": "LMAnime/src/main/kotlin/com/crazyslasher/lmanime/LMANIMEProvider.kt",
+            "MisterDonghua": "MisterDonghua/src/main/kotlin/com/crazyslasher/misterdonghua/MisterDonghuaProvider.kt",
+            "MyDonghua": "MyDonghua/src/main/kotlin/com/crazyslasher/mydonghua/MyDonghuaProvider.kt",
+            "NarulDonghua": "NarulDonghua/src/main/kotlin/com/crazyslasher/naruldonghua/NarulDonghuaProvider.kt",
+            "XiaoBhai": "XiaoBhai/src/main/kotlin/com/crazyslasher/xiaobhai/XiaoBhaiProvider.kt",
+        }
+        self.assertEqual(len(providers), 12)
+        for name, relative_path in providers.items():
+            source = (root / relative_path).read_text()
+            self.assertIn("pmp4", source, name)
+            self.assertIn("ExtractorLinkType.VIDEO", source, name)
 
     def test_discovers_tokenized_xianxia_config_and_media_sources(self):
         html = (
