@@ -418,7 +418,6 @@ class ChineseAnimeTVProvider : MainAPI() {
    return out
   }
   val candidates = scanPage(start)
-  var found = false
   val orderedCandidates = candidates.sortedWith(compareBy<String> { candidate ->
    when {
     candidate.contains("gdriveplayer", true) -> 0
@@ -426,36 +425,36 @@ class ChineseAnimeTVProvider : MainAPI() {
     else -> 1
    }
   })
-  for (embed in orderedCandidates) {
-   try {
-    val lower = embed.lowercase()
-    val directType = when {
-     Regex("""\.m3u8(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.M3U8
-     Regex("""\.(?:mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.VIDEO
-     else -> null
+  val found = com.crazyslasher.common.CloudStreamLinkResolver.resolveCandidatesBounded(
+   orderedCandidates,subtitleCallback,callback,maxConcurrent=4
+  ){ embed,subtitles,links ->
+   val lower=embed.lowercase()
+   val directType=when{
+    Regex("""\.m3u8(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.M3U8
+    Regex("""\.(?:mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.VIDEO
+    else -> null
+   }
+   if(directType!=null){
+    links(newExtractorLink(name,name,embed,directType){referer=start})
+    true
+   }else{
+    val isDailymotion=lower.contains("dailymotion.com")||lower.contains("dai.ly")
+    val isRumble=lower.contains("rumble.com")
+    val resolved=when{
+     isDailymotion -> loadDailymotionLinks(embed,subtitles,links)
+     isRumble -> loadRumbleLinks(embed,links)
+     else -> false
     }
-    if (directType != null) {
-     callback(newExtractorLink(name,name,embed,directType) { referer = start })
-     found = true
-    } else {
-     val isDailymotion=lower.contains("dailymotion.com")||lower.contains("dai.ly")
-     val isRumble=lower.contains("rumble.com")
-     val resolved=when {
-      isDailymotion -> loadDailymotionLinks(embed,subtitleCallback,callback)
-      isRumble -> loadRumbleLinks(embed,callback)
-      else -> false
-     }
-     found=resolved||found
-     if(!resolved && !lower.contains("youtube.com")) {
-      val videoId=Regex("""(?i)(?:[?&]video=|/(?:video|embed/video|crawler/video)/)([kx][A-Za-z0-9]+)""")
-       .find(embed)?.groupValues?.getOrNull(1)
-      val fallback=if(isDailymotion && videoId!=null) "https://www.dailymotion.com/video/$videoId" else embed
-      if(loadExtractorWithEmission(fallback,referer=start,subtitleCallback,callback)) found=true
-     }
-    }
-   } catch (_:Exception) { }
+    if(resolved) true
+    else if(!lower.contains("youtube.com")){
+     val videoId=Regex("""(?i)(?:[?&]video=|/(?:video|embed/video|crawler/video)/)([kx][A-Za-z0-9]+)""")
+      .find(embed)?.groupValues?.getOrNull(1)
+     val fallback=if(isDailymotion&&videoId!=null) "https://www.dailymotion.com/video/$videoId" else embed
+     loadExtractorWithEmission(fallback,referer=start,subtitleCallback=subtitles,callback=links)
+    }else false
+   }
   }
-  return found
+
 }
     /**
      * CloudStream's loadExtractor() may return true when a host is recognised
