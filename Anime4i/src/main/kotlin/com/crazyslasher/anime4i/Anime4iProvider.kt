@@ -796,7 +796,7 @@ class Anime4iProvider : MainAPI() {
                 }
                 val directType = when {
                     Regex("""(?i)\.m3u8(?:$|[?#])""").containsMatchIn(embed) -> ExtractorLinkType.M3U8
-                    Regex("""(?i)\.(?:mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(embed) -> ExtractorLinkType.VIDEO
+                    Regex("""(?i)\.(?:pmp4|mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(embed) -> ExtractorLinkType.VIDEO
                     else -> null
                 }
                 if (directType != null) {
