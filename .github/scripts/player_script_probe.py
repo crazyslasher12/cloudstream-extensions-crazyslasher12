@@ -44,7 +44,7 @@ SOURCES = (
     ("MyDonghua", "https://mydonghua.com/watch/a-record-of-a-mortals-journey-to-immortality.html/204"),
     ("NarulDonghua", "https://naruldonghua.com/the-demon-hunter-chang-yuan-tu-episode-107-multi-sub/"),
     ("XiaoBhai", "https://xiaobhaidonghua.com/martial-master-episode-717-subtitle-multi/"),
-    ("DonghuaStream", "https://donghuastream.com/beyond-times-gaze-episode-52/"),
+    ("DonghuaStream", "https://donghuastream.com/beyond-times-gaze-episode-47-multiple-subtitles/"),
 )
 
 
