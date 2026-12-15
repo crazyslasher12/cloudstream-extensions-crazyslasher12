@@ -506,6 +506,30 @@ private suspend fun loadDonghuaWorldDarkPlayer(
   return found
 }
 
+private suspend fun loadDarkRumbleWrapper(
+  wrapperUrl:String,
+  subtitleCallback:(SubtitleFile)->Unit,
+  callback:(ExtractorLink)->Unit
+):Boolean {
+  val id=Regex("""(?i)^https?://playi\.donghuaworld\.com/(v[a-z0-9]{4,12})/?(?:[?#].*)?$""")
+    .find(wrapperUrl)?.groupValues?.getOrNull(1) ?: return false
+  val links=mutableListOf<ExtractorLink>()
+  loadExtractorWithEmission(
+    "https://rumble.com/embed/$id/",
+    referer=wrapperUrl,
+    subtitleCallback=subtitleCallback,
+    callback={ link -> links.add(link) }
+  )
+  for(link in links) {
+    callback(newExtractorLink(name,"Dark Player · Rumble",link.url,link.type) {
+      referer=link.referer
+      headers=link.headers
+      quality=link.quality
+    })
+  }
+  return links.isNotEmpty()
+}
+
 private suspend fun collectNestedPlayerMirrors(
   startUrl:String,
   pageUrl:String,
@@ -711,8 +735,15 @@ private suspend fun collectNestedPlayerMirrors(
      val isDailymotion=m.contains("dailymotion.com",true)||m.contains("dai.ly",true)
      val isOdysee=m.contains("odysee.com",true)||m.contains("lbry.tv",true)
      val host=runCatching { URI(m).host.orEmpty().lowercase() }.getOrDefault("")
-     val isDarkPlayer=host=="playing.donghuaworld.in" || host.endsWith(".playing.donghuaworld.in")
-     val darkResolved=if(isDarkPlayer) loadDonghuaWorldDarkPlayer(m,u,subtitleCallback,callback) else false
+     val isDarkPlayer=host=="playing.donghuaworld.in" || host.endsWith(".playing.donghuaworld.in") ||
+      host=="playi.donghuaworld.com"
+     val darkResolved=when {
+      host=="playing.donghuaworld.in" || host.endsWith(".playing.donghuaworld.in") ->
+       loadDonghuaWorldDarkPlayer(m,u,subtitleCallback,callback)
+      host=="playi.donghuaworld.com" ->
+       loadDarkRumbleWrapper(m,subtitleCallback,callback)
+      else -> false
+     }
      val resolved=when {
       isDailymotion -> loadDailymotionLinks(m,u,subtitleCallback,callback)
       isDarkPlayer -> darkResolved
