@@ -429,6 +429,8 @@ class DonghuaNationProvider : MainAPI() {
                 callback
             )
             emitted || native
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
         } catch (_: Exception) {
             loadExtractorWithEmission(
                 "https://www.dailymotion.com/video/$videoId",
