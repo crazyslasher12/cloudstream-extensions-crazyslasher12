@@ -297,6 +297,8 @@ class PlayerScriptProbeTests(unittest.TestCase):
     def test_anime4i_keeps_okru_metadata_and_extractor_fallbacks(self):
         root = pathlib.Path(__file__).parents[2]
         provider = (root / "Anime4i/src/main/kotlin/com/crazyslasher/anime4i/Anime4iProvider.kt").read_text(encoding="utf-8")
+        plugin = (root / "Anime4i/src/main/kotlin/com/crazyslasher/anime4i/Anime4iPlugin.kt").read_text(encoding="utf-8")
+        self.assertIn("registerExtractorAPI(OkRuSSL())", plugin)
         self.assertIn("loadOkRuMetadataLinks(videoId, pageUrl, callback)", provider)
         self.assertIn('attempts.add("https://ok.ru/videoembed/$videoId")', provider)
         self.assertIn('attempts.add("https://ok.ru/video/$videoId")', provider)
