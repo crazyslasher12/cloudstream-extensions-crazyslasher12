@@ -33,7 +33,8 @@ class AnimeCubeProvider : MainAPI() {
         val cover: String?,
         val year: Int?,
         val rating: Double,
-        val updatedAt: String
+        val updatedAt: String,
+        val primaryWatchEpisodeCode: String = ""
     )
 
     private data class EpisodeSlug(val slug: String, val season: Int, val episode: Int)
@@ -121,17 +122,35 @@ class AnimeCubeProvider : MainAPI() {
         return parseCards(rsc(html)).ifEmpty { parseCardsFromHtml(html) }
     }
 
+    private suspend fun apiCards(url: String): List<Card> {
+        val body = requestText(url, mainUrl + "/") ?: return emptyList()
+        val root = runCatching { JSONObject(body) }.getOrNull() ?: return emptyList()
+        val data = root.optJSONObject("data") ?: root
+        val items = data.optJSONArray("items") ?: return emptyList()
+        val result = linkedMapOf<String, Card>()
+        for (index in 0 until items.length()) {
+            val item = items.optJSONObject(index) ?: continue
+            val slug = item.optString("animeCode").ifBlank { item.optString("id") }
+            if (slug.isBlank() || slug == "null" || !CODE.matches(slug) || result.containsKey(slug)) continue
+            val title = item.optString("title").takeIf { it.isNotBlank() && it != "null" } ?: titleFromSlug(slug)
+            val cover = item.optString("coverImage").takeIf { it.startsWith("http") }
+            val year = item.optString("year").toIntOrNull()
+            val rating = item.optDouble("rating", 0.0)
+            val updated = item.optString("lastEpisodeAddedAt").ifBlank {
+                item.optString("latestEpisodePublishedAt").ifBlank { item.optString("updatedAt") }
+            }
+            result[slug] = Card(slug, title, cover, year, rating, updated, item.optString("primaryWatchEpisodeCode"))
+        }
+        return result.values.toList()
+    }
+
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse? {
-        val homepage = homeCards()
-        val cards = if (request.data == DATA_ALL) {
-            val bySlug = homepage.associateBy { it.slug }
-            val slugs = siteSlugs()
-            if (slugs.isNotEmpty()) {
-                slugs.map { slug ->
-                    bySlug[slug] ?: Card(slug, titleFromSlug(slug), null, null, 0.0, "")
-                }
-            } else homepage
-        } else homepage
+        // AnimeCube's November 2026 redesign replaced /anime/ pages and the
+        // old RSC-only catalogue with the public /api/catalog endpoint.
+        val cards = apiCards(mainUrl + "/api/catalog").ifEmpty {
+            val html = requestText(mainUrl + "/catalog", mainUrl + "/") ?: return null
+            parseCards(rsc(html)).ifEmpty { parseCardsFromHtml(html, mainUrl + "/catalog") }
+        }
         if (cards.isEmpty()) return null
         val items = when (request.data) {
             DATA_NEW -> cards.sortedByDescending { it.updatedAt }.take(ROW_SIZE)
@@ -145,91 +164,95 @@ class AnimeCubeProvider : MainAPI() {
     private var cachedSlugs: List<String>? = null
     private suspend fun siteSlugs(): List<String> {
         cachedSlugs?.let { return it }
-        val xml = requestText(mainUrl + "/sitemap.xml").orEmpty()
-        val sitemapUrls = Regex("""<loc>\s*(https?://[^<]+)\s*</loc>""", RegexOption.IGNORE_CASE)
-            .findAll(xml).map { it.groupValues[1].trim() }
-            .filter { it.endsWith(".xml", true) && it.contains("anime", true) }
-            .take(8).toList()
-        val sitemapBodies = sitemapUrls.mapNotNull { requestText(it, mainUrl + "/") }
-        val combined = (listOf(xml) + sitemapBodies).joinToString("\n")
-        val slugs = SITEMAP.findAll(combined).map { it.groupValues[1] }
-            .filter { SLUG.matches(it) && !it.equals("anime", true) }
-            .distinct().toList()
-            .ifEmpty { parseCardsFromHtml(requestText(mainUrl + "/", mainUrl + "/").orEmpty()).map { it.slug } }
+        val slugs = apiCards(mainUrl + "/api/catalog").map { it.slug }
         if (slugs.isNotEmpty()) cachedSlugs = slugs
         return slugs
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
-        val tokens = query.lowercase().replace(NON_ALNUM, " ").trim()
-            .split(' ').filter { it.isNotBlank() }
-        if (tokens.isEmpty()) return emptyList()
-        return siteSlugs().filter { slug ->
-            val haystack = slug.replace('-', ' ')
-            tokens.all { haystack.contains(it) }
-        }.take(MAX_SEARCH).map { slug ->
-            newAnimeSearchResponse(titleFromSlug(slug), contentUrl(slug), TvType.Anime, fix = false) {
-                addDubStatus(dubExist = false, subExist = true)
-            }
+        if (query.isBlank()) return emptyList()
+        val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+        val apiResults = apiCards(mainUrl + "/api/search?q=" + encoded)
+        val results = apiResults.ifEmpty {
+            val tokens = query.lowercase().replace(NON_ALNUM, " ").trim().split(' ').filter { it.isNotBlank() }
+            siteSlugs().filter { slug ->
+                val haystack = slug.replace('-', ' ').lowercase()
+                tokens.all { haystack.contains(it) }
+            }.map { slug -> Card(slug, titleFromSlug(slug), null, null, 0.0, "") }
         }
+        return results.take(MAX_SEARCH).map { cardResult(it) }
     }
 
     override suspend fun quickSearch(query: String): List<SearchResponse> = search(query)
 
-    private fun contentUrl(slug: String): String = mainUrl + "/anime/" + slug
+    private fun contentUrl(slug: String): String = mainUrl + "/title/" + slug
 
     private fun parseSlug(url: String): String? {
-        val prefix = mainUrl + "/anime/"
-        if (!url.startsWith(prefix, true)) return null
-        val slug = url.removePrefix(prefix).substringBefore('?').trim('/')
-        return slug.takeIf { SLUG.matches(it) }
-    }
-
-    private fun parseEpisodeSlugs(payload: String, slug: String): List<EpisodeSlug> {
-        val pattern = Regex(Regex.escape(slug) + "-tab-(\\d+)-ep-(\\d+)")
-        val seen = linkedSetOf<String>()
-        val result = mutableListOf<EpisodeSlug>()
-        for (match in pattern.findAll(payload)) {
-            val epSlug = match.value
-            if (!seen.add(epSlug)) continue
-            result.add(
-                EpisodeSlug(
-                    slug = epSlug,
-                    season = match.groupValues[1].toInt(),
-                    episode = match.groupValues[2].toInt()
-                )
-            )
-        }
-        return result.sortedWith(compareBy({ it.season }, { it.episode }))
+        val match = Regex("""(?i)/(?:title|watch|anime)/([^/?#]+)""").find(url)
+        return match?.groupValues?.getOrNull(1)?.takeIf { CODE.matches(it) }
     }
 
     override suspend fun load(url: String): LoadResponse? {
-        val slug = parseSlug(url) ?: return null
-        val html = requestText(contentUrl(slug), mainUrl + "/") ?: return null
-        val payload = rsc(html)
-        val card = parseCards(payload).firstOrNull { it.slug == slug }
-            ?: parseCardsFromHtml(html, contentUrl(slug)).firstOrNull { it.slug == slug }
-        val parsed = parseEpisodeSlugs(payload + "\n" + html, slug)
-        if (parsed.isEmpty()) return null
+        val code = parseSlug(url) ?: return null
+        var episodeCode = code
+        var contextText = requestText(mainUrl + "/api/watch/" + URLEncoder.encode(episodeCode, "UTF-8") + "/context")
+        var contextRoot = contextText?.let { runCatching { JSONObject(it) }.getOrNull() }
+        var contextData = contextRoot?.optJSONObject("data") ?: contextRoot
+        var anime = contextData?.optJSONObject("anime")
 
-        val episodes = parsed.map { ep ->
-            newEpisode(EPISODE_PREFIX + ep.slug) {
-                name = "Episode " + ep.episode
-                season = ep.season
-                episode = ep.episode
-                posterUrl = card?.cover
+        // /title/{animeCode} is not itself an episode context. Resolve its
+        // primaryWatchEpisodeCode from the public catalogue first.
+        if (anime == null) {
+            val card = apiCards(mainUrl + "/api/catalog").firstOrNull { it.slug == code } ?: return null
+            episodeCode = card.primaryWatchEpisodeCode.takeIf { it.isNotBlank() } ?: return null
+            contextText = requestText(mainUrl + "/api/watch/" + URLEncoder.encode(episodeCode, "UTF-8") + "/context") ?: return null
+            contextRoot = runCatching { JSONObject(contextText) }.getOrNull() ?: return null
+            contextData = contextRoot.optJSONObject("data") ?: contextRoot
+            anime = contextData?.optJSONObject("anime") ?: return null
+        }
+        val details = anime ?: return null
+        val title = details.optString("title").ifBlank { titleFromSlug(code) }
+        val seriesCode = details.optString("animeCode").ifBlank { details.optString("id") }.ifBlank { code }
+        val poster = details.optString("coverImage").takeIf { it.startsWith("http") }
+        val year = details.optString("year").toIntOrNull()
+        val plot = details.optString("description").takeIf { it.isNotBlank() && it != "null" }
+        val tags = mutableListOf<String>()
+        val classification = details.optJSONObject("classification")
+        listOf("genres", "tags").forEach { key ->
+            val array = classification?.optJSONArray(key) ?: return@forEach
+            for (i in 0 until array.length()) {
+                array.optString(i).takeIf { it.isNotBlank() && it != "null" }?.let(tags::add)
             }
         }
-        return newTvSeriesLoadResponse(
-            card?.title ?: titleFromSlug(slug),
-            contentUrl(slug),
-            TvType.Anime,
-            episodes
-        ) {
-            posterUrl = card?.cover
-            backgroundPosterUrl = card?.cover
-            year = card?.year
-            plot = "Donghua (Chinese animation) — subtitled."
+        val episodes = mutableListOf<Episode>()
+        val groups = contextData?.optJSONArray("episodeGroups") ?: JSONArray()
+        for (groupIndex in 0 until groups.length()) {
+            val group = groups.optJSONObject(groupIndex) ?: continue
+            val list = group.optJSONArray("episodes") ?: continue
+            for (i in 0 until list.length()) {
+                val item = list.optJSONObject(i) ?: continue
+                val epCode = item.optString("episodeCode").takeIf { it.isNotBlank() && it != "null" } ?: continue
+                val number = item.optString("number").toIntOrNull()
+                    ?: item.optString("numberLabel").filter { it.isDigit() }.toIntOrNull()
+                val epName = item.optString("title").takeIf { it.isNotBlank() && it != "null" }
+                    ?: "Episode " + (number?.toString() ?: item.optString("numberLabel"))
+                episodes.add(newEpisode(WATCH_PREFIX + epCode) {
+                    name = epName
+                    episode = number
+                    season = group.optInt("seasonNumber", groupIndex + 1)
+                    posterUrl = poster
+                })
+            }
+        }
+        val uniqueEpisodes = episodes.distinctBy { it.data }
+            .sortedWith(compareBy<Episode> { it.episode ?: Int.MAX_VALUE }.thenBy { it.name ?: "" })
+        if (uniqueEpisodes.isEmpty()) return null
+        return newTvSeriesLoadResponse(title, contentUrl(seriesCode), TvType.Anime, uniqueEpisodes) {
+            posterUrl = poster
+            backgroundPosterUrl = poster
+            this.year = year
+            this.plot = plot
+            this.tags = tags.distinct()
         }
     }
 
@@ -250,71 +273,48 @@ class AnimeCubeProvider : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-        if (!data.startsWith(EPISODE_PREFIX)) return false
-        val epSlug = data.removePrefix(EPISODE_PREFIX)
-        val match = EPISODE_PATTERN.matchEntire(epSlug) ?: return false
-        val slug = match.groupValues[1]
-        val seasonId = "tab-" + match.groupValues[2]
-        val episodePage = contentUrl(slug)
-
-        val versionsText = requestText(mainUrl + "/api/anime-sources-versions", episodePage) ?: return false
-        val registry = runCatching { JSONObject(versionsText) }.getOrNull() ?: return false
-        val bySeason = registry.optJSONObject("bySeason")?.optJSONObject(slug) ?: return false
-        var primaryId = ""
-        var token = ""
-        val keys = bySeason.keys()
-        while (keys.hasNext()) {
-            val key = keys.next()
-            val seasonMap = bySeason.optJSONObject(key) ?: continue
-            val value = seasonMap.optString(seasonId).takeIf { it.isNotBlank() && it != "null" } ?: continue
-            primaryId = key
-            token = value
-            break
-        }
-        if (token.isBlank()) return false
-
-        val sourcesUrl = mainUrl + "/api/anime/" + slug + "/episode/" + epSlug + "/sources" +
-            "?v=" + URLEncoder.encode(token, "UTF-8") +
-            "&primaryTabId=" + URLEncoder.encode(primaryId, "UTF-8") +
-            "&seasonId=" + URLEncoder.encode(seasonId, "UTF-8")
-        val sourceText = requestText(sourcesUrl, episodePage) ?: return false
-        val sources = runCatching { JSONObject(sourceText).optJSONArray("sources") }.getOrNull() ?: return false
-
-        var emitted = 0
-        for (index in 0 until sources.length()) {
-            val source = sources.optJSONObject(index) ?: continue
-            val platform = source.optString("platform")
-            val quality = source.optString("quality").takeIf { it.isNotBlank() && it != "null" }
-            val platformLabel = source.optString("label").ifBlank {
-                source.optString("name").ifBlank { platform.ifBlank { "Player" } }
-            }
-            val links = when (platform.lowercase()) {
-                "dailymotion" -> {
-                    val id = source.optString("privateId").ifBlank { source.optString("videoId") }
-                    if (id.isBlank()) emptyList() else dailymotionLinks(id, quality, episodePage)
-                }
-                "rumble" -> {
-                    val id = source.optString("videoId")
-                    if (id.isBlank()) emptyList() else rumbleLinks(id, quality)
-                }
-                else -> emptyList()
-            }
-            links.forEach { callback(it); emitted++ }
-            if (links.isEmpty()) {
-                if (genericSourceLinks(source, platformLabel, episodePage, subtitleCallback, callback)) {
-                    emitted++
-                }
-            }
-
-            val subtitles = source.optJSONArray("subtitles") ?: continue
-            for (subIndex in 0 until subtitles.length()) {
-                val sub = subtitles.optJSONObject(subIndex) ?: continue
-                val subUrl = sub.optString("url").takeIf { it.startsWith("http") } ?: continue
-                val language = sub.optString("lang").ifBlank { "zh" }
-                subtitleCallback(newSubtitleFile(language, subUrl))
+        if (!data.startsWith(WATCH_PREFIX)) return false
+        val episodeCode = data.removePrefix(WATCH_PREFIX)
+        if (!CODE.matches(episodeCode)) return false
+        val episodePage = mainUrl + "/watch/" + URLEncoder.encode(episodeCode, "UTF-8")
+        val html = requestText(episodePage, mainUrl + "/") ?: return false
+        val doc = Jsoup.parse(html, episodePage)
+        val candidates = linkedSetOf<String>()
+        doc.select("iframe[src],iframe[data-src],iframe[data-lazy-src],video[src],source[src],embed[src]").forEach { node ->
+            listOf("src", "data-src", "data-lazy-src").map { node.attr(it) }.filter { it.isNotBlank() }.forEach { raw ->
+                runCatching { URI(episodePage).resolve(raw).toString() }.getOrNull()?.let(candidates::add)
             }
         }
-        return emitted > 0
+        doc.select("script").forEach { script ->
+            val body = script.data().ifBlank { script.html() }.replace("\\\\/", "/").replace("&amp;", "&")
+            Regex("""https?://[^\\s"'<>]+""").findAll(body).forEach { match ->
+                candidates.add(match.value.trimEnd(')', ',', ';'))
+            }
+        }
+        var found = false
+        for (candidate in candidates) {
+            if (candidate == episodePage || candidate.contains("animecube.live", true)) continue
+            val directType = when {
+                Regex("""\\.m3u8(?:$|[?#])""", RegexOption.IGNORE_CASE).containsMatchIn(candidate) -> ExtractorLinkType.M3U8
+                Regex("""\\.(?:mp4|mkv|webm)(?:$|[?#])""", RegexOption.IGNORE_CASE).containsMatchIn(candidate) -> ExtractorLinkType.VIDEO
+                else -> null
+            }
+            if (directType != null) {
+                callback(newExtractorLink(name, "AnimeCube · Direct", candidate, directType) { referer = episodePage })
+                found = true
+            } else {
+                found = com.crazyslasher.common.CloudStreamLinkResolver.loadExtractorWithEmission(
+                    url = candidate,
+                    referer = episodePage,
+                    subtitleCallback = subtitleCallback,
+                    callback = callback
+                ) || found
+            }
+        }
+        // The redesigned site's source API is session-gated. Do not call the
+        // retired endpoints or fabricate a player when the public watch page
+        // exposes no embed. Any public embed remains discoverable above.
+        return found
     }
 
     private suspend fun dailymotionLinks(
@@ -459,7 +459,7 @@ class AnimeCubeProvider : MainAPI() {
         const val DATA_NEW = "new-episodes"
         const val DATA_RATED = "top-rated"
         const val DATA_ALL = "all-donghua"
-        const val EPISODE_PREFIX = "animecube|"
+        const val WATCH_PREFIX = "animecube-watch|"
         const val ROW_SIZE = 24
         const val MAX_SEARCH = 30
         const val MAX_HEIGHT = 1080
@@ -473,7 +473,8 @@ class AnimeCubeProvider : MainAPI() {
         val RATING = Regex(""""rating":\s*([0-9.]+)""")
         val UPDATED = Regex(""""(?:lastEpisodeAddedAt|latestEpisodePublishedAt|updatedAt)":"([^"]+)"""")
         val SITEMAP = Regex("""/anime/([a-z0-9\-]+)""")
-        val SLUG = Regex("""[a-z0-9\-]+""")
+        val SLUG = Regex("""[A-Za-z0-9_-]+""")
+        val CODE = SLUG
         val NON_ALNUM = Regex("""[^a-z0-9]+""")
         val EPISODE_PATTERN = Regex("""(.*)-tab-(\d+)-ep-(\d+)""")
     }
