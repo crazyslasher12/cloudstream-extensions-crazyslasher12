@@ -174,6 +174,33 @@ def host(url):
     return (urlsplit(url).hostname or "").lower()
 
 
+def normalize_internal_link(raw, base_url):
+    value = unescape(str(raw)).strip().replace(r'\\"', '"').replace(r'\\/', '/')
+    value = value.strip().strip("\\\"'")
+    if not value or value.startswith(("javascript:", "mailto:", "data:", "#")):
+        return None
+    absolute = urljoin(base_url, value)
+    if host(absolute) != host(base_url) or urlsplit(absolute).scheme not in ("http", "https"):
+        return None
+    return absolute
+
+
+CONTENT_ROUTE_PATH = re.compile(
+    r"/(?:anime|series|donghua|title|watch|episode|detail|search/label|a-z)(?:/|$)"
+    r"|/\\d{4}/\\d{1,2}/\\d{1,2}/",
+    re.I,
+)
+CONTENT_ROUTE_SLUG = re.compile(
+    r"(?:^|/)[^/]*(?:episode|season|multi-sub|english-sub|movie)[^/]*(?:/|$)",
+    re.I,
+)
+
+
+def is_content_route(url):
+    path = urlsplit(url).path
+    return bool(CONTENT_ROUTE_PATH.search(path) or CONTENT_ROUTE_SLUG.search(path))
+
+
 def is_player(url):
     parsed = urlsplit(url)
     parsed_host = host(url)
@@ -568,17 +595,13 @@ def inspect(name, page_url):
     base_url = page["url"] or page_url
     internal_links = set()
     for payload in probe.anchor_links:
-        raw = unescape(str(payload)).strip()
-        if not raw or raw.startswith(("javascript:", "mailto:", "data:", "#")):
-            continue
-        absolute = urljoin(base_url, raw)
-        if host(absolute) == host(base_url) and urlsplit(absolute).scheme in ("http", "https"):
+        absolute = normalize_internal_link(payload, base_url)
+        if absolute:
             internal_links.add(absolute)
-    result["internal_links"] = sorted(internal_links)[:120]
-    content_route_pattern = re.compile(r"/(?:anime|series|donghua|title|watch|episode|detail)/", re.I)
+    result["internal_links"] = sorted(internal_links)[:300]
     result["content_routes"] = sorted(
-        url for url in internal_links if content_route_pattern.search(urlsplit(url).path)
-    )[:100]
+        url for url in internal_links if is_content_route(url)
+    )[:150]
     result["control_labels"] = [item["label"] for item in probe.controls if item["label"]]
     result["control_details"] = [
         {
