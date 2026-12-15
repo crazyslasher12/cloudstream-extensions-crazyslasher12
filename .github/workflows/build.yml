@@ -163,8 +163,20 @@ jobs:
         run: |
           latest_main="$(git ls-remote origin refs/heads/main | awk '{print $1}')"
           if [ "$latest_main" != "$GITHUB_SHA" ]; then
-            echo "Skipping stale build $GITHUB_SHA; main is now $latest_main"
-            exit 0
+            git fetch --no-tags origin main --quiet
+            changed_files="$(git diff --name-only "$GITHUB_SHA" FETCH_HEAD)"
+            build_relevant=0
+            while IFS= read -r changed; do
+              case "$changed" in
+                README.md|builds/*|.github/scripts/*|.github/workflows/autonomous-monitor.yml|.github/workflows/provider-scrape-test.yml|.github/workflows/weekly-health.yml) ;;
+                *) build_relevant=1 ;;
+              esac
+            done <<< "$changed_files"
+            if [ "$build_relevant" -eq 1 ]; then
+              echo "Skipping stale build $GITHUB_SHA; build-relevant changes landed on main ($latest_main)"
+              exit 0
+            fi
+            echo "Publishing this build: only diagnostics/docs changed after $GITHUB_SHA"
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
