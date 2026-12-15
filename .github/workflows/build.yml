@@ -6,7 +6,6 @@ on:
     paths-ignore:
       - "README.md"
       - "builds/**"
-      - ".github/scripts/**"
       - ".github/workflows/autonomous-monitor.yml"
       - ".github/workflows/provider-scrape-test.yml"
       - ".github/workflows/weekly-health.yml"
