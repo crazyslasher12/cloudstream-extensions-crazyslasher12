@@ -394,19 +394,21 @@ class AnimeCubeProvider : MainAPI() {
                 found = true
                 continue
             }
+            val resolvedLinks = mutableListOf<ExtractorLink>()
             val emitted = com.crazyslasher.common.CloudStreamLinkResolver.loadExtractorWithEmission(
                 url = candidate,
                 referer = episodePage,
                 subtitleCallback = subtitleCallback,
-                callback = { link ->
-                    callback(newExtractorLink(name, "$platformLabel · ${link.name}", link.url, link.type) {
-                        referer = link.referer
-                        headers = link.headers
-                        quality = link.quality
-                    })
-                    found = true
-                }
+                callback = { link -> resolvedLinks.add(link) }
             )
+            resolvedLinks.forEach { link ->
+                callback(newExtractorLink(name, "$platformLabel · ${link.name}", link.url, link.type) {
+                    referer = link.referer
+                    headers = link.headers
+                    quality = link.quality
+                })
+                found = true
+            }
             found = emitted || found
         }
         return found
