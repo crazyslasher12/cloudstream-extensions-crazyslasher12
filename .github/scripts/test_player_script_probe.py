@@ -262,6 +262,22 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertIn("claimPath.replace(':','#')", donghuaworld)
         self.assertIn('put("save_file",false)', donghuaworld)
 
+    def test_extracts_signed_odysee_embed_from_base64_html_entity_payload(self):
+        iframe = (
+            '<iframe src="https://odysee.com/%24/embed/%40channel%3A9%2Fvideo%3A1'
+            '?r=region&#038;signature=signed-value&#038;signature_ts=123"></iframe>'
+        )
+        payload = base64.b64encode(iframe.encode("utf-8")).decode("ascii")
+        urls = PROBE.extract_urls(payload, "https://donghuaworld.live/episode/", allow_unknown=True)
+        signed = next((url for url in urls if "odysee.com" in url and "signature=signed-value" in url), "")
+        self.assertTrue(signed)
+        self.assertIn("signature_ts=123", signed)
+
+    def test_donghuaworld_unescapes_signed_player_query_entities(self):
+        root = pathlib.Path(__file__).parents[2]
+        source = (root / "DonghuaWorld/src/main/kotlin/com/crazyslasher/donghuaworld/DonghuaWorldProvider.kt").read_text(encoding="utf-8")
+        self.assertIn("Parser.unescapeEntities(raw.trim(), false)", source)
+
     def test_normalizes_nested_odysee_stream_responses(self):
         self.assertEqual(
             PROBE.odysee_stream_url({

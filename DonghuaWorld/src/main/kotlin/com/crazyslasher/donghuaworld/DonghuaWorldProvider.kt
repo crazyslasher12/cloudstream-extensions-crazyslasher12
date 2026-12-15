@@ -44,7 +44,7 @@ class DonghuaWorldProvider : MainAPI() {
         "anime/?order=popular" to "Popular"
  )
  private fun abs(raw:String,base:String=mainUrl):String? {
-  val v=raw.trim().replace("&amp;","&")
+  val v=org.jsoup.parser.Parser.unescapeEntities(raw.trim(), false).replace("&amp;","&")
   if(v.isBlank()||v.startsWith("#")||v.startsWith("javascript:",true)||v.startsWith("data:",true)) return null
   return runCatching { URI(base).resolve(v).toString() }.getOrNull()?.takeIf { it.startsWith("http") }
  }

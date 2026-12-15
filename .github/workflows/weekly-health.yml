@@ -263,7 +263,18 @@ jobs:
                   episode_html = response.read().decode("utf-8", errors="replace")
               episode_probe = MarkupProbe()
               episode_probe.feed(episode_html)
-              odysee_embed = next((value for value in episode_probe.embeds if "odysee.com" in value.lower() and "/embed/" in value.lower()), None)
+              signed_odysee_embeds = [
+                  value
+                  for payload_value in episode_probe.payloads
+                  for value in extract_urls(payload_value, request.full_url, allow_unknown=True)
+                  if host(value) == "odysee.com"
+                  and "/embed/" in urlsplit(value).path
+                  and "signature=" in value
+              ]
+              odysee_embed = next(iter(signed_odysee_embeds), None) or next(
+                  (value for value in episode_probe.embeds if "odysee.com" in value.lower() and "/embed/" in value.lower()),
+                  None
+              )
               if not odysee_embed:
                   print("WARN: DonghuaWorld episode 52 did not expose an Odysee embed to the diagnostic probe")
               else:

@@ -147,7 +147,7 @@ def extract_urls(payload, base, allow_unknown=False):
             padded = token + "=" * ((4 - len(token) % 4) % 4)
             decoded = base64.urlsafe_b64decode(padded).decode("utf-8", "replace")
             if "<iframe" in decoded.lower() or "http" in decoded.lower():
-                scan_texts.append(decoded.replace(r"\/", "/"))
+                scan_texts.append(unescape(decoded.replace(r"\/", "/"))
         except (ValueError, UnicodeError):
             continue
     found = []
