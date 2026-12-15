@@ -56,12 +56,20 @@ jobs:
           validate-wrappers: false
       - name: Diagnose CloudStream JitPack metadata availability
         run: |
-          for url in \
-            https://jitpack.io/com/github/recloudstream/cloudstream/library/-SNAPSHOT/maven-metadata.xml \
-            https://jitpack.io/com/github/recloudstream/gradle/-SNAPSHOT/maven-metadata.xml; do
+          urls="
+          https://jitpack.io/com/github/recloudstream/cloudstream/library/-SNAPSHOT/maven-metadata.xml
+          https://jitpack.io/com/github/recloudstream/gradle/-SNAPSHOT/maven-metadata.xml
+          https://jitpack.io/com/github/recloudstream/cloudstream/library/-e2ac19251e-1/library--e2ac19251e-1.pom
+          https://jitpack.io/com/github/recloudstream/cloudstream/library/-e2ac19251e-1/library--e2ac19251e-1.module
+          https://jitpack.io/com/github/recloudstream/cloudstream/library-android/-e2ac19251e-1/library-android--e2ac19251e-1.pom
+          https://jitpack.io/com/lagradost/api/library/1.0.1/library-1.0.1.pom
+          https://jitpack.io/com/lagradost/api/library-android/1.0.1/library-android-1.0.1.pom
+          https://jitpack.io/com/github/recloudstream/cloudstream/-e2ac19251e-1/build.log
+          "
+          for url in $urls; do
             echo "Checking $url"
-            curl -sS -L --max-time 30 -o /tmp/jitpack-metadata.xml -w "HTTP %{http_code}\n" "$url" || true
-            head -c 1200 /tmp/jitpack-metadata.xml || true
+            curl -sS -L --max-time 30 -o /tmp/jitpack-response.txt -w "HTTP %{http_code}\n" "$url" || true
+            head -c 1000 /tmp/jitpack-response.txt || true
             echo
           done
       - name: Build native plugin and repository index
