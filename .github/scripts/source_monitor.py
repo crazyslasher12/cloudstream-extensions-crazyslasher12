@@ -13,7 +13,7 @@ SOURCES = [
     {"name":"ChineseAnime","home":"https://chineseanime.in/","sample":"https://chineseanime.in/2026/12/10/jade-dynasty-season-4-episode-19-multiple-subtitle/"},
     {"name":"ChineseAnimeTV","home":"https://chineseanimetv.com/","sample":"https://chineseanimetv.com/watch/a-good-day-to-ascend-episode-24"},
     {"name":"DonghuaNation","home":"https://donghuanation.com/","sample":"https://donghuanation.com/watch/martial-universe-season-7-episode-5"},
-    {"name":"DonghuaStream","home":"https://donghuastream.com/","sample":"https://donghuastream.com/beyond-times-gaze-episode-52/"},
+    {"name":"DonghuaStream","home":"https://donghuastream.com/","sample":"https://donghuastream.com/beyond-times-gaze-episode-47-multiple-subtitles/"},
     {"name":"DonghuaWorld","home":"https://donghuaworld.live/","sample":"https://donghuaworld.live/beyond-times-gaze-episode-52/"},
     {"name":"DonghuaZone","home":"https://www.donghuazone.com/","sample":"https://www.donghuazone.com/2026/09/battle-through-heavens-season-5-episode_0199801964.html"},
     {"name":"LMAnime","home":"https://lmanime.com/","sample":"https://lmanime.com/jade-dynasty-episode-96/"},
