@@ -9,109 +9,20 @@ import com.lagradost.cloudstream3.utils.newExtractorLink
 import kotlinx.coroutines.delay
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
 import java.net.URLDecoder
-import java.net.URLEncoder
 
 /**
- * Independent Odysee resolver:
- * - resolve/get through the public SDK proxy, preserving signed embed parameters;
- * - fall back to Odysee's public player CDN v4 route using a real claim_id.
- * A failed SDK route does not abort the CDN fallback.
+ * Resolves signed Odysee/LBRY embed URLs through Odysee's SDK proxy.
+ * The signature fields must be preserved; the bare claim URI is insufficient
+ * for many site-embedded videos.
  */
 class OdyseeExtractor(
     override val mainUrl: String = "https://odysee.com"
 ) : ExtractorApi() {
     override val name = "Odysee"
     override val requiresReferer = true
-    private val userAgent = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36"
-
-    private fun JSONObject?.objectAt(vararg keys: String): JSONObject? {
-        if (this == null) return null
-        for (key in keys) optJSONObject(key)?.let { return it }
-        return null
-    }
-
-    private fun findString(value: Any?, vararg keys: String): String? {
-        when (value) {
-            is JSONObject -> {
-                for (key in keys) {
-                    val candidate = value.opt(key)
-                    if (candidate is String && candidate.isNotBlank() && candidate != "null") return candidate
-                }
-                val iterator = value.keys()
-                while (iterator.hasNext()) {
-                    val found = findString(value.opt(iterator.next()), *keys)
-                    if (!found.isNullOrBlank()) return found
-                }
-            }
-            is JSONArray -> for (index in 0 until value.length()) {
-                val found = findString(value.opt(index), *keys)
-                if (!found.isNullOrBlank()) return found
-            }
-        }
-        return null
-    }
-
-    private fun parseEmbed(url: String): Pair<String, Map<String, String>>? {
-        val uri = runCatching { URI(url) }.getOrNull() ?: return null
-        val embedded = uri.rawPath.orEmpty().substringAfter("/embed/", uri.rawPath.orEmpty().removePrefix("/")).trim('/')
-        if (embedded.isBlank()) return null
-        val claimPath = runCatching { URLDecoder.decode(embedded.replace("+", "%2B"), "UTF-8") }
-            .getOrDefault(embedded).trim('/')
-        if (!claimPath.startsWith("@") || !claimPath.contains("/")) return null
-        val params = linkedMapOf<String, String>()
-        uri.rawQuery.orEmpty().split("&").forEach { part ->
-            if (part.isBlank()) return@forEach
-            val keyRaw = part.substringBefore("=")
-            val valueRaw = part.substringAfter("=", "")
-            val key = runCatching { URLDecoder.decode(keyRaw, "UTF-8") }.getOrDefault(keyRaw)
-            val value = runCatching { URLDecoder.decode(valueRaw.replace("+", "%2B"), "UTF-8") }.getOrDefault(valueRaw)
-            if (key.isNotBlank()) params[key] = value
-        }
-        return claimPath to params
-    }
-
-    private suspend fun sdkCall(method: String, params: JSONObject): JSONObject? {
-        val endpoint = "https://api.na-backend.odysee.com/api/v1/proxy?m=$method"
-        val payload = JSONObject().apply {
-            put("jsonrpc", "2.0"); put("method", method); put("params", params); put("id", 1)
-        }.toString().toRequestBody("application/json-rpc".toMediaType())
-        val headers = mapOf(
-            "Accept" to "application/json", "User-Agent" to userAgent,
-            "Origin" to "https://odysee.com", "Referer" to "https://odysee.com/",
-            "X-Requested-With" to "XMLHttpRequest"
-        )
-        for (attempt in 0..1) {
-            val response = runCatching {
-                app.post(endpoint, requestBody = payload, headers = headers, timeout = 12)
-            }.getOrNull()
-            if (response != null) {
-                val parsed = runCatching { JSONObject(response.text) }.getOrNull()
-                if (parsed != null && parsed.optJSONObject("error") == null) {
-                    return parsed.objectAt("result", "data") ?: parsed
-                }
-                if (response.code != 429 && response.code !in 500..599) break
-                if (attempt == 0) {
-                    val retryAfter = response.headers["Retry-After"]?.toLongOrNull()?.times(1000L)
-                    delay((retryAfter ?: 900L).coerceIn(500L, 1800L))
-                }
-            } else if (attempt == 0) delay(650L)
-        }
-        return null
-    }
-
-    private fun validUrl(value: String?): String? {
-        if (value.isNullOrBlank() || value == "null") return null
-        return value.takeIf {
-            (it.startsWith("https://", true) || it.startsWith("http://", true)) &&
-                runCatching { URI(it).host.orEmpty().isNotBlank() }.getOrDefault(false)
-        }
-    }
-
-    private fun encodeSegment(value: String) = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 
     override suspend fun getUrl(
         url: String,
@@ -119,36 +30,99 @@ class OdyseeExtractor(
         subtitleCallback: (com.lagradost.cloudstream3.SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ) {
-        val parsed = parseEmbed(url) ?: return
-        val claimPath = parsed.first
-        val claimUri = "lbry://$claimPath"
-        val getParams = JSONObject().put("uri", claimUri).put("save_file", false)
+        val rawPath = runCatching { URI(url).rawPath.orEmpty() }.getOrDefault("")
+        val embedPath = rawPath.substringAfter("/embed/", rawPath.removePrefix("/"))
+        if (embedPath.isBlank()) return
+
+        val claimPath = runCatching { URLDecoder.decode(embedPath.replace("+", "%2B"), "UTF-8") }
+            .getOrDefault(embedPath).trim('/')
+        if (!claimPath.startsWith("@") || !claimPath.contains("/")) return
+
+        val queryParams = runCatching {
+            URI(url).rawQuery.orEmpty().split("&").mapNotNull { part ->
+                val key = part.substringBefore("=")
+                val value = part.substringAfter("=", "")
+                if (key.isBlank()) null else
+                    URLDecoder.decode(key, "UTF-8") to URLDecoder.decode(value.replace("+", "%2B"), "UTF-8")
+            }.toMap()
+        }.getOrDefault(emptyMap())
+
+        val apiParams = JSONObject().put("uri", "lbry://$claimPath").put("save_file", false)
         listOf("signature", "signature_ts", "r").forEach { key ->
-            parsed.second[key]?.takeIf { it.isNotBlank() }?.let { getParams.put(key, it) }
+            queryParams[key]?.takeIf { it.isNotBlank() }?.let { apiParams.put(key, it) }
+        }
+        val endpoint = "https://api.na-backend.odysee.com/api/v1/proxy?m=get"
+        val payload = JSONObject().apply {
+            put("jsonrpc", "2.0")
+            put("method", "get")
+            put("params", apiParams)
+            put("id", 1)
+        }.toString()
+        val apiHeaders = mapOf(
+            "Accept" to "application/json",
+            "User-Agent" to "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36",
+            "Origin" to "https://odysee.com",
+            "Referer" to "https://odysee.com/",
+            "X-Requested-With" to "XMLHttpRequest"
+        )
+
+        var resolved: JSONObject? = null
+        for (attempt in 0 until 2) {
+            val response = runCatching {
+                app.post(
+                    endpoint,
+                    requestBody = payload.toRequestBody("application/json-rpc".toMediaType()),
+                    headers = apiHeaders,
+                    timeout = 12
+                )
+            }.getOrNull()
+
+            if (response != null) {
+                val parsed = runCatching { JSONObject(response.text) }.getOrNull()
+                val root = parsed?.optJSONObject("result") ?: parsed?.optJSONObject("data") ?: parsed
+                val firstOutput = root?.optJSONArray("outputs")?.optJSONObject(0)
+                val streamUrl = listOfNotNull(
+                    root?.optString("streaming_url"),
+                    root?.optJSONObject("value")?.optString("streaming_url"),
+                    firstOutput?.optString("streaming_url"),
+                    firstOutput?.optJSONObject("value")?.optString("streaming_url"),
+                    root?.optJSONObject("result")?.optString("streaming_url"),
+                    root?.optJSONObject("data")?.optString("streaming_url")
+                ).firstOrNull {
+                    it.isNotBlank() && it != "null" &&
+                        (it.startsWith("https://") || it.startsWith("http://"))
+                }
+                resolved = streamUrl?.let { JSONObject().put("streaming_url", it) }
+                if (resolved != null) break
+
+                val retryable = response.code == 429 || response.code in 500..599
+                if (!retryable) return
+                if (attempt < 1) {
+                    val retryAfter = response.headers["Retry-After"]?.toLongOrNull()?.times(1000L)
+                    delay((retryAfter ?: (750L shl attempt)).coerceIn(500L, 1500L))
+                }
+            } else if (attempt < 1) {
+                delay(500L shl attempt)
+            }
         }
 
-        // Resolve and get are separate calls: either may provide useful data.
-        val metadata = sdkCall("resolve", JSONObject().put("uri", claimUri))
-        val getResult = sdkCall("get", getParams)
-        val sdkStream = validUrl(findString(getResult, "streaming_url", "streamingUrl", "media_url", "mediaUrl"))
-        val claimId = findString(metadata, "claim_id", "claimId")
-            ?: findString(getResult, "claim_id", "claimId")
-            ?: Regex(""":([a-f0-9]{20,})$""", RegexOption.IGNORE_CASE).find(claimPath)?.groupValues?.getOrNull(1)
-        val claimName = claimPath.substringAfterLast('/').substringBefore(':').takeIf { it.isNotBlank() }
+        val stream = resolved?.optString("streaming_url")?.takeIf {
+            (it.startsWith("https://") || it.startsWith("http://")) &&
+                runCatching { URI(it).host.orEmpty().isNotBlank() }.getOrDefault(false)
+        } ?: return
 
-        // Current public free-stream route; only construct it when Odysee
-        // supplied a genuine claim id, never from a guessed identifier.
-        val cdnStream = if (claimId != null && claimName != null) {
-            "https://player.odycdn.com/api/v4/streams/free/${encodeSegment(claimName)}/${encodeSegment(claimId)}"
-        } else null
-        val stream = sdkStream ?: validUrl(cdnStream) ?: return
-        val type = if (stream.contains(".m3u8", true)) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
-        val pageReferer = referer?.takeIf { it.isNotBlank() } ?: "https://odysee.com/"
+        val type = if (stream.contains(".m3u8", true)) {
+            ExtractorLinkType.M3U8
+        } else {
+            ExtractorLinkType.VIDEO
+        }
         callback(newExtractorLink(name, "Odysee", stream, type) {
-            this.referer = pageReferer
+            this.referer = "https://odysee.com/"
             headers = mapOf(
-                "Referer" to pageReferer, "Origin" to "https://odysee.com",
-                "User-Agent" to userAgent, "Accept" to "*/*"
+                "Referer" to "https://odysee.com/",
+                "Origin" to "https://odysee.com",
+                "User-Agent" to "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36",
+                "Accept" to "*/*"
             )
             quality = Qualities.Unknown.value
         })
