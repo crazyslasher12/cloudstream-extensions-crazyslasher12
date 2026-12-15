@@ -9,8 +9,8 @@ import java.net.URLDecoder
 import java.net.URLEncoder
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withTimeoutOrNull
 class DonghuaWorldProvider : MainAPI() {
  private fun Element.isCommunityElement():Boolean = closest(
   "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,img.avatar,img[class*='avatar'],img[id*='avatar'],img[class*='profile'],img[class*='author'],img[class*='user'],img[src*='gravatar'],img[data-src*='gravatar'],img[src*='avatar'],img[data-src*='avatar'],.sidebar,.widget_recent_comments,nav,footer"
@@ -324,7 +324,6 @@ class DonghuaWorldProvider : MainAPI() {
  }
  private suspend fun loadOdyseeLinks(
   candidate:String,
-  pageUrl:String,
   callback:(ExtractorLink)->Unit
  ):Boolean {
   val rawPath=runCatching { URI(candidate).rawPath.orEmpty() }.getOrDefault("")
@@ -669,7 +668,7 @@ private suspend fun collectNestedPlayerMirrors(
      val isOdysee=m.contains("odysee.com",true)||m.contains("lbry.tv",true)
      val resolved=when {
       isDailymotion -> loadDailymotionLinks(m,u,subtitleCallback,callback)
-      isOdysee -> loadOdyseeLinks(m,u,callback)
+      isOdysee -> loadOdyseeLinks(m,callback)
       else -> false
      }
      found=resolved||found
@@ -677,7 +676,11 @@ private suspend fun collectNestedPlayerMirrors(
      // extractor only when that resolver did not emit a playable link.
      if(!resolved && loadExtractorWithEmission(m,referer=u,subtitleCallback,callback)) found=true
     }
-   }catch(_:Exception){}
+   } catch (e: CancellationException) {
+    throw e
+   } catch (_: Exception) {
+    // A failed mirror must not prevent the remaining advertised players from loading.
+   }
   }
   return found
  }
