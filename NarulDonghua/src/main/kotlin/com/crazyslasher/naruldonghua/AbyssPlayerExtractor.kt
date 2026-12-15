@@ -99,10 +99,10 @@ class AbyssPlayerExtractor : ExtractorApi() {
                 val streamUrl = "https://$host/sora/$sizeText/$token"
                 if (!emitted.add(streamUrl)) continue
 
+                val displayLabel = label.ifBlank { "Video" }
                 callback(
                     newExtractorLink(
                         source = name,
-                val displayLabel = label.ifBlank { "Video" }
                         name = "$name $displayLabel",
                         url = streamUrl,
                         type = ExtractorLinkType.VIDEO
