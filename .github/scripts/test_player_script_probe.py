@@ -17,7 +17,7 @@ SPEC.loader.exec_module(PROBE)
 class PlayerScriptProbeTests(unittest.TestCase):
     def test_all_eleven_provider_routes_are_monitored(self):
         self.assertEqual(len(PROBE.SOURCES), 11)
-        self.assertEqual(len({name for name, _ in PROBE.SOURCES}), 13)
+        self.assertEqual(len({name for name, _ in PROBE.SOURCES}), 11)
 
     def test_anime4i_has_signed_odysee_resolution_with_generic_fallback(self):
         root = pathlib.Path(__file__).parents[2]
