@@ -9,6 +9,8 @@ on:
     paths:
       - ".github/workflows/provider-scrape-test.yml"
       - ".github/scripts/player_script_probe.py"
+      - ".github/scripts/source_monitor.py"
+      - ".github/scripts/test_player_script_probe.py"
       - ".github/scripts/test_catalogue_regressions.py"
       - "*/src/main/kotlin/**"
       - "*/build.gradle.kts"
@@ -27,10 +29,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Check out umbrella
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
@@ -64,6 +66,9 @@ jobs:
       - name: Run catalogue regression fixtures
         run: python3 .github/scripts/test_catalogue_regressions.py
 
+      - name: Check all twelve provider homepages and catalogue routes
+        run: python3 .github/scripts/source_monitor.py
+
       - name: Scrape every provider episode page and inspect player candidates
         run: |
           set -o pipefail
@@ -71,13 +76,14 @@ jobs:
 
       - name: Upload provider scrape report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: provider-scrape-report-${{ github.run_number }}
           path: |
+            monitor-output/
             player-probe-output.json
             player-probe-console.txt
-          if-no-files-found: warn
+          if-no-files-found: ignore
           retention-days: 30
 
       - name: State diagnostic limits
