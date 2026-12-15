@@ -79,6 +79,10 @@ def inspect(source):
     hp=Probe(); sp=Probe()
     if home["body"]: hp.feed(home["body"])
     if sample["body"]: sp.feed(sample["body"])
+    if sample["status"] == 200 and sample["body"]:
+        cache_name = re.sub(r"[^a-z0-9]+", "_", source["name"].lower()).strip("_")
+        with open(os.path.join("monitor-output", "pages", cache_name + ".html"), "w", encoding="utf-8") as cached:
+            cached.write(sample["body"])
     links=[x for x in hp.hrefs if CATALOGUE.search(x)]
     embeds=[x for x in sp.embeds if PLAYER.search(x)]
     for payload in sp.payloads + sp.script_text:
@@ -124,7 +128,7 @@ def url_host(url):
 def main():
     if len(SOURCES) != 12 or len({source["name"] for source in SOURCES}) != len(SOURCES):
         raise RuntimeError("Source monitor must cover all 12 umbrella providers exactly once; update SOURCES when providers are added or renamed.")
-    os.makedirs("monitor-output",exist_ok=True)
+    os.makedirs("monitor-output/pages",exist_ok=True)
     with ThreadPoolExecutor(max_workers=8) as pool: results=list(pool.map(inspect,SOURCES))
     snapshot={"checked_at":datetime.now(timezone.utc).isoformat(),"providers":results}
     with open("monitor-output/current.json","w") as f: json.dump(snapshot,f,indent=2)
