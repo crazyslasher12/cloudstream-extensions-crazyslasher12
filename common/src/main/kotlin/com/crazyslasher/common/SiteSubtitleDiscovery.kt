@@ -36,9 +36,9 @@ object SiteSubtitleDiscovery {
         }
 
         document.select("track[src], a[href], source[src], [data-subtitle], [data-caption], [data-file]").forEach { element ->
-            val raw = listOf("src", "href", "data-subtitle", "data-caption", "data-file", "data-src")
-                .firstNotNullOfOrNull { key -> element.attr(key).takeIf { it.isNotBlank() } }
-            if (raw != null) {
+            val rawValues = listOf("src", "href", "data-subtitle", "data-caption", "data-file", "data-src")
+                .mapNotNull { key -> element.attr(key).takeIf { it.isNotBlank() } }
+            if (rawValues.isNotEmpty()) {
                 val label = element.attr("srclang").ifBlank {
                     element.attr("label").ifBlank {
                         element.attr("data-language").ifBlank {
@@ -46,7 +46,7 @@ object SiteSubtitleDiscovery {
                         }
                     }
                 }
-                add(raw, label)
+                rawValues.forEach { raw -> add(raw, label) }
             }
         }
 
