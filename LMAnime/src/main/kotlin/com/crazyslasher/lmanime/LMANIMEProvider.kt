@@ -343,7 +343,7 @@ override suspend fun loadLinks(
                 }
                 val element = mirrorDocument.select(
                     "iframe[src], iframe[data-src], meta[itemprop=embedUrl][content]"
-                ).firstOrNull { !it.isPlayerNoise() } ?: return@runCatching null
+                ).firstOrNull { !it.isPlayerNoise() } ?: return@cancellableRunCatching null
                 val raw = if (element.tagName() == "meta") element.attr("content")
                     else element.attr("src").ifBlank { element.attr("data-src") }
                 fixUrlNull(raw)
