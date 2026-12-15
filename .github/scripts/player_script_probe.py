@@ -295,7 +295,7 @@ def is_player(url):
     if host_is_or_subdomain(parsed_host, "odycdn.com"):
         return "/streams/" in path or "/player/" in path
     if host_is_or_subdomain(parsed_host, "rumble.cloud"):
-        return "/hls" in path or bool(re.search(r"\\.(?:m3u8|mp4)(?:$|[?#])", url, re.I))
+        return "/hls" in path or bool(re.search(r"\.(?:m3u8|mp4)(?:$|[?#])", url, re.I))
     if host_is_or_subdomain(parsed_host, "xianxiaplayer.online"):
         return "/api/v1/embed/" in path or "/embed/" in path or "/player/" in path
     if host_is_or_subdomain(parsed_host, "lplaygo.com"):
