@@ -252,8 +252,22 @@ class Anime4iProvider : MainAPI() {
 
         fun parseObject(raw: String?): JSONObject? {
             if (raw.isNullOrBlank()) return null
-            val cleaned = raw.replace("&quot;", "\"").replace("&amp;", "&").replace("\\/", "/")
-            return runCatching { JSONObject(cleaned) }.getOrNull()
+            val htmlDecoded = raw.trim()
+                .replace("&quot;", "\"")
+                .replace("&#34;", "\"")
+                .replace("&#x22;", "\"")
+                .replace("&amp;", "&")
+                .replace("\\/", "/")
+            val candidates = linkedSetOf(
+                htmlDecoded,
+                htmlDecoded.removeSurrounding("\""),
+                htmlDecoded.replace("\\\"", "\"").replace("\\\\", "\\")
+            )
+            for (candidate in candidates) {
+                val parsed = runCatching { JSONObject(candidate) }.getOrNull()
+                if (parsed != null) return parsed
+            }
+            return null
         }
 
         var metadata: JSONObject? = null
@@ -280,7 +294,10 @@ class Anime4iProvider : MainAPI() {
                 runCatching { URLDecoder.decode(it, "UTF-8") }.getOrDefault(it)
             }
             if (!metadataUrl.isNullOrBlank() &&
-                runCatching { URI(metadataUrl).host.orEmpty().endsWith("ok.ru", true) }.getOrDefault(false)
+                runCatching {
+                    val host = URI(metadataUrl).host.orEmpty().lowercase()
+                    host == "ok.ru" || host.endsWith(".ok.ru")
+                }.getOrDefault(false)
             ) {
                 val fetched = withTimeoutOrNull(6_000L) {
                     runCatching { app.get(metadataUrl, referer = embedUrl, headers = playerHeaders).text }.getOrNull()
@@ -314,9 +331,14 @@ class Anime4iProvider : MainAPI() {
         val resolved = metadata ?: return false
 
         val media = linkedMapOf<String, String>()
-        listOf("hlsManifestUrl", "hlsMasterPlaylistUrl", "ondemandHls").forEach { key ->
-            resolved.optString(key).takeIf { it.startsWith("https://") || it.startsWith("http://") }
-                ?.let { media.putIfAbsent("Auto", it) }
+        listOf("hlsManifestUrl", "hlsMasterPlaylistUrl", "ondemandHls", "hlsUrl").forEach { key ->
+            val streamUrl = resolved.optString(key)
+            if ((streamUrl.startsWith("https://") || streamUrl.startsWith("http://")) &&
+                !media.values.contains(streamUrl)
+            ) {
+                val label = if (key == "hlsManifestUrl" || key == "hlsMasterPlaylistUrl") "Auto" else key
+                media.putIfAbsent(label, streamUrl)
+            }
         }
         val videos = resolved.optJSONArray("videos")
         if (videos != null) {
@@ -335,7 +357,9 @@ class Anime4iProvider : MainAPI() {
                     }
                     else -> continue
                 }
-                if (url.startsWith("https://") || url.startsWith("http://")) {
+                if ((url.startsWith("https://") || url.startsWith("http://")) &&
+                    !media.values.contains(url)
+                ) {
                     media.putIfAbsent(label, url)
                 }
             }
