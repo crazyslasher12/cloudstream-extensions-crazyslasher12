@@ -85,7 +85,8 @@ class PlayerScriptProbeTests(unittest.TestCase):
         for extractor in ("Dailymotion()", "Geodailymotion()", "Odnoklassniki()", "OdyseeExtractor()", "MorenciusExtractor()", "DonghiveRumbleExtractor()"):
             with self.subTest(extractor=extractor):
                 self.assertIn(extractor, plugin)
-        self.assertIn("videoembed", provider)
+        self.assertIn('host == "ok.ru"', provider)
+        self.assertIn('path.contains("/embed/")', provider)
         self.assertIn("Morencius", plugin)
 
     def test_all_provider_modules_use_shared_emission_resolver(self):
