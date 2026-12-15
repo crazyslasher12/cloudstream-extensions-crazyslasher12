@@ -570,38 +570,31 @@ override suspend fun loadLinks(
                 else -> 1
             }
         })
-        for (playerUrl in orderedPlayerUrls) {
-            val loaded = runCatching {
-                when {
-                    playerUrl.contains("rumble.com/embed/", true) -> {
-                        val direct = loadRumbleLinks(playerUrl, callback)
-                        direct || loadExtractorWithEmission(
-                            playerUrl,
-                            referer = data,
-                            subtitleCallback,
-                            callback
-                        )
-                    }
-                    playerUrl.contains("dailymotion.com", true) || playerUrl.contains("dai.ly", true) -> {
-                        val resolved = loadDailymotionLinks(playerUrl, subtitleCallback, callback)
-                        resolved || loadExtractorWithEmission(
-                            playerUrl,
-                            referer = data,
-                            subtitleCallback,
-                            callback
-                        )
-                    }
-                    else -> loadExtractorWithEmission(
-                        playerUrl,
-                        referer = data,
-                        subtitleCallback,
-                        callback
+        loadedAny = com.crazyslasher.common.CloudStreamLinkResolver.resolveCandidatesBounded(
+            orderedPlayerUrls,
+            subtitleCallback,
+            callback,
+            maxConcurrent = 4
+        ) { playerUrl, subtitles, links ->
+            when {
+                playerUrl.contains("rumble.com/embed/", true) -> {
+                    val direct = loadRumbleLinks(playerUrl, links)
+                    direct || loadExtractorWithEmission(
+                        playerUrl, referer = data, subtitleCallback = subtitles, callback = links
                     )
                 }
-            }.getOrDefault(false)
-            if (loaded) loadedAny = true
+                playerUrl.contains("dailymotion.com", true) || playerUrl.contains("dai.ly", true) -> {
+                    val resolved = loadDailymotionLinks(playerUrl, subtitles, links)
+                    resolved || loadExtractorWithEmission(
+                        playerUrl, referer = data, subtitleCallback = subtitles, callback = links
+                    )
+                }
+                else -> loadExtractorWithEmission(
+                    playerUrl, referer = data, subtitleCallback = subtitles, callback = links
+                )
+            }
         }
-        return loadedAny
+
     }
     /**
      * CloudStream's loadExtractor() may return true when a host is recognised
