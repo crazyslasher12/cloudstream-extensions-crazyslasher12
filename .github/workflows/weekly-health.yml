@@ -1,15 +1,6 @@
 name: Weekly extension and website health check
 
 on:
-  push:
-    branches: [main, cloudstream-2.0]
-    paths:
-      - ".github/workflows/weekly-health.yml"
-      - "**/src/main/**"
-      - "build.gradle.kts"
-      - "**/build.gradle.kts"
-      - "settings.gradle.kts"
-      - "gradle/**"
   schedule:
     - cron: "17 12 * * 1"
   workflow_dispatch:
@@ -19,7 +10,7 @@ permissions:
 
 concurrency:
   group: cloudstream-weekly-health-v2
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   health-check:
