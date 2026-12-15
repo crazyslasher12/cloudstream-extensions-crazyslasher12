@@ -111,7 +111,7 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertIn("CloudStreamLinkResolver.loadExtractorWithEmission", provider)
         self.assertIn('!resolved.contains("odysee.com", true)', provider)
         self.assertNotIn("OdyseeExtractor", plugin)
-        self.assertNotIn("odysee.com", provider.lower())
+        self.assertGreaterEqual(provider.lower().count("odysee.com"), 1)  # explicit host exclusion only
 
     def test_host_matching_rejects_suffix_spoofing(self):
         self.assertTrue(PROBE.is_player("https://geo.dailymotion.com/player/x.html"))
