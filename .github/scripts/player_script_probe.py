@@ -12,6 +12,7 @@ from http.client import HTTPException
 from concurrent.futures import ThreadPoolExecutor
 import re
 import sys
+import time
 from html import unescape
 from html.parser import HTMLParser
 from urllib.error import HTTPError, URLError
@@ -176,20 +177,38 @@ class PageProbe(HTMLParser):
 
 
 def get(url, referer=None):
-    headers = {"User-Agent": UA, "Accept": "text/html,application/json,*/*"}
+    headers = {
+        "User-Agent": UA,
+        "Accept": "text/html,application/json,*/*",
+        "Accept-Language": "en-US,en;q=0.9",
+        "Cache-Control": "no-cache",
+    }
     if referer:
         headers["Referer"] = referer
-    try:
-        with urlopen(Request(url, headers=headers), timeout=12) as response:
-            body = response.read(2_000_000).decode("utf-8", "replace")
-            return {"status": response.status, "url": response.geturl(),
-                    "type": response.headers.get("Content-Type", ""), "body": body, "error": ""}
-    except HTTPError as exc:
-        body = exc.read(500_000).decode("utf-8", "replace")
-        return {"status": exc.code, "url": exc.geturl(),
-                "type": exc.headers.get("Content-Type", ""), "body": body, "error": str(exc)}
-    except (URLError, TimeoutError, OSError, HTTPException) as exc:
-        return {"status": 0, "url": url, "type": "", "body": "", "error": str(exc)}
+    last_error = ""
+    for attempt in range(2):
+        try:
+            with urlopen(Request(url, headers=headers), timeout=18) as response:
+                body = response.read(2_000_000).decode("utf-8", "replace")
+                return {"status": response.status, "url": response.geturl(),
+                        "type": response.headers.get("Content-Type", ""), "body": body, "error": ""}
+        except HTTPError as exc:
+            last_error = str(exc)
+            if attempt == 0 and exc.code in (429, 500, 502, 503, 504):
+                retry_after = exc.headers.get("Retry-After", "")
+                wait = min(max(int(retry_after), 1), 3) if retry_after.isdigit() else 1.2
+                time.sleep(wait)
+                continue
+            body = exc.read(500_000).decode("utf-8", "replace")
+            return {"status": exc.code, "url": exc.geturl(),
+                    "type": exc.headers.get("Content-Type", ""), "body": body, "error": last_error}
+        except (URLError, TimeoutError, OSError, HTTPException) as exc:
+            last_error = str(exc)
+            if attempt == 0:
+                time.sleep(0.6)
+                continue
+            return {"status": 0, "url": url, "type": "", "body": "", "error": last_error}
+    return {"status": 0, "url": url, "type": "", "body": "", "error": last_error}
 
 
 def decode_rsc(body):
@@ -275,6 +294,12 @@ def is_content_route(url):
 
 
 def is_direct_media_url(url):
+    parsed = urlsplit(str(url or ""))
+    parsed_host = (parsed.hostname or "").lower()
+    if parsed_host.endswith(".vkuser.net") and parse_qs(parsed.query).get("cmd") == ["videoPlayerCdn"]:
+        return False
+    if parsed_host.endswith(".odycdn.com") and parsed.path.startswith("/api/v3/streams/free/"):
+        return False
     return bool(re.search(r"(?i)\.(?:m3u8|pmp4|mp4|mkv|webm|m4v)(?:$|[?#])", str(url or "")))
 
 
@@ -299,7 +324,7 @@ def is_player(url):
     if parsed_host in ("ok.ru", "m.ok.ru"):
         return bool(re.search(r"/(?:video|videoembed)/\d+", path))
     if host_is_or_subdomain(parsed_host, "odycdn.com"):
-        return "/streams/" in path or "/player/" in path
+        return "/v6/streams/" in path or "/player/" in path
     if host_is_or_subdomain(parsed_host, "rumble.cloud"):
         return "/hls" in path or bool(re.search(r"\.(?:m3u8|mp4)(?:$|[?#])", url, re.I))
     if host_is_or_subdomain(parsed_host, "xianxiaplayer.online"):
