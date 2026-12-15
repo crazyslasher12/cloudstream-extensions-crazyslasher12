@@ -417,7 +417,7 @@ override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(S
     }
    } ?: false
   }
-
+  return found
 }
     /**
      * CloudStream's loadExtractor() may return true when a host is recognised
