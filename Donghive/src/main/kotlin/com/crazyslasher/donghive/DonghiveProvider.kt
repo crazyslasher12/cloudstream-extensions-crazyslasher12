@@ -10,6 +10,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
 import java.net.URLEncoder
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 
 /**
  * Donghive uses a WordPress anime catalogue and episode posts. The episode
@@ -464,10 +467,10 @@ class DonghiveProvider : MainAPI() {
         // Extract independent embed hosts concurrently (bounded to four at once).
         // Results are emitted in page order after resolution so CloudStream callbacks
         // remain serialized and no provider/player is dropped for speed.
-        val resolved = kotlinx.coroutines.coroutineScope {
+        val resolved = coroutineScope {
             val semaphore = kotlinx.coroutines.sync.Semaphore(4)
             val tasks = extractorCandidates.map { (candidate, siteLabel) ->
-                kotlinx.coroutines.async {
+                async {
                     semaphore.acquire()
                     try {
                         val links = mutableListOf<ExtractorLink>()
@@ -494,7 +497,7 @@ class DonghiveProvider : MainAPI() {
                     }
                 }
             }
-            kotlinx.coroutines.awaitAll(*tasks.toTypedArray())
+            tasks.awaitAll()
         }
         for ((emitted, links, subtitles) in resolved) {
             subtitles.forEach(subtitleCallback)
