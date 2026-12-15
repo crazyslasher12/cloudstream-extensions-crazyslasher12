@@ -742,7 +742,7 @@ class Anime4iProvider : MainAPI() {
                             (0 until streams.length()).firstNotNullOfOrNull { index ->
                                 streams.optJSONObject(index)?.optString("url")
                                     ?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
-                                    ?.takeIf { it.contains(".m3u8", true) }
+                                    ?.takeIf { it.contains(".m3u8", true) || Regex("""(?i)\.(?:pmp4|mp4)(?:$|[?#])""").containsMatchIn(it) }
                             }
                         }.orEmpty()
                         val subtitleData = metadata.optJSONObject("subtitles")?.optJSONObject("data")
@@ -771,7 +771,7 @@ class Anime4iProvider : MainAPI() {
                                 source = name,
                                 name = "Dailymotion · Auto",
                                 url = autoUrl,
-                                type = ExtractorLinkType.M3U8
+                                type = if (autoUrl.contains(".m3u8", true)) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
                             ) {
                                 referer = resolvedReferer
                                 this.headers = headers
