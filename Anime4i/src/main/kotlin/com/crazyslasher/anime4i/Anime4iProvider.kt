@@ -465,7 +465,7 @@ class Anime4iProvider : MainAPI() {
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         val pageUrl = fixUrlNull(data) ?: return false
-        val document = app.get(pageUrl, referer = mainUrl).document
+        val document = app.get(pageUrl, referer = mainUrl, timeout = 15).document
         com.crazyslasher.common.SiteSubtitleDiscovery.emitFromHtml(document.html(), pageUrl, subtitleCallback)
         val candidates = linkedSetOf<String>()
         val playerHosts = listOf(
