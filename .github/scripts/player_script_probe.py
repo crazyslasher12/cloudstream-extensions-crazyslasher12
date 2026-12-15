@@ -25,7 +25,7 @@ PLAYER_HOSTS = (
     "filemoon", "streamwish", "streamtape", "vidhide", "vidmoly",
     "filelions", "mp4upload", "dood", "mixdrop", "voe.sx", "streamsb",
     "streamhub", "gdriveplayer", "googlevideo", "uqload", "vidplay",
-    "mycloud", "vidguard", "streamruby", "streamup", "streamvid", "upstream", "odysee.com", "d.tube", "9anime.cx", "bysejikuar.com", "xianxiaplayer.online", "abyssplayer.com", "lplaygo.com", "morencius.com",
+    "mycloud", "vidguard", "streamruby", "streamup", "streamvid", "upstream", "odysee.com", "d.tube", "9anime.cx", "bysejikuar.com", "xianxiaplayer.online", "abyssplayer.com", "lplaygo.com", "morencius.com", "workers.dev",
 )
 SCRIPT_PATH = re.compile(r"(player|video|embed|server|theme|custom|widget|main|ajax)", re.I)
 ENDPOINT = re.compile(
