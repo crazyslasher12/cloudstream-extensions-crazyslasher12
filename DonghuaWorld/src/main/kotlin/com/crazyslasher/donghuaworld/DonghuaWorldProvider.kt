@@ -320,10 +320,24 @@ class DonghuaWorldProvider : MainAPI() {
   val o=linkedSetOf<String>()
   fun inspect(raw:String){
    if(raw.isBlank()) return
-   val cleaned=raw.trim().replace("\\\\/","/").replace("&amp;","&").replace("&#038;","&")
+   val cleaned=raw.trim().replace("\\/","/").replace("&amp;","&").replace("&#038;","&")
    abs(cleaned,b)?.let(o::add)
    Regex("""(?:https?:)?//[^\s"'<>]+""").findAll(cleaned).forEach {
     abs(it.value.trimEnd(')',',',';','\\'),b)?.let(o::add)
+   }
+   // Encoded payloads can contain a whole iframe document rather than a URL.
+   // Parse it so relative src/value/data attributes are recovered as well.
+   runCatching {
+    val embedded=org.jsoup.Jsoup.parse(cleaned,b)
+    embedded.select("iframe[src],iframe[data-src],frame[src],a[href],source[src],video[src],[value],[data-value],[data-em],[data-url],[data-embed],[data-iframe],[data-player]").forEach { node ->
+     listOf("src","data-src","href","value","data-value","data-em","data-url","data-embed","data-iframe","data-player")
+      .map { node.attr(it).trim() }.filter { it.isNotBlank() }.forEach { value ->
+       abs(value,b)?.let(o::add)
+       Regex("""(?:https?:)?//[^\s"'<>]+""").findAll(value).forEach { match ->
+        abs(match.value.trimEnd(')',',',';','\\'),b)?.let(o::add)
+       }
+      }
+    }
    }
   }
   inspect(v)
@@ -342,61 +356,21 @@ class DonghuaWorldProvider : MainAPI() {
   decoded.forEach(::inspect)
   return o
  }
- private suspend fun loadOdyseeLinks(candidate:String,pageUrl:String,callback:(ExtractorLink)->Unit):Boolean {
-  val rawPath=runCatching { URI(candidate).rawPath.orEmpty() }.getOrDefault("")
-  val embedPath=rawPath.substringAfter("/embed/","")
-  if(embedPath.isBlank()) return false
-  val claimPath=runCatching { URLDecoder.decode(embedPath,"UTF-8") }.getOrDefault(embedPath).trim('/')
-  if(!claimPath.startsWith("@") || !claimPath.contains("/")) return false
-  val queryParams=runCatching {
-   URI(candidate).rawQuery.orEmpty().split("&").mapNotNull { part ->
-    val key=part.substringBefore("=");val value=part.substringAfter("=","")
-    if(key.isBlank()) null else URLDecoder.decode(key,"UTF-8") to URLDecoder.decode(value,"UTF-8")
-   }.toMap()
-  }.getOrDefault(emptyMap())
-  val apiParams=JSONObject().put("uri","lbry://$claimPath")
-  listOf("signature","signature_ts","r").forEach { key ->
-   queryParams[key]?.takeIf { it.isNotBlank() }?.let { apiParams.put(key,it) }
-  }
-  val endpoint="https://api.na-backend.odysee.com/api/v1/proxy?m=get"
-  val payload=JSONObject().apply {
-   put("jsonrpc","2.0");put("method","get");put("params",apiParams);put("id",1)
-  }.toString()
-  val apiHeaders=mapOf(
-   "Accept" to "application/json",
-   "User-Agent" to "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36",
-   "Origin" to "https://odysee.com","Referer" to "https://odysee.com/",
-   "X-Requested-With" to "XMLHttpRequest"
+ private suspend fun loadOdyseeLinks(
+  candidate:String,
+  pageUrl:String,
+  subtitleCallback:(SubtitleFile)->Unit,
+  callback:(ExtractorLink)->Unit
+ ):Boolean {
+  // Do not bypass the registered DonghuaWorld-specific ExtractorApi with a
+  // second inline implementation. The old path stopped at a missing
+  // streaming_url and never reached claim/CDN fallback handling.
+  return loadExtractorWithEmission(
+   candidate,
+   referer=pageUrl,
+   subtitleCallback=subtitleCallback,
+   callback=callback
   )
-  var resolved:JSONObject?=null
-  for(attempt in 0 until 2){
-   val response=runCatching {
-    app.post(endpoint,requestBody=payload.toRequestBody("application/json-rpc".toMediaType()),
-     headers=apiHeaders,timeout=12)
-   }.getOrNull()
-   if(response!=null){
-    val parsed=runCatching { JSONObject(response.text) }.getOrNull()
-    resolved=parsed?.optJSONObject("result")?:parsed?.optJSONObject("data")
-    if(resolved!=null) break
-    val retryable=response.code==429 || response.code in 500..599
-    if(!retryable) return false
-    if(attempt<1){
-     val retryAfter=response.headers["Retry-After"]?.toLongOrNull()?.times(1000L)
-     delay((retryAfter?: (750L shl attempt)).coerceIn(500L,1500L))
-    }
-   }else if(attempt<1) delay(500L shl attempt)
-  }
-  val stream=resolved?.optString("streaming_url")?.takeIf {
-   (it.startsWith("https://") || it.startsWith("http://")) &&
-    runCatching { URI(it).host.orEmpty().isNotBlank() }.getOrDefault(false)
-  }?:return false
-  val type=if(stream.contains(".m3u8",true)) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
-  callback(newExtractorLink(name,"Odysee",stream,type){
-   referer=candidate
-   headers=mapOf("Referer" to candidate,"Origin" to "https://odysee.com")
-   quality=Qualities.Unknown.value
-  })
-  return true
  }
  private suspend fun loadDailymotionLinks(
   candidate:String,
@@ -646,13 +620,10 @@ private suspend fun collectNestedPlayerMirrors(
      val isOdysee=m.contains("odysee.com",true)||m.contains("lbry.tv",true)
      val resolved=when {
       isDailymotion -> loadDailymotionLinks(m,u,subtitleCallback,callback)
-      isOdysee -> loadOdyseeLinks(m,u,callback)
+      isOdysee -> loadOdyseeLinks(m,u,subtitleCallback,callback)
       else -> false
      }
      found=resolved||found
-     // The site-specific Odysee resolver is attempted first; the registered
-     // CloudStream extractor remains a fallback if the API response changes.
-     if(!resolved && isOdysee && loadExtractorWithEmission(m,referer=u,subtitleCallback,callback)) found=true
      if(!resolved && !isOdysee && loadExtractorWithEmission(m,referer=u,subtitleCallback,callback)) found=true
     }
    } catch (e: CancellationException) {
