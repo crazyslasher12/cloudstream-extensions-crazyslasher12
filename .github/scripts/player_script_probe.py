@@ -15,6 +15,7 @@ import sys
 import time
 from html import unescape
 from html.parser import HTMLParser
+from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, unquote, urljoin, urlsplit
 from urllib.request import Request, urlopen
@@ -702,8 +703,30 @@ def rumble_hls_count(body):
     return len(streams)
 
 
+def sample_cache_path(provider):
+    slug = re.sub(r"[^a-z0-9]+", "_", provider.lower()).strip("_")
+    return Path("monitor-output") / "pages" / (slug + ".html")
+
+
+def load_sample_page(provider, page_url):
+    cached = sample_cache_path(provider)
+    if cached.is_file():
+        try:
+            return {
+                "status": 200,
+                "url": page_url,
+                "type": "text/html",
+                "body": cached.read_text(encoding="utf-8", errors="replace"),
+                "error": "",
+                "cached": True,
+            }
+        except OSError:
+            pass
+    return get(page_url)
+
+
 def inspect(name, page_url):
-    page = get(page_url)
+    page = load_sample_page(name, page_url)
     result = {
         "provider": name, "page_status": page["status"], "page_final_url": page["url"],
         "external_scripts_checked": 0, "static_ajax_endpoints_checked": 0,
