@@ -355,6 +355,13 @@ class PlayerScriptProbeTests(unittest.TestCase):
             "subtitle_labels": ["English", "Multi"],
         })
 
+    def test_xianxia_post_only_session_refresh_is_not_a_get_player(self):
+        refresh = "https://xianxiaplayer.online/api/v1/embed/a37163da-07a7-4a88-ac66-63b713627e7f/session/refresh"
+        config = "https://xianxiaplayer.online/api/v1/embed/a37163da-07a7-4a88-ac66-63b713627e7f/config?token=abc"
+        self.assertTrue(PROBE.is_xianxia_post_endpoint(refresh))
+        self.assertFalse(PROBE.is_player(refresh))
+        self.assertTrue(PROBE.is_player(config))
+
     def test_rumble_filter_keeps_embeds_and_hls_but_not_video_pages(self):
         self.assertTrue(PROBE.is_player("https://rumble.com/embed/v7hngcm/"))
         self.assertTrue(PROBE.is_player("https://e.rumble.com/~tokenized-player"))
