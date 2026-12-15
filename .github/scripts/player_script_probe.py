@@ -391,7 +391,7 @@ def is_player(url):
         if path in ("", "/", "/cookiepolicy") or path.startswith(("/static/", "/assets/", "/cookiepolicy", "/api/")):
             return False
         return True
-    return bool(re.search(r"\.(?:m3u8|pmp4|mp4|mkv|webm|m4v)(?:$|[?#])", url, re.I))
+    return is_direct_media_url(url)
 
 
 def extract_urls(payload, base, allow_unknown=False):
