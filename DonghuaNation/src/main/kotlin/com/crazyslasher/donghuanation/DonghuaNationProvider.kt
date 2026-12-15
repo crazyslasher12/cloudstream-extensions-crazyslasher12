@@ -525,6 +525,7 @@ override suspend fun loadLinks(
     ): Boolean {
         val watchUrl = absoluteUrl(data) ?: return false
         val doc = app.get(watchUrl, referer = mainUrl).document
+        com.crazyslasher.common.SiteSubtitleDiscovery.emitFromHtml(doc.html(), watchUrl, subtitleCallback)
         // Only use actual visible player buttons. Ignore hidden/config wrapper elements
         // that have no server label; they can create a misleading generic "Auto" entry.
         val buttons = doc.select("button[data-player-config-url], a[data-player-config-url]")

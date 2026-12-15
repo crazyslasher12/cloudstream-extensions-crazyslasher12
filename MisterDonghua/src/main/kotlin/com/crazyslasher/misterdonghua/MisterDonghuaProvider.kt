@@ -486,6 +486,7 @@ override suspend fun loadLinks(
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         val document = app.get(data, referer = mainUrl, timeout = 10).document
+   com.crazyslasher.common.SiteSubtitleDiscovery.emitFromHtml(document.html(), data, subtitleCallback)
 
         // Collect every real mirror advertised by Mister Donghua. Put the site's
         // selected server first, then try its remaining server options in page order.

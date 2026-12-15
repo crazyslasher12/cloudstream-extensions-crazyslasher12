@@ -480,6 +480,7 @@ override suspend fun loadLinks(
     ): Boolean {
         val pageUrl = absoluteUrl(data) ?: return false
         val doc = app.get(pageUrl, referer = mainUrl, timeout = 10).document
+        com.crazyslasher.common.SiteSubtitleDiscovery.emitFromHtml(doc.html(), pageUrl, subtitleCallback)
         val candidates = linkedSetOf<String>()
         var hasLanguageControls = false
 

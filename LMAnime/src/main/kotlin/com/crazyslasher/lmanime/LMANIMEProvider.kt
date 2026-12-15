@@ -304,6 +304,7 @@ override suspend fun loadLinks(
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         val document = app.get(data, referer = mainUrl).document
+   com.crazyslasher.common.SiteSubtitleDiscovery.emitFromHtml(document.html(), data, subtitleCallback)
         var found = false
         val embedUrls = linkedSetOf<String>()
 

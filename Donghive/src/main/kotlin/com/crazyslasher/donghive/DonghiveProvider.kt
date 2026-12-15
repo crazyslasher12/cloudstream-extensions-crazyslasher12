@@ -372,6 +372,7 @@ class DonghiveProvider : MainAPI() {
     ): Boolean {
         val page = abs(data) ?: return false
         val doc = app.get(page, headers = headers).document
+        com.crazyslasher.common.SiteSubtitleDiscovery.emitFromHtml(doc.html(), page, subtitleCallback)
         val candidates = linkedSetOf<String>()
         val candidateLabels = linkedMapOf<String, String>()
 
