@@ -18,6 +18,7 @@ class MisterDonghuaPlugin : BasePlugin() {
         registerExtractorAPI(Odnoklassniki())
         registerExtractorAPI(OkRuExtractor())
         registerExtractorAPI(SiteRumbleExtractor())
+        registerExtractorAPI(LPlayGoExtractor())
         registerMainAPI(MisterDonghuaProvider())
     }
 }
