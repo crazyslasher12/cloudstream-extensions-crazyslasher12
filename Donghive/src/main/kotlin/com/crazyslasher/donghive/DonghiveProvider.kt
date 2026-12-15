@@ -462,6 +462,8 @@ class DonghiveProvider : MainAPI() {
                 } else {
                     extractorCandidates.add(candidate to siteLabel)
                 }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
             } catch (_: Exception) { }
         }
 
