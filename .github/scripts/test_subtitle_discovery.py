@@ -30,6 +30,7 @@ class SiteSubtitleDiscoveryRegressionTests(unittest.TestCase):
         self.assertIn(r'Regex("""\s+""")', self.source)
         self.assertIn("val languageToken = label.substringBefore('?')", self.source)
         self.assertIn("val lower = label.lowercase()", self.source)
+        self.assertIn("rawValues.forEach { raw -> add(raw, label) }", self.source)
         self.assertIn('lower.startsWith("en_")', self.source)
         self.assertIn('lower.contains("chinese")', self.source)
 
