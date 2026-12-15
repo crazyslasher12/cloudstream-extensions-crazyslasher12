@@ -764,6 +764,7 @@ def inspect(name, page_url):
     page = load_sample_page(name, page_url)
     result = {
         "provider": name, "page_status": page["status"], "page_final_url": page["url"],
+        "page_cached": page.get("cached", False),
         "external_scripts_checked": 0, "static_ajax_endpoints_checked": 0,
         "candidate_players": [], "player_probes": [], "nested_player_candidates": [], "xianxia_config_results": [], "warnings": [],
         "control_labels": [], "control_details": [], "mirror_pages_followed": [], "mirror_page_results": [], "player_config_routes_followed": [], "player_config_results": [], "external_script_paths": [],
