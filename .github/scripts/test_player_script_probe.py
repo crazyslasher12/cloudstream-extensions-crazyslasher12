@@ -180,7 +180,9 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertTrue(PROBE.should_warn_player({
             "host": "www.dailymotion.com",
             "dead_player_message": False,
+            "metadata_status": 200,
             "hls_auto_count": 0,
+            "progressive_auto_count": 0,
         }))
         self.assertTrue(PROBE.should_warn_player({
             "host": "geo.dailymotion.com",
