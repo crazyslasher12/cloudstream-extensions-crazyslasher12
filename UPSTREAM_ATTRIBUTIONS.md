@@ -23,12 +23,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
-## AnimeCube provider
-
-The AnimeCube implementation was informed by the public AnimeCube provider in
-[sandeep1027/cloudstream-extend-plugins](https://github.com/sandeep1027/cloudstream-extend-plugins).
-That project's README credits the original community scraper authors. This
-repository does not assert a separate license for that upstream Kotlin source;
-the integration here is independently adapted to this project's CloudStream
-API, shared resolver conventions, and build setup.

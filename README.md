@@ -8,7 +8,7 @@ A single CloudStream repository for donghua providers maintained by **crazyslash
 
 ## Native plugins
 
-DonghuaNation · Mister Donghua · LMAnime · ChineseAnime · DonghuaZone · DonghuaWorld · NarulDonghua · ChineseAnimeTV · MyDonghua · Anime4i · XiaoBhai Donghua · AnimeCube · Donghive.
+DonghuaNation · Mister Donghua · LMAnime · ChineseAnime · DonghuaZone · DonghuaWorld · NarulDonghua · ChineseAnimeTV · MyDonghua · Anime4i · XiaoBhai Donghua · Donghive.
 
 ## Player recovery standard
 
@@ -19,4 +19,4 @@ GitHub Actions builds native modules and publishes the CloudStream repository in
 
 ## Upstream attributions
 
-See [UPSTREAM_ATTRIBUTIONS.md](UPSTREAM_ATTRIBUTIONS.md) for the Donghive MIT notice and AnimeCube implementation references.
+See [UPSTREAM_ATTRIBUTIONS.md](UPSTREAM_ATTRIBUTIONS.md) for upstream attribution notices.
