@@ -136,6 +136,24 @@ class ChineseAnimeProvider : MainAPI() {
 
     override suspend fun quickSearch(query: String): List<SearchResponse> = search(query)
 
+    // Preserve the source site's bundled episode ranges in CloudStream's display name.
+    // The numeric episode index remains the first episode in the bundle for sorting.
+    private fun episodeDisplayName(url: String, label: String): String {
+        val rangePattern = Regex(
+            "(?i)(?:episode|ep)[^0-9]*(\\d+)\\s*(?:-|–|—|~|to)\\s*(\\d+)"
+        )
+        val labelRange = rangePattern.find(label)
+        val urlRange = Regex("(?i)-episode-(\\d+)(?:-|~|to)(\\d+)").find(url)
+        val range = labelRange ?: urlRange
+        if (range != null) {
+            val start = range.groupValues[1].toIntOrNull()
+            val end = range.groupValues[2].toIntOrNull()
+            if (start != null && end != null && end >= start) return "Episodes $start–$end"
+        }
+        val number = episodeNumber(url, label)
+        return number?.let { "Episode $it" } ?: "Episode"
+    }
+
     private fun episodeNumber(url: String, label: String): Int? =
         Regex("(?i)(?:episode|ep)[^0-9]*(\\d+)").find(label)?.groupValues?.get(1)?.toIntOrNull()
             ?: Regex("(?i)-episode-(\\d+)").find(url)?.groupValues?.get(1)?.toIntOrNull()
@@ -194,7 +212,7 @@ class ChineseAnimeProvider : MainAPI() {
             val number = episodeNumber(href, label)
                 ?: numberText?.substringBefore(" ")?.toIntOrNull()
             newEpisode(href) {
-                name = number?.let { "Episode $it" } ?: "Episode"
+                name = episodeDisplayName(href, label)
                 episode = number
             }
         }.distinctBy { it.data }
@@ -257,7 +275,7 @@ class ChineseAnimeProvider : MainAPI() {
             if (isEpisode) {
                 val number = episodeNumber(url, heading)
                 listOf(newEpisode(url) {
-                    name = number?.let { "Episode $it" } ?: "Episode"
+                    name = episodeDisplayName(url, heading)
                     episode = number
                 })
             } else {
