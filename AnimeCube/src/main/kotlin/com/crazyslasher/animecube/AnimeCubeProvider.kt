@@ -359,7 +359,7 @@ class AnimeCubeProvider : MainAPI() {
             val raw = source.optString(key).trim()
             if (raw.isBlank() || raw == "null") continue
             val normalized = raw.replace("\\/", "/").replace("&amp;", "&")
-            Regex("""https?://[^\\s"'<>]+""").findAll(normalized).forEach { match ->
+            Regex("""https?://[^\s"'<>]+""").findAll(normalized).forEach { match ->
                 candidates.add(match.value.trimEnd(')', ',', ';'))
             }
             if (normalized.startsWith("/") || normalized.startsWith("//")) {
@@ -385,8 +385,8 @@ class AnimeCubeProvider : MainAPI() {
         var found = false
         for (candidate in sourceUrlCandidates(source, episodePage)) {
             val type = when {
-                Regex("""\\.m3u8(?:$|[?#])""", RegexOption.IGNORE_CASE).containsMatchIn(candidate) -> ExtractorLinkType.M3U8
-                Regex("""\\.(?:mp4|mkv|webm)(?:$|[?#])""", RegexOption.IGNORE_CASE).containsMatchIn(candidate) -> ExtractorLinkType.VIDEO
+                Regex("""\.m3u8(?:$|[?#])""", RegexOption.IGNORE_CASE).containsMatchIn(candidate) -> ExtractorLinkType.M3U8
+                Regex("""\.(?:mp4|mkv|webm)(?:$|[?#])""", RegexOption.IGNORE_CASE).containsMatchIn(candidate) -> ExtractorLinkType.VIDEO
                 else -> null
             }
             if (type != null) {
