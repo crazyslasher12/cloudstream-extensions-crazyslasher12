@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Daily, conservative health monitor for the CloudStream source providers.
-
-This detects outages, redirects/rebrands, and catalogue/player-page structural
-changes. It deliberately does not rewrite provider code or publish a guessed
-base URL: a redirect can be temporary, regional, or anti-bot related.
-"""
+"""Daily, conservative health monitor for the CloudStream source providers."""
 from __future__ import annotations
 import hashlib, json, os, re, sys, time
 from datetime import datetime, timezone
@@ -18,6 +13,7 @@ SOURCES = [
     {"name":"ChineseAnime","home":"https://chineseanime.in/","sample":"https://chineseanime.in/2026/12/10/jade-dynasty-season-4-episode-19-multiple-subtitle/"},
     {"name":"ChineseAnimeTV","home":"https://chineseanimetv.com/","sample":"https://chineseanimetv.com/watch/a-good-day-to-ascend-episode-24"},
     {"name":"DonghuaNation","home":"https://donghuanation.com/","sample":"https://donghuanation.com/watch/martial-universe-season-7-episode-5"},
+    {"name":"DonghuaStream","home":"https://donghuastream.com/","sample":"https://donghuastream.com/beyond-times-gaze-episode-47-multiple-subtitles/"},
     {"name":"DonghuaWorld","home":"https://donghuaworld.live/","sample":"https://donghuaworld.live/beyond-times-gaze-episode-52/"},
     {"name":"DonghuaZone","home":"https://www.donghuazone.com/","sample":"https://www.donghuazone.com/2026/09/battle-through-heavens-season-5-episode_0199801964.html"},
     {"name":"LMAnime","home":"https://lmanime.com/","sample":"https://lmanime.com/jade-dynasty-episode-96/"},
@@ -27,8 +23,8 @@ SOURCES = [
     {"name":"XiaoBhai","home":"https://xiaobhaidonghua.com/","sample":"https://xiaobhaidonghua.com/martial-master-episode-717-subtitle-multi/"},
 ]
 UA = "Mozilla/5.0 (compatible; CloudStreamSourceHealth/1.0; +https://github.com/crazyslasher12/cloudstream-extensions-crazyslasher12)"
-PLAYER = re.compile(r"dailymotion|rumble|youtube|ok\.ru|vidhide|streamwish|mp4upload|streamtape|odysee|xianxia|myplayer|player-config|megaplay|gogoanime|gogoplay|gogo|embed", re.I)
-CATALOGUE = re.compile(r"/(?:anime|watch|category|series|donghua)/|episode[-_/]?\d+|/20\d{2}/\d{1,2}/", re.I)
+PLAYER = re.compile(r"dailymotion|rumble|youtube|ok\\.ru|vidhide|streamwish|mp4upload|streamtape|odysee|xianxia|myplayer|player-config|megaplay|gogoanime|gogoplay|gogo|embed|dark.?player", re.I)
+CATALOGUE = re.compile(r"/(?:anime|watch|category|series|donghua)/|episode[-_/]?\\d+|/20\\d{2}/\\d{1,2}/", re.I)
 
 class Probe(HTMLParser):
     def __init__(self):
@@ -72,7 +68,6 @@ def inspect(source):
     links=[x for x in hp.hrefs if CATALOGUE.search(x)]
     embeds=[x for x in sp.embeds if PLAYER.search(x)]
     title=" ".join(hp.title_text)[:160]
-    canonical_home=re.sub(r"/+$","",home["final_url"].split("?")[0])
     record={
         "name":source["name"],"home_status":home["status"],"home_final":home["final_url"],
         "sample_status":sample["status"],"sample_final":sample["final_url"],
@@ -81,12 +76,9 @@ def inspect(source):
         "redirected":(url_host(source["home"]) != url_host(home["final_url"])),
         "home_error":home["error"],"sample_error":sample["error"]
     }
-    if home["status"]==200 and len(home["body"])>=1000:
-        record["state"]="HEALTHY"
-    elif home["status"] in (403,429,503) or home["status"]==0:
-        record["state"]="DEGRADED"
-    else:
-        record["state"]="BROKEN"
+    if home["status"]==200 and len(home["body"])>=1000: record["state"]="HEALTHY"
+    elif home["status"] in (403,429,503) or home["status"]==0: record["state"]="DEGRADED"
+    else: record["state"]="BROKEN"
     if sample["status"] in (403,429,503,0): record["sample_state"]="INCONCLUSIVE"
     elif sample["status"]==200: record["sample_state"]="RESPONDING"
     else: record["sample_state"]="ROUTE_CHANGED"
@@ -97,19 +89,17 @@ def url_host(url):
     return (urlparse(url).hostname or "").lower()
 
 def main():
-    if len(SOURCES) != 11 or len({source["name"] for source in SOURCES}) != len(SOURCES):
-        raise RuntimeError("Source monitor must cover all 11 umbrella providers exactly once; update SOURCES when providers are added or renamed.")
+    if len(SOURCES) != 12 or len({source["name"] for source in SOURCES}) != len(SOURCES):
+        raise RuntimeError("Source monitor must cover all 12 umbrella providers exactly once; update SOURCES when providers are added or renamed.")
     os.makedirs("monitor-output",exist_ok=True)
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        results=list(pool.map(inspect,SOURCES))
+    with ThreadPoolExecutor(max_workers=8) as pool: results=list(pool.map(inspect,SOURCES))
     snapshot={"checked_at":datetime.now(timezone.utc).isoformat(),"providers":results}
     with open("monitor-output/current.json","w") as f: json.dump(snapshot,f,indent=2)
     previous=os.environ.get("PREVIOUS_SNAPSHOT","")
     changes=[]
     if previous and os.path.isfile(previous):
         try:
-            old=json.load(open(previous))
-            oldmap={p["name"]:p for p in old.get("providers",[])}
+            old=json.load(open(previous)); oldmap={p["name"]:p for p in old.get("providers",[])}
             for p in results:
                 q=oldmap.get(p["name"])
                 if q and q.get("home_final")!=p["home_final"]:
@@ -128,8 +118,7 @@ def main():
            "|---|---:|---:|---:|---:|---|"]
     for p in results:
         lines.append(f'| {p["name"]} | {p["home_status"]} | {p["sample_status"]} ({p["sample_state"]}) | {p["catalogue_link_count"]} | {p["player_embed_count"]} | {p["state"]} |')
-    lines += ["","## Redirect / baseline changes"]
-    lines += [f"- {x}" for x in changes] or ["- None detected."]
+    lines += ["","## Redirect / baseline changes"] + [f"- {x}" for x in changes] or ["- None detected."]
     lines += ["","## Notes"]
     for p in results:
         if p["redirected"]: lines.append(f'- {p["name"]}: redirected to {p["home_final"]}; review before changing provider base URL.')
@@ -137,7 +126,6 @@ def main():
         if p["sample_state"]=="ROUTE_CHANGED": lines.append(f'- {p["name"]}: sample route returned HTTP {p["sample_status"]}; sample route may have moved.')
     with open("monitor-output/report.md","w") as f: f.write("\n".join(lines)+"\n")
     print("\n".join(lines))
-    # 403/rate limiting/network timeouts are inconclusive, not proof of parser breakage.
     sys.exit(1 if hard or review_changes else 0)
 
 if __name__=="__main__": main()
