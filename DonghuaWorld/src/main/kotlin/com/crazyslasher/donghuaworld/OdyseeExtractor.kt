@@ -145,7 +145,7 @@ class OdyseeExtractor(override val mainUrl: String = "https://odysee.com") : Ext
             ExtractorLinkType.VIDEO
         }
         val playerReferer = "https://odysee.com/"
-        callback(newExtractorLink(name, "Dark Player", stream, type) {
+        callback(newExtractorLink(name, "Odysee", stream, type) {
             this.referer = playerReferer
             headers = mapOf(
                 "Referer" to playerReferer,
