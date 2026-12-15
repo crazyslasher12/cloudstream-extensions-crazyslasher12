@@ -123,6 +123,10 @@ class PlayerScriptProbeTests(unittest.TestCase):
                     self.assertIn("/api/anime-sources-versions", source)
                     self.assertIn("dailymotionLinks(", source)
                     self.assertIn("rumbleLinks(", source)
+                    self.assertIn("sourceUrlCandidates(", source)
+                    self.assertIn("genericSourceLinks(", source)
+                    self.assertIn("CloudStreamLinkResolver.loadExtractorWithEmission", source)
+                    self.assertIn("if (links.isEmpty())", source)
                 else:
                     self.assertIn("CloudStreamLinkResolver.loadExtractorWithEmission", source)
 
