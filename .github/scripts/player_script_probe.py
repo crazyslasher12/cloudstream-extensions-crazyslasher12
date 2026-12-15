@@ -54,6 +54,7 @@ class PageProbe(HTMLParser):
         super().__init__()
         self.script_urls = []
         self.script_bodies = []
+        self.anchor_links = []
         self.payloads = []
         self.media_payloads = []
         self.controls = []
@@ -63,6 +64,8 @@ class PageProbe(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         values = dict(attrs)
+        if tag == "a" and values.get("href"):
+            self.anchor_links.append(values["href"])
         if tag == "script":
             self._script = True
             self._current_script = []
@@ -115,6 +118,27 @@ def get(url, referer=None):
                 "type": exc.headers.get("Content-Type", ""), "body": body, "error": str(exc)}
     except (URLError, TimeoutError, OSError, HTTPException) as exc:
         return {"status": 0, "url": url, "type": "", "body": "", "error": str(exc)}
+
+
+def decode_rsc(body):
+    chunks = []
+    for match in re.finditer(r'self\\.__next_f\\.push\\(\\[1,"(.*?)"\\]\\)', body, re.S):
+        try:
+            chunks.append(json.loads('"' + match.group(1) + '"'))
+        except (ValueError, TypeError):
+            continue
+    return "\\n".join(chunks)
+
+
+def rsc_hints(body, terms):
+    text = decode_rsc(body)
+    snippets = []
+    for term in terms:
+        match = re.search(term, text, re.I)
+        if match:
+            snippets.append(text[max(0, match.start() - 180):match.start() + 620])
+    api_paths = sorted(set(re.findall(r"""["'](/api/[^"'\\s]+)""", text)))
+    return {"api_paths": api_paths[:80], "snippets": snippets[:20]}
 
 
 def host(url):
@@ -514,7 +538,7 @@ def inspect(name, page_url):
     probe.feed(page["body"])
     base_url = page["url"] or page_url
     internal_links = set()
-    for payload in probe.payloads:
+    for payload in probe.anchor_links:
         raw = unescape(str(payload)).strip()
         if not raw or raw.startswith(("javascript:", "mailto:", "data:", "#")):
             continue
@@ -584,7 +608,7 @@ def inspect(name, page_url):
             title_parser = PageProbe()
             title_parser.feed(title_response["body"])
             title_links = set()
-            for payload in title_parser.payloads:
+            for payload in title_parser.anchor_links:
                 raw = unescape(str(payload)).strip()
                 if not raw or raw.startswith(("javascript:", "mailto:", "data:", "#")):
                     continue
@@ -601,8 +625,41 @@ def inspect(name, page_url):
                     url for url in title_links if urlsplit(url).path.startswith("/watch/")
                 )[:40],
                 "internal_links": sorted(title_links)[:60],
+                "rsc": rsc_hints(
+                    title_response["body"],
+                    ("episode", "watch", "season", "source", "player", "video", "tab", "id")
+                ),
             })
         result["animecube_title_probes"] = title_probes
+        catalog_response = get(origin + "/catalog", base_url)
+        catalog_parser = PageProbe()
+        catalog_parser.feed(catalog_response["body"])
+        catalog_links = set()
+        for href in catalog_parser.anchor_links:
+            raw = unescape(str(href)).strip()
+            if not raw or raw.startswith(("javascript:", "mailto:", "data:", "#")):
+                continue
+            absolute = urljoin(catalog_response["url"], raw)
+            if host(absolute) == host(origin) and urlsplit(absolute).scheme in ("http", "https"):
+                catalog_links.add(absolute)
+        catalog_title = re.search(r"(?is)<title[^>]*>(.*?)</title>", catalog_response["body"])
+        result["animecube_catalog_probe"] = {
+            "status": catalog_response["status"],
+            "final_url": catalog_response["url"],
+            "title": unescape(catalog_title.group(1)).strip() if catalog_title else "",
+            "title_routes": sorted(
+                url for url in catalog_links if urlsplit(url).path.startswith("/title/")
+            )[:100],
+            "internal_links": sorted(catalog_links)[:120],
+            "rsc": rsc_hints(
+                catalog_response["body"],
+                ("catalog", "title", "anime", "recent", "updated", "search", "id", "slug")
+            ),
+        }
+        result["animecube_watch_rsc"] = rsc_hints(
+            page["body"],
+            ("player", "embed", "source", "video", "m3u8", "iframe", "episode", "token", "api")
+        )
     result["control_labels"] = [item["label"] for item in probe.controls if item["label"]]
     result["control_details"] = [
         {
