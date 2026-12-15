@@ -725,7 +725,7 @@ private suspend fun collectNestedPlayerMirrors(
   ){ m,subtitles,links ->
    try {
     val directType=when{
-     Regex("""\\.(?:m3u8|mp4)(?:$|[?#])""",RegexOption.IGNORE_CASE).containsMatchIn(m) ->
+     Regex("""\.(?:m3u8|mp4)(?:$|[?#])""",RegexOption.IGNORE_CASE).containsMatchIn(m) ->
       if(m.contains(".m3u8",true)) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
      else -> null
     }
