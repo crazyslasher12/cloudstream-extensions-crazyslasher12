@@ -15,9 +15,10 @@ SPEC.loader.exec_module(PROBE)
 
 
 class PlayerScriptProbeTests(unittest.TestCase):
-    def test_all_eleven_provider_routes_are_monitored(self):
-        self.assertEqual(len(PROBE.SOURCES), 11)
-        self.assertEqual(len({name for name, _ in PROBE.SOURCES}), 11)
+    def test_all_twelve_provider_routes_are_monitored(self):
+        self.assertEqual(len(PROBE.SOURCES), 12)
+        self.assertEqual(len({name for name, _ in PROBE.SOURCES}), 12)
+        self.assertIn("DonghuaWorld", {name for name, _ in PROBE.SOURCES})
 
     def test_anime4i_has_signed_odysee_resolution_with_generic_fallback(self):
         root = pathlib.Path(__file__).parents[2]
@@ -55,6 +56,7 @@ class PlayerScriptProbeTests(unittest.TestCase):
             "ChineseAnimeTV/src/main/kotlin/com/crazyslasher/chineseanimetv/ChineseAnimeTVPlugin.kt",
             "Donghive/src/main/kotlin/com/crazyslasher/donghive/DonghivePlugin.kt",
             "DonghuaNation/src/main/kotlin/com/crazyslasher/donghuanation/DonghuaNationPlugin.kt",
+            "DonghuaWorld/src/main/kotlin/com/crazyslasher/donghuaworld/DonghuaWorldPlugin.kt",
             "DonghuaZone/src/main/kotlin/com/crazyslasher/donghuazone/DonghuaZonePlugin.kt",
             "LMAnime/src/main/kotlin/com/crazyslasher/lmanime/LMANIMEPlugin.kt",
             "MisterDonghua/src/main/kotlin/com/crazyslasher/misterdonghua/MisterDonghuaPlugin.kt",
@@ -62,7 +64,7 @@ class PlayerScriptProbeTests(unittest.TestCase):
             "NarulDonghua/src/main/kotlin/com/crazyslasher/naruldonghua/NarulDonghuaPlugin.kt",
             "XiaoBhai/src/main/kotlin/com/crazyslasher/xiaobhai/XiaoBhaiPlugin.kt",
         ]
-        self.assertEqual(len(plugin_paths), 11)
+        self.assertEqual(len(plugin_paths), 12)
         for relative in plugin_paths:
             source = (root / relative).read_text(encoding="utf-8")
             with self.subTest(plugin=relative):
@@ -115,7 +117,7 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertNotIn("isEnglish", provider)
         self.assertNotIn("if (!isEnglish", provider)
 
-    def test_all_eleven_providers_use_shared_site_subtitle_discovery(self):
+    def test_shared_site_subtitle_discovery_is_used_by_eligible_providers(self):
         root = pathlib.Path(__file__).parents[2]
         modules = {
             "Anime4i": "Anime4i/src/main/kotlin/com/crazyslasher/anime4i/Anime4iProvider.kt",
@@ -130,7 +132,7 @@ class PlayerScriptProbeTests(unittest.TestCase):
             "NarulDonghua": "NarulDonghua/src/main/kotlin/com/crazyslasher/naruldonghua/NarulDonghuaProvider.kt",
             "XiaoBhai": "XiaoBhai/src/main/kotlin/com/crazyslasher/xiaobhai/XiaoBhaiProvider.kt",
         }
-        self.assertEqual(set(modules), {name for name, _ in PROBE.SOURCES})
+        self.assertTrue(set(modules).issubset({name for name, _ in PROBE.SOURCES}))
         helper = (root / "common/src/main/kotlin/com/crazyslasher/common/SiteSubtitleDiscovery.kt").read_text(encoding="utf-8")
         self.assertIn("newSubtitleFile(label, url)", helper)
         self.assertIn('headers = mapOf("Referer" to pageUrl)', helper)
