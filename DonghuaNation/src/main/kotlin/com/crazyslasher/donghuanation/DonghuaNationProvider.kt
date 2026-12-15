@@ -532,79 +532,74 @@ override suspend fun loadLinks(
             .filter { !it.isPlayerNoise() && it.text().trim().isNotBlank() }
             .distinctBy { it.attr("data-player-config-url") }
 
-        var found = false
         val orderedButtons = buttons.sortedBy { button ->
             if (button.text().contains("dailymotion", true)) 2 else 0
         }
-        for (button in orderedButtons) {
-            val configUrl = absoluteUrl(button.attr("data-player-config-url"), watchUrl) ?: continue
+        val serverEntries = orderedButtons.mapNotNull { button ->
+            val configUrl = absoluteUrl(button.attr("data-player-config-url"), watchUrl) ?: return@mapNotNull null
             val serverName = button.text().trim()
-            if (serverName.isBlank()) continue
-
+            if (serverName.isBlank()) null else configUrl to serverName
+        }
+        val serverNames = serverEntries.toMap()
+        val found = com.crazyslasher.common.CloudStreamLinkResolver.resolveCandidatesBounded(
+            serverEntries.map { it.first },
+            subtitleCallback,
+            callback,
+            maxConcurrent = 4
+        ) { configUrl, subtitles, links ->
             try {
+                val serverName = serverNames[configUrl].orEmpty()
                 val configText = app.get(
                     configUrl,
                     headers = mapOf("Accept" to "application/json"),
                     referer = watchUrl
                 ).text
                 val config = JSONObject(configText)
-                if (!config.optBoolean("ok", true)) continue
-
-                when (config.optString("provider")) {
-                    "dailymotion" -> {
-                        if (loadDailymotion(config, serverName, watchUrl, subtitleCallback, callback)) {
-                            found = true
-                        }
-                    }
-
+                if (!config.optBoolean("ok", true)) {
+                    false
+                } else when (config.optString("provider")) {
+                    "dailymotion" -> loadDailymotion(config, serverName, watchUrl, subtitles, links)
                     else -> {
                         val rawEmbed = config.optString("embed_url").trim()
-                        if (rawEmbed.isBlank()) continue
-                        val embedUrl = decodeEmbedUrl(rawEmbed, configUrl) ?: continue
-
-                        when {
+                        val embedUrl = if (rawEmbed.isBlank()) null else decodeEmbedUrl(rawEmbed, configUrl)
+                        if (embedUrl.isNullOrBlank()) {
+                            false
+                        } else when {
                             embedUrl.contains("xianxiaplayer.online", true) -> {
                                 val direct = loadMyplayer(
-                                    embedUrl,
-                                    serverName,
-                                    watchUrl,
-                                    subtitleCallback,
-                                    callback
+                                    embedUrl, serverName, watchUrl, subtitles, links
                                 )
-                                val native = if (!direct) loadExtractorWithEmission(
+                                direct || loadExtractorWithEmission(
                                     embedUrl,
                                     referer = watchUrl,
-                                    subtitleCallback,
-                                    callback
-                                ) else false
-                                if (direct || native) found = true
+                                    subtitleCallback = subtitles,
+                                    callback = links
+                                )
                             }
                             embedUrl.contains("rumble.com/embed/", true) -> {
-                                val direct = loadRumbleLinks(embedUrl, callback)
-                                val native = loadExtractorWithEmission(
+                                val direct = loadRumbleLinks(embedUrl, links)
+                                direct || loadExtractorWithEmission(
                                     embedUrl,
                                     referer = watchUrl,
-                                    subtitleCallback,
-                                    callback
+                                    subtitleCallback = subtitles,
+                                    callback = links
                                 )
-                                if (direct || native) found = true
                             }
-                            else -> {
-                                if (loadExtractorWithEmission(
-                                    embedUrl,
-                                    referer = watchUrl,
-                                    subtitleCallback,
-                                    callback
-                                )) found = true
-                            }
+                            else -> loadExtractorWithEmission(
+                                embedUrl,
+                                referer = watchUrl,
+                                subtitleCallback = subtitles,
+                                callback = links
+                            )
                         }
                     }
                 }
             } catch (_: Exception) {
-                // One unavailable mirror must not prevent other server buttons from loading.
+                // One unavailable config or mirror must not block the remaining server buttons.
+                false
             }
         }
-        return found
+
     }
     /**
      * CloudStream's loadExtractor() may return true when a host is recognised
