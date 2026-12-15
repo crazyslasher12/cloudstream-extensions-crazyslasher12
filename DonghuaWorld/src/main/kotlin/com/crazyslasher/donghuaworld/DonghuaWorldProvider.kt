@@ -359,17 +359,23 @@ class DonghuaWorldProvider : MainAPI() {
  private suspend fun loadOdyseeLinks(
   candidate:String,
   pageUrl:String,
+  linkLabel:String,
   subtitleCallback:(SubtitleFile)->Unit,
   callback:(ExtractorLink)->Unit
  ):Boolean {
-  // Do not bypass the registered DonghuaWorld-specific ExtractorApi with a
-  // second inline implementation. The old path stopped at a missing
-  // streaming_url and never reached claim/CDN fallback handling.
+  // Resolve the Odysee-backed iframe while preserving the server name
+  // selected on the DonghuaWorld page (for example Dark Player or Magaplay).
   return loadExtractorWithEmission(
    candidate,
    referer=pageUrl,
    subtitleCallback=subtitleCallback,
-   callback=callback
+   callback={ link ->
+    callback(newExtractorLink(name,linkLabel,link.url,link.type) {
+     referer=link.referer
+     headers=link.headers
+     quality=link.quality
+    })
+   }
   )
  }
  private suspend fun loadDailymotionLinks(
@@ -496,6 +502,7 @@ private suspend fun collectNestedPlayerMirrors(
   }.getOrNull() ?: return false
   val d=pageResponse.document
   val mirrors=linkedSetOf<String>()
+  val mirrorLabels=linkedMapOf<String,String>()
   // Donghua World exposes several independent server choices (DM Player,
   // Dark Server and AV Player). Some theme versions store the embed payload
   // in data-em or select-option values instead of a visible iframe.
@@ -520,8 +527,16 @@ private suspend fun collectNestedPlayerMirrors(
    val relevant=e.tagName() in listOf("iframe","video","source","option") || inServerMenu ||
     listOf("server","dailymotion","ok.ru","rumble","gdrive","player","dark","av","odysee","lbry").any { label.contains(it) } ||
     isOdyseeTarget || playerAttrs.any { e.hasAttr(it) }
+   val playerLabel=e.text().trim().ifBlank { e.attr("title").trim() }
+    .ifBlank { e.attr("aria-label").trim() }
    if(relevant)listOf("src","data-src","data-url","data-embed","data-hash","data-em","data-link","data-iframe","data-video","data-server","data-embed-url","data-player","data-host","href","onclick","value")
-    .map { e.attr(it) }.filter { it.isNotBlank() }.forEach { mirrors.addAll(findUrls(it,u)) }
+    .map { e.attr(it) }.filter { it.isNotBlank() }.forEach { raw ->
+     findUrls(raw,u).forEach { candidate ->
+      mirrors.add(candidate)
+      if(e.tagName()=="option" && playerLabel.length in 2..60)
+       mirrorLabels.putIfAbsent(candidate,playerLabel)
+     }
+    }
   }
   d.select("script").forEach { script ->
    val scriptText=script.data().ifBlank { script.html() }.replace("\\/","/").replace("&amp;","&")
@@ -620,7 +635,7 @@ private suspend fun collectNestedPlayerMirrors(
      val isOdysee=m.contains("odysee.com",true)||m.contains("lbry.tv",true)
      val resolved=when {
       isDailymotion -> loadDailymotionLinks(m,u,subtitleCallback,callback)
-      isOdysee -> loadOdyseeLinks(m,u,subtitleCallback,callback)
+      isOdysee -> loadOdyseeLinks(m,u,mirrorLabels[m] ?: "Dark Player",subtitleCallback,callback)
       else -> false
      }
      found=resolved||found
