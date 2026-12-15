@@ -5,6 +5,7 @@ import com.lagradost.cloudstream3.utils.*
 import org.json.JSONObject
 import java.net.URI
 import java.net.URLEncoder
+import okhttp3.Interceptor
 
 /**
  * AnimeCube's catalogue and playback are powered by its Next.js RSC payload
@@ -183,6 +184,17 @@ class AnimeCubeProvider : MainAPI() {
             plot = "Donghua (Chinese animation) — subtitled."
         }
     }
+
+    override fun getVideoInterceptor(extractorLink: ExtractorLink): Interceptor? =
+        Interceptor { chain ->
+            val request = chain.request().newBuilder()
+                .apply {
+                    extractorLink.referer.takeIf { it.isNotBlank() }?.let { header("Referer", it) }
+                    extractorLink.headers.forEach { (headerName, headerValue) -> header(headerName, headerValue) }
+                }
+                .build()
+            chain.proceed(request)
+        }
 
     override suspend fun loadLinks(
         data: String,
