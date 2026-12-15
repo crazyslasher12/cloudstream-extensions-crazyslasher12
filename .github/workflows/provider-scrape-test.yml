@@ -1,0 +1,91 @@
+name: Provider scrape and player diagnostics
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/scripts/player_script_probe.py'
+      - '.github/scripts/source_monitor.py'
+      - '.github/scripts/test_catalogue_regressions.py'
+      - '.github/workflows/provider-scrape-test.yml'
+      - '*/src/main/kotlin/**'
+      - '*/build.gradle.kts'
+  schedule:
+    - cron: '23 8 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: provider-scrape-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  provider-audit:
+    name: Scrape all provider pages and inspect player paths
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out umbrella
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Verify every native provider has a live probe fixture
+        run: |
+          python3 - <<'PY'
+          import ast
+          from pathlib import Path
+
+          root = Path(".")
+          script = ast.parse((root / ".github/scripts/player_script_probe.py").read_text())
+          sources = next(
+              ast.literal_eval(node.value)
+              for node in script.body
+              if isinstance(node, (ast.Assign, ast.AnnAssign))
+              and any(
+                  isinstance(target, ast.Name) and target.id == "SOURCES"
+                  for target in (node.targets if isinstance(node, ast.Assign) else [node.target])
+              )
+          )
+          probed = {item[0] for item in sources}
+          modules = {
+              path.parent.name
+              for path in root.glob("*/build.gradle.kts")
+          }
+          missing = sorted(modules - probed)
+          stale = sorted(probed - modules)
+          print(f"Native modules: {len(modules)}; live probe fixtures: {len(probed)}")
+          if missing or stale or len(modules) != 11:
+              raise SystemExit(f"Provider fixture mismatch. Missing={missing}; stale={stale}; modules={sorted(modules)}")
+          print("PASS: every native provider has exactly one live scrape fixture.")
+          PY
+
+      - name: Run catalogue regression fixtures
+        run: python3 .github/scripts/test_catalogue_regressions.py
+
+      - name: Scrape every provider episode page and inspect player candidates
+        run: |
+          set -o pipefail
+          python3 .github/scripts/player_script_probe.py | tee player-probe-console.txt
+
+      - name: Upload provider scrape report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: provider-scrape-report-${{ github.run_number }}
+          path: |
+            player-probe-output.json
+            player-probe-console.txt
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: State diagnostic limits
+        if: always()
+        run: |
+          echo "This audit checks live source pages, server/player controls, wrapper pages, and observable media metadata."
+          echo "It does not execute the Kotlin providers inside CloudStream and cannot certify Android playback, audio sync, or subtitle rendering."
