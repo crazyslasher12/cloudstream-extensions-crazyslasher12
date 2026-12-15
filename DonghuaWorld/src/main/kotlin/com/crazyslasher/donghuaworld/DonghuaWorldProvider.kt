@@ -335,7 +335,7 @@ class DonghuaWorldProvider : MainAPI() {
   val claimPath=runCatching { URLDecoder.decode(embedPath.replace("+","%2B"),"UTF-8") }
    .getOrDefault(embedPath).trim('/')
   if(!claimPath.startsWith("@") || !claimPath.contains("/")) return false
-  val claimUri="lbry://${claimPath.replace(':','#')}"
+  val claimUri="lbry://$claimPath"
   // The site's iframe handoff can be signed. Preserve the signature tuple
   // when converting /embed/<claim> into the SDK get() request; otherwise
   // the embed URL is discovered correctly but its authenticated claim is lost.
