@@ -173,6 +173,7 @@ class LPlayGoExtractor : ExtractorApi() {
         }
         val parsed = runCatching { URI(absolute) }.getOrNull() ?: return null
         if (parsed.scheme !in setOf("http", "https")) return null
+        if (parsed.userInfo != null || parsed.host.isNullOrBlank()) return null
         val path = parsed.path.orEmpty().lowercase()
         if (!path.endsWith(".m3u8") && !path.endsWith(".mp4")) return null
         return parsed.toString()
