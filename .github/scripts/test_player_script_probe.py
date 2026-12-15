@@ -170,6 +170,24 @@ class PlayerScriptProbeTests(unittest.TestCase):
             "https://donghuanation.com/anime/martial-universe-season-7",
         )
 
+    def test_geo_dailymotion_dynamic_config_is_not_a_missing_hls_failure(self):
+        self.assertFalse(PROBE.should_warn_player({
+            "host": "geo.dailymotion.com",
+            "http_status": 200,
+            "dead_player_message": False,
+            "hls_auto_count": 0,
+        }))
+        self.assertTrue(PROBE.should_warn_player({
+            "host": "www.dailymotion.com",
+            "dead_player_message": False,
+            "hls_auto_count": 0,
+        }))
+        self.assertTrue(PROBE.should_warn_player({
+            "host": "geo.dailymotion.com",
+            "dead_player_message": True,
+            "hls_auto_count": 0,
+        }))
+
     def test_dead_player_detection_ignores_script_localization_strings(self):
         self.assertFalse(PROBE.has_dead_player_message(
             '<html><script>translations.videoUnavailable = "Video unavailable"</script><body><div>Player</div></body></html>'
