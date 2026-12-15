@@ -712,7 +712,8 @@ private suspend fun collectNestedPlayerMirrors(
   val orderedMirrors = mirrors.sortedWith(compareBy<String> { candidate ->
    val host = runCatching { URI(candidate).host.orEmpty().lowercase() }.getOrDefault("")
    when {
-    host == "playing.donghuaworld.in" || host.endsWith(".playing.donghuaworld.in") -> -1
+    host == "playing.donghuaworld.in" || host.endsWith(".playing.donghuaworld.in") ||
+     host == "playi.donghuaworld.com" -> -1
     candidate.contains("rumble.com",true) || candidate.contains("ok.ru",true) ||
      candidate.contains("odnoklassniki",true) -> 0
     candidate.contains("odysee.com",true) || candidate.contains("lbry.tv",true) -> 1
