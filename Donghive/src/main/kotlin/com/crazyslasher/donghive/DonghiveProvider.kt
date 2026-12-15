@@ -43,7 +43,7 @@ class DonghiveProvider : MainAPI() {
         Regex("(?i)(?:episode|ep)[- _#]*0*(\\d{1,4})").find(raw)?.groupValues?.getOrNull(1)?.toIntOrNull()
             ?: Regex("^\\s*0*(\\d{1,4})\\s*$").find(raw)?.groupValues?.getOrNull(1)?.toIntOrNull()
 
-    private fun isEnglish(raw: String): Boolean = Regex("(?i)\\b(english|eng sub|multi sub)\\b").containsMatchIn(raw)
+    private fun isEnglish(raw: String): Boolean = Regex("(?i)\\b(english\\s+sub|eng\\s+sub|multi\\s+sub)\\b").containsMatchIn(raw)
 
     private fun cards(doc: org.jsoup.nodes.Document, base: String, episodesOnly: Boolean = false): List<SearchResponse> {
         val out = linkedMapOf<String, SearchResponse>()
@@ -163,7 +163,7 @@ class DonghiveProvider : MainAPI() {
                     callback(newExtractorLink(name, name, candidate, type) { referer = page })
                     found = true
                 } else {
-                    loadExtractor(candidate, page, subtitleCallback) { found = true; callback(it) }
+                    com.crazyslasher.common.CloudStreamLinkResolver.loadExtractorWithEmission(candidate, page, subtitleCallback) { found = true; callback(it) }
                 }
             } catch (_: Exception) { }
         }
