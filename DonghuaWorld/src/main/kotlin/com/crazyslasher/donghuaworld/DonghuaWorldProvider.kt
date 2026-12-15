@@ -179,7 +179,7 @@ class DonghuaWorldProvider : MainAPI() {
  override suspend fun search(query:String):List<SearchResponse>{
   if(query.isBlank())return emptyList(); val q=URLEncoder.encode(query.trim(),"UTF-8")
   for(u in listOf("$mainUrl/?s=$q","$mainUrl/search?q=$q","$mainUrl/?search=$q")){
-   val r=runCatching { cards(app.get(u,referer=mainUrl).text,u) }.getOrDefault(emptyList())
+   val r=com.crazyslasher.common.cancellableRunCatching { cards(app.get(u,referer=mainUrl).text,u) }.getOrDefault(emptyList())
    if(r.isNotEmpty())return r.distinctBy { it.url }
   }; return emptyList()
  }
@@ -217,7 +217,7 @@ class DonghuaWorldProvider : MainAPI() {
   // and the episode page's "All Episodes" panel. Read both; do not depend on
   // the short Prev/Next related-episode strip or a fixed 50-item limit.
   val archiveDoc=if(categoryUrl.isNullOrBlank() || categoryUrl==u.trimEnd('/')) d
-   else runCatching { app.get(categoryUrl,referer=u).document }.getOrNull() ?: d
+   else com.crazyslasher.common.cancellableRunCatching { app.get(categoryUrl,referer=u).document }.getOrNull() ?: d
   val episodeDocs=if(archiveDoc===d) listOf(d) else listOf(d,archiveDoc)
   val categorySlug=categoryUrl?.substringAfterLast('/')?.lowercase().orEmpty()
   val titleSlug=seriesTitle.lowercase()
@@ -373,7 +373,7 @@ class DonghuaWorldProvider : MainAPI() {
   val extractor=OdyseeExtractor(
    if(candidate.contains("lbry.tv",true)) "https://lbry.tv" else "https://odysee.com"
   )
-  runCatching {
+  com.crazyslasher.common.cancellableRunCatching {
    extractor.getUrl(candidate,pageUrl,subtitleCallback,::collectResolvedLink)
   }
   var found=false
@@ -405,7 +405,7 @@ class DonghuaWorldProvider : MainAPI() {
   val referer=if(playerId!=null) "https://geo.dailymotion.com/player/$playerId.html?video=$videoId"
    else "https://www.dailymotion.com/embed/video/$videoId"
   val metadataUrl="https://www.dailymotion.com/player/metadata/video/$videoId"
-  val body=runCatching { app.get(metadataUrl,referer=referer).text }.getOrNull()
+  val body=com.crazyslasher.common.cancellableRunCatching { app.get(metadataUrl,referer=referer).text }.getOrNull()
    ?.takeIf { it.isNotBlank() }?:return false
   val metadata=runCatching { JSONObject(body) }.getOrNull()?:return false
   val qualities=metadata.optJSONObject("qualities")?.optJSONArray("auto")?:return false
@@ -455,7 +455,7 @@ private suspend fun loadDonghuaWorldDarkPlayer(
   subtitleCallback:(SubtitleFile)->Unit,
   callback:(ExtractorLink)->Unit
 ):Boolean {
-  val html=runCatching { app.get(playerUrl,referer=pageUrl,timeout=15).text }
+  val html=com.crazyslasher.common.cancellableRunCatching { app.get(playerUrl,referer=pageUrl,timeout=15).text }
     .getOrNull()?.replace("\\/", "/") ?: return false
   val rumbleReferer="https://rumble.com/"
   val headers=mapOf("Referer" to rumbleReferer)
@@ -539,7 +539,7 @@ private suspend fun collectNestedPlayerMirrors(
   val visited=linkedSetOf<String>()
   suspend fun visit(current:String,referer:String,depth:Int){
    if(depth>maxDepth || visited.size>=16 || !visited.add(current)) return
-   val response=runCatching { app.get(current,referer=referer,timeout=8) }.getOrNull() ?: return
+   val response=com.crazyslasher.common.cancellableRunCatching { app.get(current,referer=referer,timeout=8) }.getOrNull() ?: return
    val html=response.text
    val doc=runCatching { org.jsoup.Jsoup.parse(html,current) }.getOrNull() ?: return
    val childFrames=linkedSetOf<String>()
@@ -587,7 +587,7 @@ private suspend fun collectNestedPlayerMirrors(
   val u=abs(data)?:return false
   // A remote page failure must not escape as a CloudStream "remote error"
   // and abort the entire episode's player list. Retry once with browser headers.
-  val pageResponse=runCatching {
+  val pageResponse=com.crazyslasher.common.cancellableRunCatching {
    app.get(u,referer=mainUrl,timeout=15)
   }.recoverCatching {
    app.get(u,referer=mainUrl,headers=mapOf(
@@ -683,7 +683,7 @@ private suspend fun collectNestedPlayerMirrors(
     for(payload in payloads){
      val beforeCount=mirrors.size
      val requestData=if(nodeNonce.isBlank()) payload else payload + ("nonce" to nodeNonce)
-     val body=runCatching {
+     val body=com.crazyslasher.common.cancellableRunCatching {
       app.post(ajaxEndpoint,referer=u,data=requestData,timeout=8).text
      }.getOrDefault("")
      if(body.isBlank()) continue
