@@ -47,7 +47,7 @@ class OdyseeExtractor(
             }.toMap()
         }.getOrDefault(emptyMap())
 
-        val apiParams = JSONObject().put("uri", "lbry://${claimPath.replace(':', '#')}").put("save_file", false)
+        val apiParams = JSONObject().put("uri", "lbry://$claimPath").put("save_file", false)
         listOf("signature", "signature_ts", "r").forEach { key ->
             queryParams[key]?.takeIf { it.isNotBlank() }?.let { apiParams.put(key, it) }
         }
@@ -117,8 +117,13 @@ class OdyseeExtractor(
             ExtractorLinkType.VIDEO
         }
         callback(newExtractorLink(name, "Odysee", stream, type) {
-            this.referer = url
-            headers = mapOf("Referer" to url, "Origin" to "https://odysee.com")
+            this.referer = "https://odysee.com/"
+            headers = mapOf(
+                "Referer" to "https://odysee.com/",
+                "Origin" to "https://odysee.com",
+                "User-Agent" to "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36",
+                "Accept" to "*/*"
+            )
             quality = Qualities.Unknown.value
         })
     }
