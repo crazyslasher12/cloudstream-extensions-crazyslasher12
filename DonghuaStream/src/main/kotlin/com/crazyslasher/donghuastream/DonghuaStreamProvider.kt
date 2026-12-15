@@ -10,7 +10,7 @@ import java.net.URLEncoder
 import java.util.Locale
 
 class DonghuaStreamProvider : MainAPI() {
-    override var mainUrl = "https://donghuastream.com"
+    override var mainUrl = "https://donghuastream.org"
     override var name = "DonghuaStream"
     override var lang = "en"
     override val hasMainPage = true
