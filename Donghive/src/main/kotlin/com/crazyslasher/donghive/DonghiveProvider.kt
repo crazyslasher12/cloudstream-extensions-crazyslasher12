@@ -284,6 +284,60 @@ class DonghiveProvider : MainAPI() {
         return result
     }
 
+
+    private suspend fun extractDTube(
+        url: String,
+        pageReferer: String,
+        siteLabel: String,
+        callback: (ExtractorLink) -> Unit
+    ): Boolean {
+        val videoId = Regex("""[?&]v=([\w-]+)""").find(url)?.groupValues?.getOrNull(1) ?: return false
+        val userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        val storedId = runCatching {
+            val body = app.get(
+                "https://api.d.tube/videos/$videoId",
+                referer = "https://play.d.tube/",
+                headers = mapOf("User-Agent" to userAgent)
+            ).text
+            JSONObject(body).optString("id").ifBlank { videoId }
+        }.getOrDefault(videoId)
+        val playbackHeaders = mapOf(
+            "User-Agent" to userAgent,
+            "Origin" to "https://play.d.tube",
+            "Referer" to "https://play.d.tube/"
+        )
+        for (deliveryHost in listOf("https://nas1.d.tube", "https://nas2.d.tube")) {
+            val master = "$deliveryHost/videos/$storedId/master.m3u8"
+            val links = runCatching {
+                M3u8Helper.generateM3u8(
+                    source = "DTube",
+                    streamUrl = master,
+                    referer = "https://play.d.tube/",
+                    headers = playbackHeaders
+                )
+            }.getOrDefault(emptyList())
+            if (links.isNotEmpty()) {
+                for (link in links) {
+                    val displayLabel = if (siteLabel.equals("DTube", ignoreCase = true) ||
+                        siteLabel.equals("Dtube", ignoreCase = true)
+                    ) siteLabel else "$siteLabel · DTube"
+                    callback(newExtractorLink(name, displayLabel, link.url, link.type) {
+                        referer = "https://play.d.tube/"
+                        headers = playbackHeaders
+                        quality = link.quality
+                    })
+                }
+                return true
+            }
+        }
+        val fallbackMaster = "https://nas1.d.tube/videos/$storedId/master.m3u8"
+        callback(newExtractorLink(name, siteLabel, fallbackMaster, ExtractorLinkType.M3U8) {
+            referer = "https://play.d.tube/"
+            headers = playbackHeaders
+        })
+        return true
+    }
+
     override suspend fun loadLinks(
         data: String,
         isCasting: Boolean,
@@ -345,6 +399,10 @@ class DonghiveProvider : MainAPI() {
                     else -> null
                 }
                 val siteLabel = candidateLabels[candidate]
+                if (host == "play.d.tube") {
+                    found = extractDTube(candidate, page, siteLabel ?: "DTube", callback) || found
+                    continue
+                }
                 if (type != null) {
                     val displayLabel = siteLabel?.let { "$it · $host" } ?: name
                     callback(newExtractorLink(name, displayLabel, candidate, type) { referer = page })
