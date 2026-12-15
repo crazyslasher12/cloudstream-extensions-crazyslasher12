@@ -50,9 +50,11 @@ class DonghiveProvider : MainAPI() {
         return abs(raw, base)
     }
 
-    private fun episodeNumber(raw: String): Int? =
-        Regex("(?i)(?:episode|ep|e)[- _#]*0*(\\d{1,4})").find(raw)?.groupValues?.getOrNull(1)?.toIntOrNull()
-            ?: Regex("^\\s*0*(\\d{1,4})\\s*$").find(raw)?.groupValues?.getOrNull(1)?.toIntOrNull()
+    private fun episodeNumber(raw: String): Int? {
+        val match = Regex("(?i)(?:episode|ep)[- _#]*0*(\\d{1,4})|\\bE[- _#]*0*(\\d{1,4})\\b").find(raw)
+        val number = match?.groupValues?.drop(1)?.firstOrNull { it.isNotBlank() }?.toIntOrNull()
+        return number ?: Regex("^\\s*0*(\\d{1,4})\\s*$").find(raw)?.groupValues?.getOrNull(1)?.toIntOrNull()
+    }
 
     private fun parseItems(doc: Document, selector: String, base: String, episodesOnly: Boolean): List<SearchResponse> {
         val result = linkedMapOf<String, SearchResponse>()
