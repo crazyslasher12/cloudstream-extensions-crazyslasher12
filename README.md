@@ -8,7 +8,7 @@ A single CloudStream repository for donghua providers maintained by **crazyslash
 
 ## Native plugins
 
-DonghuaNation · Mister Donghua · LMAnime · ChineseAnime · DonghuaZone · NarulDonghua · ChineseAnimeTV · MyDonghua · Anime4i · XiaoBhai Donghua · Donghive.
+DonghuaNation · Mister Donghua · LMAnime · ChineseAnime · DonghuaZone · DonghuaWorld · NarulDonghua · ChineseAnimeTV · MyDonghua · Anime4i · XiaoBhai Donghua · Donghive.
 
 ## Player recovery standard
 
