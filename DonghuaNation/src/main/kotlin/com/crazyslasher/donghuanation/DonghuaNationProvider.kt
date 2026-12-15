@@ -478,7 +478,7 @@ class DonghuaNationProvider : MainAPI() {
                 val directType = when {
                     streamType.contains("hls", true) || streamUrl.contains(".m3u8", true) ||
                         streamUrl.contains("kind=manifest", true) -> ExtractorLinkType.M3U8
-                    streamType.contains("mp4", true) || streamUrl.contains(".mp4", true) -> ExtractorLinkType.VIDEO
+                    streamType.contains("mp4", true) || streamUrl.contains(".mp4", true) || streamUrl.contains(".pmp4", true) -> ExtractorLinkType.VIDEO
                     else -> null
                 }
                 if (streamUrl.isBlank() || directType == null) continue
