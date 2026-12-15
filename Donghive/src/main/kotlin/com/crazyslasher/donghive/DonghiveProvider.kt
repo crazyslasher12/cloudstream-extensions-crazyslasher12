@@ -135,11 +135,8 @@ class DonghiveProvider : MainAPI() {
         // The list-mode index is a different, mixed anchor list and was
         // producing a noisy/non-series catalogue in CloudStream.
         val url = when (request.data) {
-            "catalogue" -> if (page > 1) {
-                "$mainUrl/anime/page/$page/?status=&type=&order=update"
-            } else {
-                "$mainUrl/anime/?status=&type=&order=update"
-            }
+            "catalogue" -> "$mainUrl/anime/?status=&type=&order=update" +
+                if (page > 1) "&page=$page" else ""
             else -> if (page > 1) "$mainUrl/page/$page/" else "$mainUrl/"
         }
         val doc = app.get(url, headers = headers).document
