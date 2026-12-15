@@ -708,7 +708,6 @@ private suspend fun collectNestedPlayerMirrors(
     mirrors.addAll(collectNestedPlayerMirrors(wrapper,u))
    }
   }
-  var found=false
   val orderedMirrors = mirrors.sortedWith(compareBy<String> { candidate ->
    val host = runCatching { URI(candidate).host.orEmpty().lowercase() }.getOrDefault("")
    when {
@@ -720,18 +719,19 @@ private suspend fun collectNestedPlayerMirrors(
     candidate.contains("dailymotion.com",true) || candidate.contains("dai.ly",true) -> 2
     else -> 3
    }
-  })
-  for(m in orderedMirrors){
-   if(m.contains("youtube.com")||m.contains("disqus.com")) continue
-   try{
+  }).filterNot { it.contains("youtube.com") || it.contains("disqus.com") }
+  val found = com.crazyslasher.common.CloudStreamLinkResolver.resolveCandidatesBounded(
+   orderedMirrors,subtitleCallback,callback,maxConcurrent=4
+  ){ m,subtitles,links ->
+   try {
     val directType=when{
      Regex("""\.(?:m3u8|mp4)(?:$|[?#])""",RegexOption.IGNORE_CASE).containsMatchIn(m) ->
       if(m.contains(".m3u8",true)) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
      else -> null
     }
     if(directType!=null){
-     callback(newExtractorLink(name,name,m,directType){referer=u})
-     found=true
+     links(newExtractorLink(name,name,m,directType){referer=u})
+     true
     }else{
      val isDailymotion=m.contains("dailymotion.com",true)||m.contains("dai.ly",true)
      val isOdysee=m.contains("odysee.com",true)||m.contains("lbry.tv",true)
@@ -740,28 +740,26 @@ private suspend fun collectNestedPlayerMirrors(
       host=="playi.donghuaworld.com"
      val darkResolved=when {
       host=="playing.donghuaworld.in" || host.endsWith(".playing.donghuaworld.in") ->
-       loadDonghuaWorldDarkPlayer(m,u,subtitleCallback,callback)
-      host=="playi.donghuaworld.com" ->
-       loadDarkRumbleWrapper(m,subtitleCallback,callback)
+       loadDonghuaWorldDarkPlayer(m,u,subtitles,links)
+      host=="playi.donghuaworld.com" -> loadDarkRumbleWrapper(m,subtitles,links)
       else -> false
      }
      val resolved=when {
-      isDailymotion -> loadDailymotionLinks(m,u,subtitleCallback,callback)
+      isDailymotion -> loadDailymotionLinks(m,u,subtitles,links)
       isDarkPlayer -> darkResolved
-      isOdysee -> loadOdyseeLinks(m,u,mirrorLabels[m] ?: "Odysee",subtitleCallback,callback)
+      isOdysee -> loadOdyseeLinks(m,u,mirrorLabels[m] ?: "Odysee",subtitles,links)
       else -> false
      }
-     found=resolved||found
-     // Keep generic fallbacks for unknown hosts, while Odysee and the JW
-     // Dark Player wrapper use their own source-faithful resolvers.
-     if(!resolved && !isOdysee && !isDarkPlayer && loadExtractorWithEmission(m,referer=u,subtitleCallback,callback)) found=true
+     resolved || (!resolved && !isOdysee && !isDarkPlayer &&
+      loadExtractorWithEmission(m,referer=u,subtitleCallback=subtitles,callback=links))
     }
    } catch (e: CancellationException) {
     throw e
    } catch (_: Exception) {
-    // A failed mirror must not prevent the remaining advertised players from loading.
+    false
    }
   }
+
   return found
  }
     /**

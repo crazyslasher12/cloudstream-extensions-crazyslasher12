@@ -351,22 +351,21 @@ override suspend fun loadLinks(
             if (embed != null) embedUrls.add(embed)
         }
 
-        for (embed in embedUrls) {
-            runCatching {
-                val directDailymotion = if (
-                    embed.contains("dailymotion.com", true) || embed.contains("dai.ly", true)
-                ) loadDailymotionLinks(embed, subtitleCallback, callback) else false
-                found = directDailymotion || found
-                if (!directDailymotion) {
-                    val emitted = com.crazyslasher.common.CloudStreamLinkResolver.loadExtractorWithEmission(
-                        embed,
-                        referer = data,
-                        subtitleCallback = subtitleCallback,
-                        callback = callback
-                    )
-                    found = emitted || found
-                }
-            }
+        found = com.crazyslasher.common.CloudStreamLinkResolver.resolveCandidatesBounded(
+            embedUrls.toList(),
+            subtitleCallback,
+            callback,
+            maxConcurrent = 4
+        ) { embed, subtitles, links ->
+            val directDailymotion = if (
+                embed.contains("dailymotion.com", true) || embed.contains("dai.ly", true)
+            ) loadDailymotionLinks(embed, subtitles, links) else false
+            directDailymotion || com.crazyslasher.common.CloudStreamLinkResolver.loadExtractorWithEmission(
+                embed,
+                referer = data,
+                subtitleCallback = subtitles,
+                callback = links
+            )
         }
 
         document.select("video[src], video source[src]").filterNot { it.isPlayerNoise() }.forEach { element ->

@@ -1056,19 +1056,18 @@ class DonghuaZoneProvider : MainAPI() {
                 }
             }
 
-        var found = false
-        for (embed in candidates) {
-            try {
+        val found = com.crazyslasher.common.CloudStreamLinkResolver.resolveCandidatesBounded(
+            candidates.toList(),
+            subtitleCallback,
+            callback,
+            maxConcurrent = 4
+        ) { embed, subtitles, links ->
+            runCatching {
                 val embedHost = runCatching { URI(embed).host.orEmpty().lowercase() }.getOrDefault("")
-                // Multi Sub is advertised as a 9anime wrapper. Follow that
-                // page to its real media/player source instead of returning the
-                // wrapper or silently discarding the site's selected server.
                 if (embedHost.contains("9anime") || embedHost.endsWith(".9animetv.to") ||
                     embedHost == "9animetv.to"
                 ) {
-                    val resolved = resolveNineAnimeWrapper(embed, pageUrl, subtitleCallback, callback)
-                    found = resolved || found
-                    continue
+                    return@runCatching resolveNineAnimeWrapper(embed, pageUrl, subtitles, links)
                 }
                 val lower = embed.lowercase()
                 val directType = when {
@@ -1077,23 +1076,21 @@ class DonghuaZoneProvider : MainAPI() {
                     else -> null
                 }
                 if (directType != null) {
-                    callback(newExtractorLink(name, "DonghuaZone", embed, directType) {
+                    links(newExtractorLink(name, "DonghuaZone", embed, directType) {
                         referer = pageUrl
                     })
-                    found = true
+                    true
                 } else {
                     val directDailymotion = if (
                         embed.contains("dailymotion.com", true) || embed.contains("dai.ly", true)
-                    ) loadDailymotionLinks(embed, subtitleCallback, callback) else false
-                    found = directDailymotion || found
-                    if (!directDailymotion && loadExtractorWithEmission(embed, referer = pageUrl, subtitleCallback, callback)) {
-                        found = true
-                    }
+                    ) loadDailymotionLinks(embed, subtitles, links) else false
+                    directDailymotion || loadExtractorWithEmission(
+                        embed, referer = pageUrl, subtitleCallback = subtitles, callback = links
+                    )
                 }
-            } catch (_: Exception) {
-                // A failed mirror should not suppress the other advertised choices.
-            }
+            }.getOrDefault(false)
         }
+
         return found
     }
     /**

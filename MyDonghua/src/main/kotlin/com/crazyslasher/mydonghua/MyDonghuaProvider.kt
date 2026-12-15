@@ -340,7 +340,6 @@ override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(S
    if(Regex("""(?i)(dailymotion\.com|dai\.ly|rumble\.com|ok\.ru|odnoklassniki|filemoon|streamwish|streamtape|vidhide|vidmoly|filelions|mp4upload|dood|mixdrop|voe\.sx|streamsb|streamhub|gdriveplayer|googlevideo|mega\.nz|uqload|vidplay|mycloud|vidguard|streamruby)""").containsMatchIn(scriptText))
     mirrors.addAll(findUrls(scriptText,u))
   }
-  var found=false
   val orderedMirrors=mirrors.sortedWith(compareBy<String> { candidate ->
    when {
     candidate.contains("ok.ru",true) || candidate.contains("odnoklassniki",true) ||
@@ -348,28 +347,25 @@ override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(S
     candidate.contains("dailymotion.com",true) || candidate.contains("dai.ly",true) -> 2
     else -> 1
    }
-  })
-  for(m in orderedMirrors){
-   if(m.contains("youtube.com")||m.contains("disqus.com"))continue
-   try{
-    val directType=when{
-     Regex("""\.(?:m3u8|mp4)(?:$|[?#])""",RegexOption.IGNORE_CASE).containsMatchIn(m) ->
-      if(m.contains(".m3u8",true)) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
-     else -> null
-    }
-    if(directType!=null){
-     callback(newExtractorLink(name,name,m,directType){referer=u})
-     found=true
-    }else{
-     val isDailymotion=m.contains("dailymotion.com",true)||m.contains("dai.ly",true)
-     val resolved=if(isDailymotion) loadDailymotionLinks(m,subtitleCallback,callback) else false
-     found=resolved||found
-     // Run the site/host-specific resolver first and use CloudStream's
-     // registered extractor as a fallback, not a duplicate second pass.
-     if(!resolved && loadExtractorWithEmission(m,referer=u,subtitleCallback,callback)) found=true
-    }
-   }catch(_:Exception){}
+  }).filterNot { it.contains("youtube.com") || it.contains("disqus.com") }
+  val found=com.crazyslasher.common.CloudStreamLinkResolver.resolveCandidatesBounded(
+   orderedMirrors,subtitleCallback,callback,maxConcurrent=4
+  ){ m,subtitles,links ->
+   val directType=when{
+    Regex("""\.(?:m3u8|mp4)(?:$|[?#])""",RegexOption.IGNORE_CASE).containsMatchIn(m) ->
+     if(m.contains(".m3u8",true)) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
+    else -> null
+   }
+   if(directType!=null){
+    links(newExtractorLink(name,name,m,directType){referer=u})
+    true
+   }else{
+    val isDailymotion=m.contains("dailymotion.com",true)||m.contains("dai.ly",true)
+    val resolved=if(isDailymotion) loadDailymotionLinks(m,subtitles,links) else false
+    resolved || (!resolved && loadExtractorWithEmission(m,referer=u,subtitleCallback=subtitles,callback=links))
+   }
   }
+
   return found
  }
     /**

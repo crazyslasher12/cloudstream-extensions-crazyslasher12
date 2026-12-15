@@ -567,7 +567,6 @@ override suspend fun loadLinks(
             }
         }
 
-        var found = false
         val orderedCandidates = candidates.sortedWith(compareBy<String> { candidate ->
             when {
                 candidate.contains("ok.ru", true) || candidate.contains("odnoklassniki", true) ||
@@ -576,7 +575,12 @@ override suspend fun loadLinks(
                 else -> 1
             }
         })
-        for (candidate in orderedCandidates) {
+        val found = com.crazyslasher.common.CloudStreamLinkResolver.resolveCandidatesBounded(
+            orderedCandidates,
+            subtitleCallback,
+            callback,
+            maxConcurrent = 4
+        ) { candidate, subtitles, links ->
             val lower = candidate.lowercase()
             val directType = when {
                 Regex("""\.m3u8(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.M3U8
@@ -584,22 +588,20 @@ override suspend fun loadLinks(
                 else -> null
             }
             if (directType != null) {
-                callback(newExtractorLink(name, "XiaoBhai Donghua", candidate, directType) {
+                links(newExtractorLink(name, "XiaoBhai Donghua", candidate, directType) {
                     referer = pageUrl
                 })
-                found = true
-                continue
-            }
-            val emitted = runCatching {
+                true
+            } else {
                 com.crazyslasher.common.CloudStreamLinkResolver.loadExtractorWithEmission(
                     candidate,
                     referer = pageUrl,
-                    subtitleCallback = subtitleCallback,
-                    callback = callback
+                    subtitleCallback = subtitles,
+                    callback = links
                 )
-            }.getOrDefault(false)
-            found = emitted || found
+            }
         }
+
         return found
     }
 }
