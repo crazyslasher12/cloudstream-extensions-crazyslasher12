@@ -1,0 +1,54 @@
+from __future__ import annotations
+
+import pathlib
+import re
+import unittest
+
+
+ROOT = pathlib.Path(__file__).parents[2]
+KOTLIN_HELPER = ROOT / "common/src/main/kotlin/com/crazyslasher/common/SiteSubtitleDiscovery.kt"
+
+
+class SiteSubtitleDiscoveryRegressionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.source = KOTLIN_HELPER.read_text(encoding="utf-8")
+
+    def test_kotlin_extension_pattern_matches_real_subtitle_extensions(self):
+        self.assertIn(r'Regex("""(?i)\.(?:vtt|srt|ass|ssa|sub|ttml)(?:$|[?#])""")', self.source)
+        self.assertNotIn(r'Regex("""(?i)\\.', self.source)
+
+    def test_kotlin_script_url_pattern_handles_spaces_and_query_strings(self):
+        self.assertIn(r'''//[^\s"'<>]+?\.(?:vtt|srt|ass|ssa|sub|ttml)(?:\?[^\s"'<>]*)?''', self.source)
+        pattern = re.compile(r"""(?i)(?:https?:)?//[^\s"'<>]+?\.(?:vtt|srt|ass|ssa|sub|ttml)(?:\?[^\s"'<>]*)?""")
+        self.assertEqual(
+            pattern.findall('''tracks:[{file:"https://cdn.example/en.vtt?token=abc"},{file:"https://cdn.example/zh.srt"}]'''),
+            ["https://cdn.example/en.vtt?token=abc", "https://cdn.example/zh.srt"],
+        )
+
+    def test_kotlin_language_label_normalization_uses_whitespace_regex(self):
+        self.assertIn(r'Regex("""\s+""")', self.source)
+        self.assertIn("val languageToken = label.substringBefore('?')", self.source)
+
+    def test_all_applicable_provider_modules_keep_shared_subtitle_discovery(self):
+        providers = [
+            "Anime4i/src/main/kotlin/com/crazyslasher/anime4i/Anime4iProvider.kt",
+            "ChineseAnime/src/main/kotlin/com/crazyslasher/chineseanime/ChineseAnimeProvider.kt",
+            "ChineseAnimeTV/src/main/kotlin/com/crazyslasher/chineseanimetv/ChineseAnimeTVProvider.kt",
+            "Donghive/src/main/kotlin/com/crazyslasher/donghive/DonghiveProvider.kt",
+            "DonghuaNation/src/main/kotlin/com/crazyslasher/donghuanation/DonghuaNationProvider.kt",
+            "DonghuaZone/src/main/kotlin/com/crazyslasher/donghuazone/DonghuaZoneProvider.kt",
+            "LMAnime/src/main/kotlin/com/crazyslasher/lmanime/LMANIMEProvider.kt",
+            "MisterDonghua/src/main/kotlin/com/crazyslasher/misterdonghua/MisterDonghuaProvider.kt",
+            "MyDonghua/src/main/kotlin/com/crazyslasher/mydonghua/MyDonghuaProvider.kt",
+            "NarulDonghua/src/main/kotlin/com/crazyslasher/naruldonghua/NarulDonghuaProvider.kt",
+            "XiaoBhai/src/main/kotlin/com/crazyslasher/xiaobhai/XiaoBhaiProvider.kt",
+        ]
+        for relative_path in providers:
+            with self.subTest(provider=relative_path.split("/")[0]):
+                source = (ROOT / relative_path).read_text(encoding="utf-8")
+                self.assertIn("SiteSubtitleDiscovery.emitFromHtml", source)
+
+
+if __name__ == "__main__":
+    unittest.main()
