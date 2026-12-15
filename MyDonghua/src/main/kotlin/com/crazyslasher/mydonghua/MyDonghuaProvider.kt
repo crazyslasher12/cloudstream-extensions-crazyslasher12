@@ -352,7 +352,7 @@ override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(S
    orderedMirrors,subtitleCallback,callback,maxConcurrent=4
   ){ m,subtitles,links ->
    val directType=when{
-    Regex("""\\.(?:m3u8|mp4)(?:$|[?#])""",RegexOption.IGNORE_CASE).containsMatchIn(m) ->
+    Regex("""\.(?:m3u8|mp4)(?:$|[?#])""",RegexOption.IGNORE_CASE).containsMatchIn(m) ->
      if(m.contains(".m3u8",true)) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
     else -> null
    }
