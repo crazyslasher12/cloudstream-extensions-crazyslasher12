@@ -6,6 +6,7 @@ import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import com.lagradost.cloudstream3.utils.Qualities
 import com.lagradost.cloudstream3.utils.newExtractorLink
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -85,9 +86,13 @@ class OdyseeExtractor(
             "X-Requested-With" to "XMLHttpRequest"
         )
         for (attempt in 0..1) {
-            val response = runCatching {
+            val response = try {
                 app.post(endpoint, requestBody = payload, headers = headers, timeout = 12)
-            }.getOrNull()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
             if (response != null) {
                 val parsed = runCatching { JSONObject(response.text) }.getOrNull()
                 if (parsed != null && parsed.optJSONObject("error") == null) {
@@ -132,15 +137,26 @@ class OdyseeExtractor(
             parsed.second[key]?.takeIf { it.isNotBlank() }?.let { getParams.put(key, it) }
         }
 
-        // Resolve and get are separate calls: either may provide useful data.
-        val metadata = sdkCall("resolve", JSONObject().put("uri", claimUri))
+        // "get" normally contains the playable URL already; resolve is only
+        // needed as a fallback for claims that omit their CDN identifiers.
         val getResult = sdkCall("get", getParams)
         val sdkStream = validUrl(findString(getResult, "streaming_url", "streamingUrl", "media_url", "mediaUrl"))
-        val claimId = findString(metadata, "claim_id", "claimId")
-            ?: findString(getResult, "claim_id", "claimId")
+        val getClaimId = findString(getResult, "claim_id", "claimId")
             ?: Regex(""":([a-f0-9]{20,})$""", RegexOption.IGNORE_CASE).find(claimPath)?.groupValues?.getOrNull(1)
-        val sdHash = findString(getResult, "sd_hash", "sdHash")
-            ?: findString(metadata, "sd_hash", "sdHash")
+        val getSdHash = findString(getResult, "sd_hash", "sdHash")
+        if (sdkStream != null) {
+            val pageReferer = referer?.takeIf { it.isNotBlank() } ?: "https://odysee.com/"
+            callback(newExtractorLink(name, "Odysee", sdkStream, if (sdkStream.contains(".m3u8", true)) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO) {
+                this.referer = pageReferer
+                headers = mapOf("Referer" to pageReferer, "Origin" to "https://odysee.com", "User-Agent" to userAgent, "Accept" to "*/*")
+                quality = Qualities.Unknown.value
+            })
+            return
+        }
+
+        val metadata = sdkCall("resolve", JSONObject().put("uri", claimUri))
+        val claimId = getClaimId ?: findString(metadata, "claim_id", "claimId")
+        val sdHash = getSdHash ?: findString(metadata, "sd_hash", "sdHash")
 
         // The legacy /api/v3/streams/free URL is a throttled/401 decoy.
         // The public playable endpoint is /v6/streams/{claim_id}/{sd_hash}.mp4.
