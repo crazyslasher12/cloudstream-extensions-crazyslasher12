@@ -177,11 +177,11 @@ class AnimeCubeProvider : MainAPI() {
     }
 
     private fun parseEpisodeSlugs(payload: String, slug: String): List<EpisodeSlug> {
-        val pattern = Regex("\"" + Regex.escape(slug) + "-tab-(\\d+)-ep-(\\d+)\"")
+        val pattern = Regex(Regex.escape(slug) + "-tab-(\\d+)-ep-(\\d+)")
         val seen = linkedSetOf<String>()
         val result = mutableListOf<EpisodeSlug>()
         for (match in pattern.findAll(payload)) {
-            val epSlug = match.value.trim('"')
+            val epSlug = match.value
             if (!seen.add(epSlug)) continue
             result.add(
                 EpisodeSlug(
@@ -200,7 +200,7 @@ class AnimeCubeProvider : MainAPI() {
         val payload = rsc(html)
         val card = parseCards(payload).firstOrNull { it.slug == slug }
             ?: parseCardsFromHtml(html, contentUrl(slug)).firstOrNull { it.slug == slug }
-        val parsed = parseEpisodeSlugs(payload + "\\n" + html, slug)
+        val parsed = parseEpisodeSlugs(payload + "\n" + html, slug)
         if (parsed.isEmpty()) return null
 
         val episodes = parsed.map { ep ->
