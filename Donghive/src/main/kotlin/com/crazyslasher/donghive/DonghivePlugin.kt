@@ -14,10 +14,17 @@ import java.net.URI
 class DonghivePlugin : BasePlugin() {
     override fun load() {
         registerExtractorAPI(Odnoklassniki())
+        registerExtractorAPI(OkRuExtractor())
         registerExtractorAPI(OdyseeExtractor())
         registerExtractorAPI(MorenciusExtractor())
         registerMainAPI(DonghiveProvider())
     }
+}
+
+/** OK.ru is the alternate host for the Odnoklassniki player. */
+class OkRuExtractor : Odnoklassniki() {
+    override val name = "OK.ru"
+    override val mainUrl = "https://ok.ru"
 }
 
 private object DonghivePacker {
