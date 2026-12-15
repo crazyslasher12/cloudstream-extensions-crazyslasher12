@@ -22,13 +22,13 @@ SOURCES = [
     {"name":"NarulDonghua","home":"https://naruldonghua.com/","sample":"https://naruldonghua.com/the-demon-hunter-chang-yuan-tu-episode-107-multi-sub/"},
     {"name":"XiaoBhai","home":"https://xiaobhaidonghua.com/","sample":"https://xiaobhaidonghua.com/martial-master-episode-717-subtitle-multi/"},
 ]
-UA = "Mozilla/5.0 (compatible; CloudStreamSourceHealth/1.0; +https://github.com/crazyslasher12/cloudstream-extensions-crazyslasher12)"
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 PLAYER = re.compile(r"dailymotion|rumble|youtube|ok\.ru|vidhide|streamwish|mp4upload|streamtape|odysee|xianxia|myplayer|player-config|abyssplayer|lplaygo|morencius|bysejikuar|9anime|workers\.dev|d\.tube|embed|dark.?player", re.I)
 CATALOGUE = re.compile(r"/(?:anime|watch|category|series|donghua)/|episode[-_/]?\d+|/20\d{2}/\d{1,2}/", re.I)
 
 class Probe(HTMLParser):
     def __init__(self):
-        super().__init__(); self.hrefs=[]; self.embeds=[]; self.payloads=[]; self.title=False; self.title_text=[]
+        super().__init__(); self.hrefs=[]; self.embeds=[]; self.payloads=[]; self.title=False; self.title_text=[]; self.script=False; self.script_text=[]
     def handle_starttag(self, tag, attrs):
         a=dict(attrs)
         if a.get("href"): self.hrefs.append(a["href"])
@@ -39,13 +39,24 @@ class Probe(HTMLParser):
             for k in ("src","data-src","data-url","data-embed"):
                 if a.get(k): self.embeds.append(a[k])
         if tag=="title": self.title=True
+        if tag=="script": self.script=True
     def handle_endtag(self, tag):
         if tag=="title": self.title=False
+        if tag=="script": self.script=False
     def handle_data(self, data):
         if self.title: self.title_text.append(data.strip())
+        if self.script and data.strip(): self.script_text.append(data)
 
-def request(url):
-    req=Request(url, headers={"User-Agent":UA,"Accept":"text/html,application/xhtml+xml,*/*"})
+def request(url, referer=None):
+    headers={
+        "User-Agent":UA,
+        "Accept":"text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+        "Accept-Language":"en-US,en;q=0.9",
+        "Cache-Control":"no-cache",
+        "Pragma":"no-cache",
+    }
+    if referer: headers["Referer"]=referer
+    req=Request(url, headers=headers)
     try:
         with urlopen(req, timeout=25) as r:
             body=r.read(3_000_000).decode("utf-8","replace")
@@ -55,22 +66,22 @@ def request(url):
     except (URLError,TimeoutError, OSError) as e:
         return {"status":0,"final_url":url,"body":"","error":str(e)}
 
-def probe_url(url):
+def probe_url(url, referer=None):
     last=None
     for attempt in range(3):
-        last=request(url)
-        if last["status"] in (200,403,429,503): break
+        last=request(url, referer)
+        if last["status"]==200: break
         if attempt<2: time.sleep(2*(attempt+1))
     return last
 
 def inspect(source):
-    home=probe_url(source["home"]); sample=probe_url(source["sample"])
+    home=probe_url(source["home"]); sample=probe_url(source["sample"], source["home"])
     hp=Probe(); sp=Probe()
     if home["body"]: hp.feed(home["body"])
     if sample["body"]: sp.feed(sample["body"])
     links=[x for x in hp.hrefs if CATALOGUE.search(x)]
     embeds=[x for x in sp.embeds if PLAYER.search(x)]
-    for payload in sp.payloads:
+    for payload in sp.payloads + sp.script_text:
         candidates=[payload]
         try:
             decoded=base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)).decode("utf-8","replace")
@@ -90,9 +101,17 @@ def inspect(source):
         "redirected":(url_host(source["home"]) != url_host(home["final_url"])),
         "home_error":home["error"],"sample_error":sample["error"]
     }
-    if home["status"]==200 and len(home["body"])>=1000: record["state"]="HEALTHY"
-    elif home["status"] in (403,429,503) or home["status"]==0: record["state"]="DEGRADED"
-    else: record["state"]="BROKEN"
+    if home["status"]==200 and len(home["body"])>=1000:
+        if sample["status"]==200:
+            record["state"]="HEALTHY"
+        elif sample["status"] in (403,429,503,0):
+            record["state"]="DEGRADED"
+        else:
+            record["state"]="BROKEN"
+    elif home["status"] in (403,429,503) or home["status"]==0:
+        record["state"]="DEGRADED"
+    else:
+        record["state"]="BROKEN"
     if sample["status"] in (403,429,503,0): record["sample_state"]="INCONCLUSIVE"
     elif sample["status"]==200: record["sample_state"]="RESPONDING"
     else: record["sample_state"]="ROUTE_CHANGED"
@@ -119,7 +138,9 @@ def main():
                 if q and q.get("home_final")!=p["home_final"]:
                     changes.append(f'{p["name"]}: homepage redirect target changed from {q.get("home_final")} to {p["home_final"]}')
                 if q and q.get("state")=="HEALTHY" and p["state"]=="BROKEN":
-                    changes.append(f'{p["name"]}: homepage changed from healthy to broken')
+                    changes.append(f'{p["name"]}: source health changed from healthy to broken')
+                if q and q.get("sample_state")=="RESPONDING" and p["sample_state"]=="ROUTE_CHANGED":
+                    changes.append(f'{p["name"]}: sample episode route changed from responding to HTTP {p["sample_status"]}')
                 old_count=q.get("catalogue_link_count",0) if q else 0
                 if q and q.get("state")=="HEALTHY" and p["state"]=="HEALTHY" and old_count>=10 and p["catalogue_link_count"] < old_count*0.3:
                     changes.append(f'{p["name"]}: catalogue link count collapsed from {old_count} to {p["catalogue_link_count"]}')
