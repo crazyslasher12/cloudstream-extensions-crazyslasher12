@@ -294,7 +294,7 @@ class DonghiveProvider : MainAPI() {
             val candidateUri = runCatching { URI(candidate) }.getOrNull() ?: continue
             val host = candidateUri.host.orEmpty().lowercase()
             val path = candidateUri.path.orEmpty()
-            if (host == "ok.ru" && !Regex("""^/video(?:embed)?/\\d+/?$""").matches(path)) continue
+            if (host == "ok.ru" && !Regex("""^/video(?:embed)?/[0-9]+/?$""").matches(path)) continue
             if (host == "odysee.com" && !path.contains("/embed/")) continue
             if (host == "morencius.com" && !path.startsWith("/embed/")) continue
             if (host.endsWith("okcdn.ru") && !path.endsWith(".m3u8", true) && !path.endsWith(".mp4", true)) continue
