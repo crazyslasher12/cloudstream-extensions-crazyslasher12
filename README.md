@@ -16,3 +16,7 @@ Every provider should expose all genuine player choices advertised by an episode
 
 
 GitHub Actions builds native modules and publishes the CloudStream repository index. Weekly checks compile providers and verify source-site pages. Compilation does not prove playback or audio; those require an in-app CloudStream test.
+
+## Upstream attributions
+
+See [UPSTREAM_ATTRIBUTIONS.md](UPSTREAM_ATTRIBUTIONS.md) for the Donghive MIT notice and AnimeCube implementation references.
