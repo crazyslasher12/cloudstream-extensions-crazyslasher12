@@ -684,7 +684,7 @@ class Anime4iProvider : MainAPI() {
                             links(it)
                         } || resolvedAny
                     }
-                    return@runCatching
+                    return@cancellableRunCatching
                 }
                 if (lowerEmbed.contains("ok.ru") || lowerEmbed.contains("odnoklassniki")) {
                     val resolved = loadOkRuLinks(
@@ -702,7 +702,7 @@ class Anime4iProvider : MainAPI() {
                             links(it)
                         } || resolvedAny
                     }
-                    return@runCatching
+                    return@cancellableRunCatching
                 }
                 // Anime4i's current player uses geo.dailymotion.com/player/<id>.html
                 // with the actual video ID in the query string. CloudStream extractors
@@ -792,7 +792,7 @@ class Anime4iProvider : MainAPI() {
                             links(it)
                         } || resolvedAny
                     }
-                    return@runCatching
+                    return@cancellableRunCatching
                 }
                 val directType = when {
                     Regex("""(?i)\.m3u8(?:$|[?#])""").containsMatchIn(embed) -> ExtractorLinkType.M3U8
