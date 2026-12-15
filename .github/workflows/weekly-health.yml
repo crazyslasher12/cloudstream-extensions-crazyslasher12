@@ -60,6 +60,24 @@ jobs:
           import hmac
           import hashlib
           import time
+          from html import unescape
+
+          def host(value):
+              return (urlsplit(value).hostname or "").lower()
+
+          def extract_urls(value, base_url="", allow_unknown=False):
+              if not isinstance(value, str):
+                  return []
+              text_value = unescape(value).replace(r"\\/", "/").replace(r"\\u0026", "&")
+              found = re.findall(r"https?://[^\\s\\\"'<>\\\\]+", text_value, re.I)
+              results = []
+              for candidate in found:
+                  candidate = candidate.rstrip(",;)]}")
+                  absolute = urljoin(base_url, candidate)
+                  parsed = urlsplit(absolute)
+                  if parsed.scheme in ("http", "https") and parsed.hostname:
+                      results.append(absolute)
+              return list(dict.fromkeys(results))
 
           class MarkupProbe(HTMLParser):
               def __init__(self):
