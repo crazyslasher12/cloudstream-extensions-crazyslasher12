@@ -245,7 +245,7 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertEqual(
             PROBE.odysee_request_params(candidate),
             {
-                "uri": "lbry://@channel#9/video",
+                "uri": "lbry://@channel:9/video",
                 "signature": "signed-value",
                 "signature_ts": "12345",
                 "r": "region",
@@ -257,9 +257,9 @@ class PlayerScriptProbeTests(unittest.TestCase):
         root = pathlib.Path(__file__).parents[2]
         common = (root / "common/src/main/kotlin/com/crazyslasher/common/OdyseeExtractor.kt").read_text(encoding="utf-8")
         donghuaworld = (root / "DonghuaWorld/src/main/kotlin/com/crazyslasher/donghuaworld/DonghuaWorldProvider.kt").read_text(encoding="utf-8")
-        self.assertIn("claimPath.replace(':', '#')", common)
+        self.assertIn('"lbry://$claimPath"', common)
         self.assertIn('put("save_file", false)', common)
-        self.assertIn("claimPath.replace(':','#')", donghuaworld)
+        self.assertIn('val claimUri="lbry://$claimPath"', donghuaworld)
         self.assertIn('put("save_file",false)', donghuaworld)
 
     def test_extracts_signed_odysee_embed_from_base64_html_entity_payload(self):
