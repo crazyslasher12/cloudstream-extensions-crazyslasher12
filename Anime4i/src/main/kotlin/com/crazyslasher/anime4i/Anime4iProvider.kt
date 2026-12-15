@@ -809,7 +809,8 @@ class Anime4iProvider : MainAPI() {
                         links(it)
                     } || resolvedAny
                 }
-            }.getOrDefault(false) || resolvedAny
+            }
+            resolvedAny
         }
         return found
     }
