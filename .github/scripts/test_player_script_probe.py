@@ -15,9 +15,9 @@ SPEC.loader.exec_module(PROBE)
 
 
 class PlayerScriptProbeTests(unittest.TestCase):
-    def test_all_twelve_provider_routes_are_monitored(self):
-        self.assertEqual(len(PROBE.SOURCES), 12)
-        self.assertEqual(len({name for name, _ in PROBE.SOURCES}), 12)
+    def test_all_thirteen_provider_routes_are_monitored(self):
+        self.assertEqual(len(PROBE.SOURCES), 13)
+        self.assertEqual(len({name for name, _ in PROBE.SOURCES}), 13)
 
     def test_anime4i_has_signed_odysee_resolution_with_generic_fallback(self):
         root = pathlib.Path(__file__).parents[2]
@@ -47,7 +47,7 @@ class PlayerScriptProbeTests(unittest.TestCase):
             source.index("numberText?.substringBefore(\" \")?.toIntOrNull()"),
         )
 
-    def test_all_eleven_plugins_register_shared_odysee_extractors(self):
+    def test_all_eleven_legacy_plugins_register_shared_odysee_extractors(self):
         root = pathlib.Path(__file__).parents[2]
         plugin_paths = [
             "Anime4i/src/main/kotlin/com/crazyslasher/anime4i/Anime4iPlugin.kt",
@@ -77,15 +77,29 @@ class PlayerScriptProbeTests(unittest.TestCase):
                     self.assertIn("registerExtractorAPI(OdyseeExtractor())", source)
                     self.assertIn('registerExtractorAPI(OdyseeExtractor("https://lbry.tv"))', source)
 
+    def test_donghive_registers_all_players_observed_by_live_probe(self):
+        root = pathlib.Path(__file__).parents[2]
+        plugin = (root / "Donghive/src/main/kotlin/com/crazyslasher/donghive/DonghivePlugin.kt").read_text(encoding="utf-8")
+        provider = (root / "Donghive/src/main/kotlin/com/crazyslasher/donghive/DonghiveProvider.kt").read_text(encoding="utf-8")
+        for extractor in ("Odnoklassniki()", "OdyseeExtractor()", "MorenciusExtractor()"):
+            with self.subTest(extractor=extractor):
+                self.assertIn(extractor, plugin)
+        self.assertIn('host == "ok.ru"', provider)
+        self.assertIn('path.contains("/embed/")', provider)
+        self.assertIn('host == "morencius.com"', provider)
+        self.assertIn("ExtractorLinkType.M3U8", provider)
+        self.assertIn("Morencius", plugin)
+
     def test_all_provider_modules_use_shared_emission_resolver(self):
         root = pathlib.Path(__file__).parents[2]
         modules = {
             "Anime4i": "Anime4i/src/main/kotlin/com/crazyslasher/anime4i/Anime4iProvider.kt",
+            "AnimeCube": "AnimeCube/src/main/kotlin/com/crazyslasher/animecube/AnimeCubeProvider.kt",
             "ChineseAnime": "ChineseAnime/src/main/kotlin/com/crazyslasher/chineseanime/ChineseAnimeProvider.kt",
             "ChineseAnimeTV": "ChineseAnimeTV/src/main/kotlin/com/crazyslasher/chineseanimetv/ChineseAnimeTVProvider.kt",
             "DonghuaNation": "DonghuaNation/src/main/kotlin/com/crazyslasher/donghuanation/DonghuaNationProvider.kt",
-            "DonghuaStream": "DonghuaStream/src/main/kotlin/com/crazyslasher/donghuastream/DonghuaStreamProvider.kt",
             "DonghuaWorld": "DonghuaWorld/src/main/kotlin/com/crazyslasher/donghuaworld/DonghuaWorldProvider.kt",
+            "Donghive": "Donghive/src/main/kotlin/com/crazyslasher/donghive/DonghiveProvider.kt",
             "DonghuaZone": "DonghuaZone/src/main/kotlin/com/crazyslasher/donghuazone/DonghuaZoneProvider.kt",
             "LMAnime": "LMAnime/src/main/kotlin/com/crazyslasher/lmanime/LMANIMEProvider.kt",
             "MisterDonghua": "MisterDonghua/src/main/kotlin/com/crazyslasher/misterdonghua/MisterDonghuaProvider.kt",
@@ -98,22 +112,13 @@ class PlayerScriptProbeTests(unittest.TestCase):
             source = (root / relative).read_text(encoding="utf-8")
             with self.subTest(provider=name):
                 self.assertIn("override suspend fun loadLinks", source)
-                self.assertIn("CloudStreamLinkResolver.loadExtractorWithEmission", source)
+                if name == "AnimeCube":
+                    self.assertIn("/api/anime-sources-versions", source)
+                    self.assertIn("dailymotionLinks(", source)
+                    self.assertIn("rumbleLinks(", source)
+                else:
+                    self.assertIn("CloudStreamLinkResolver.loadExtractorWithEmission", source)
 
-
-    def test_donghuastream_uses_dark_player_without_odysee_registration_or_resolution(self):
-        root = pathlib.Path(__file__).parents[2]
-        provider = (root / "DonghuaStream/src/main/kotlin/com/crazyslasher/donghuastream/DonghuaStreamProvider.kt").read_text(encoding="utf-8")
-        plugin = (root / "DonghuaStream/src/main/kotlin/com/crazyslasher/donghuastream/DonghuaStreamPlugin.kt").read_text(encoding="utf-8")
-        self.assertIn('override var mainUrl = "https://donghuastream.org"', provider)
-        self.assertIn('context.contains("dark")', provider)
-        self.assertIn('"Dark Player"', provider)
-        self.assertIn("decodePlayerOption", provider)
-        self.assertIn("Base64.getDecoder()", provider)
-        self.assertIn("CloudStreamLinkResolver.loadExtractorWithEmission", provider)
-        self.assertIn('!resolved.contains("odysee.com", true)', provider)
-        self.assertNotIn("OdyseeExtractor", plugin)
-        self.assertGreaterEqual(provider.lower().count("odysee.com"), 1)  # explicit host exclusion only
 
     def test_host_matching_rejects_suffix_spoofing(self):
         self.assertTrue(PROBE.is_player("https://geo.dailymotion.com/player/x.html"))

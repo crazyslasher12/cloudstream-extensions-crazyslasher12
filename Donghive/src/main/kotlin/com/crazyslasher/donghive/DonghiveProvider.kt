@@ -1,0 +1,322 @@
+package com.crazyslasher.donghive
+
+import android.util.Base64
+import com.lagradost.cloudstream3.*
+import com.lagradost.cloudstream3.utils.*
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
+import org.jsoup.nodes.Element
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.URI
+import java.net.URLEncoder
+
+/**
+ * Donghive uses a WordPress anime catalogue and episode posts. The episode
+ * archive is resolved through the site's category REST endpoint; player
+ * choices are read from the embed frame and encoded mirror selector. The
+ * discovery approach is adapted with reference to the MIT-licensed Donghub
+ * provider from ExtremeBoyGG/nonton-indo; see UPSTREAM_ATTRIBUTIONS.md.
+ */
+class DonghiveProvider : MainAPI() {
+    override var mainUrl = "https://donghive.vip"
+    override var name = "Donghive"
+    override var lang = "en"
+    override val hasMainPage = true
+    override val hasQuickSearch = true
+    override val supportedTypes = setOf(TvType.Anime, TvType.AnimeMovie, TvType.TvSeries)
+    override val mainPage = listOf(
+        MainPageData("Popular Today", "popular"),
+        MainPageData("Latest Release", "latest"),
+        MainPageData("Donghua Catalogue", "catalogue")
+    )
+
+    private val headers = mapOf(
+        "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "Referer" to "$mainUrl/"
+    )
+
+    private fun abs(raw: String, base: String = mainUrl): String? {
+        val value = raw.trim().replace("&amp;", "&")
+        if (value.isBlank() || value.startsWith("#") || value.startsWith("javascript:", true) || value.startsWith("data:", true)) return null
+        return runCatching { URI(base).resolve(value).toString() }.getOrNull()
+            ?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+    }
+
+    private fun Element.poster(base: String): String? {
+        val img = selectFirst(".limit img,img") ?: return null
+        val raw = listOf("data-src", "data-lazy-src", "data-original", "src")
+            .firstNotNullOfOrNull { img.attr(it).takeIf(String::isNotBlank) } ?: return null
+        return abs(raw, base)
+    }
+
+    private fun episodeNumber(raw: String): Int? =
+        Regex("(?i)(?:episode|ep|e)[- _#]*0*(\\d{1,4})").find(raw)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            ?: Regex("^\\s*0*(\\d{1,4})\\s*$").find(raw)?.groupValues?.getOrNull(1)?.toIntOrNull()
+
+    private fun isIndonesian(raw: String): Boolean =
+        Regex("(?i)\\b(subtitle\\s+indonesia|sub\\s+indo|indo\\s+sub|bahasa\\s+indonesia)\\b").containsMatchIn(raw)
+
+    private fun isEnglish(raw: String): Boolean =
+        !isIndonesian(raw) && Regex("(?i)\\b(english\\s+sub(?:bed)?|eng\\s+sub|multi\\s+sub(?:title)?s?)\\b").containsMatchIn(raw)
+
+    private fun parseItems(doc: Document, selector: String, base: String, episodesOnly: Boolean): List<SearchResponse> {
+        val result = linkedMapOf<String, SearchResponse>()
+        for (item in doc.select(selector)) {
+            val anchor = item.selectFirst(".bsx > a[href],a[href]") ?: continue
+            val url = abs(anchor.attr("href"), base) ?: continue
+            if (URI(url).host != URI(mainUrl).host) continue
+            val path = URI(url).path.orEmpty()
+            if (path.contains("/category/") || path.contains("/tag/") || path.contains("/page/") || path.contains("/author/")) continue
+            val rawTitle = item.selectFirst(".eggtitle")?.text()?.trim().orEmpty()
+                .ifBlank { item.selectFirst(".tt h2,.tt")?.text()?.trim().orEmpty() }
+                .ifBlank { anchor.attr("title") }
+                .ifBlank { anchor.selectFirst("img")?.attr("alt").orEmpty() }
+                .ifBlank { anchor.text() }
+            val episodeText = item.selectFirst(".eggepisode,.bt .epx")?.text().orEmpty()
+            val isEpisode = path.contains("episode", true) || episodeNumber(rawTitle + " " + path) != null
+            if (episodesOnly != isEpisode) continue
+            val langText = rawTitle + " " + episodeText + " " + item.text()
+            if (episodesOnly && !isEnglish(langText)) continue
+            val cleanTitle = rawTitle
+                .replace(Regex("(?i)^\\s*(?:ONA|OVA|Movie)\\s*"), "")
+                .replace(Regex("(?i)\\s*(?:Episode|Ep)\\s*#?\\s*\\d+.*$"), "")
+                .replace(Regex("(?i)\\s*(?:English|Eng|Multi)\\s+Sub(?:bed|title)?s?.*$"), "")
+                .replace(Regex("\\s+"), " ").trim()
+            if (cleanTitle.isBlank() || cleanTitle.length > 180) continue
+            val typeText = item.selectFirst(".eggtype,.typez")?.text()?.trim()
+            val type = if (typeText.equals("Movie", true)) TvType.AnimeMovie else TvType.Anime
+            val key = if (episodesOnly) cleanTitle.lowercase() else url
+            result.putIfAbsent(key, newAnimeSearchResponse(cleanTitle, url, type) {
+                posterUrl = item.poster(base)
+                addDubStatus(dubExist = false, subExist = if (episodesOnly) true else null)
+            })
+        }
+        return result.values.toList()
+    }
+
+    override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
+        val url = when (request.data) {
+            "catalogue" -> mainUrl + "/anime/?order=update&status=&type=" + if (page > 1) "&page=" + page else ""
+            "latest" -> if (page == 1) mainUrl + "/" else mainUrl + "/anime/?order=update&status=&type=&page=" + page
+            else -> if (page == 1) mainUrl + "/" else mainUrl + "/anime/?order=popular&status=&type=&page=" + page
+        }
+        val doc = app.get(url, headers = headers).document
+        val items = when (request.data) {
+            "popular" -> parseItems(doc, ".listupd.popularslider article.bs", url, episodesOnly = true)
+            "latest" -> parseItems(doc, ".listupd.normal article.bs", url, episodesOnly = true)
+            else -> parseItems(doc, ".listupd article.bs", url, episodesOnly = false)
+        }
+        return newHomePageResponse(request.name, items, hasNext = doc.selectFirst("a.next,a[rel=next],.pagination a") != null)
+    }
+
+    override suspend fun search(query: String): List<SearchResponse> {
+        if (query.isBlank()) return emptyList()
+        val url = mainUrl + "/?s=" + URLEncoder.encode(query.trim(), "UTF-8")
+        val doc = app.get(url, headers = headers).document
+        return parseItems(doc, ".listupd article.bs", url, episodesOnly = false)
+    }
+
+    override suspend fun quickSearch(query: String): List<SearchResponse> = search(query)
+
+    private fun seriesUrlFromEpisode(url: String): String? {
+        val slug = runCatching { URI(url).path.orEmpty().trimEnd('/').substringAfterLast('/') }.getOrDefault("")
+        val seriesSlug = Regex("-episode-\\d+.*$", RegexOption.IGNORE_CASE).replace(slug, "")
+        if (seriesSlug == slug || seriesSlug.isBlank()) return null
+        return "$mainUrl/$seriesSlug/"
+    }
+
+    private suspend fun resolveSeriesUrl(url: String): String {
+        if (!url.contains("-episode-", true)) return url
+        val breadcrumb = runCatching {
+            app.get(url, headers = headers).document.select(".ts-breadcrumb a[itemprop=item],.breadcrumb a")
+                .map { it.attr("href") }
+                .firstOrNull { it.isNotBlank() && it != "$mainUrl/" && it != url }
+        }.getOrNull()
+        return abs(breadcrumb.orEmpty(), url) ?: seriesUrlFromEpisode(url) ?: url
+    }
+
+    private suspend fun categoryId(slug: String): Int? {
+        val url = mainUrl + "/wp-json/wp/v2/categories?slug=" +
+            URLEncoder.encode(slug, "UTF-8") + "&per_page=1&_fields=id"
+        val body = runCatching { app.get(url, headers = headers).text }.getOrNull() ?: return null
+        val array = runCatching { JSONArray(body) }.getOrNull() ?: return null
+        return array.optJSONObject(0)?.optInt("id")?.takeIf { it > 0 }
+    }
+
+    private suspend fun englishEpisodePosts(category: Int, poster: String?): List<Episode> {
+        val result = linkedMapOf<String, Episode>()
+        for (page in 1..20) {
+            val url = mainUrl + "/wp-json/wp/v2/posts?categories=" + category +
+                "&per_page=100&page=" + page + "&_fields=id,title,link"
+            val body = runCatching { app.get(url, headers = headers).text }.getOrNull() ?: break
+            val posts = runCatching { JSONArray(body) }.getOrNull() ?: break
+            if (posts.length() == 0) break
+            for (i in 0 until posts.length()) {
+                val post = posts.optJSONObject(i) ?: continue
+                val title = post.optJSONObject("title")?.optString("rendered").orEmpty()
+                val link = post.optString("link").takeIf { it.startsWith("http") } ?: continue
+                if (!isEnglish(title)) continue
+                val number = episodeNumber(title + " " + link)
+                val clean = Jsoup.parse(title).text().trim()
+                if (clean.isBlank()) continue
+                result.putIfAbsent(link, newEpisode(link) {
+                    name = clean
+                    episode = number
+                    posterUrl = poster
+                })
+            }
+            if (posts.length() < 100) break
+        }
+        return result.values.sortedWith(compareBy<Episode> { it.episode ?: Int.MAX_VALUE }.thenBy { it.name ?: "" })
+    }
+
+    override suspend fun load(url: String): LoadResponse? {
+        val page = abs(url) ?: return null
+        val seriesUrl = resolveSeriesUrl(page)
+        val doc = runCatching { app.get(seriesUrl, headers = headers).document }.getOrNull() ?: return null
+        val title = doc.selectFirst("h1.entry-title")?.text()?.trim()
+            ?: doc.selectFirst(".infolimit h2")?.text()?.trim()
+            ?: return null
+        val poster = doc.selectFirst(".single-info .thumb img,.thumb img")?.let {
+            it.attr("data-src").ifBlank { it.attr("src") }
+        } ?: doc.selectFirst("meta[property=og:image]")?.attr("content")
+        val plot = doc.select(".desc p,.entry-content p").text().trim().ifBlank { null }
+        val tags = doc.select(".genxed a").map { it.text().trim() }.filter { it.isNotBlank() }
+        val slug = runCatching { URI(seriesUrl).path.orEmpty().trimEnd('/').substringAfterLast('/') }.getOrDefault("")
+        val catId = categoryId(slug)
+        var episodes = if (catId != null) englishEpisodePosts(catId, abs(poster.orEmpty(), seriesUrl)) else emptyList()
+
+        if (episodes.isEmpty()) {
+            val fromDom = doc.select(".eplister ul li a,.episodelist a,.episode-list a").mapNotNull { a ->
+                val href = abs(a.attr("href"), seriesUrl) ?: return@mapNotNull null
+                val label = a.selectFirst(".epl-title")?.text()?.trim().orEmpty().ifBlank { a.text().trim() }
+                if (!isEnglish(label)) return@mapNotNull null
+                val number = episodeNumber(label + " " + href)
+                newEpisode(href) {
+                    name = label
+                    episode = number
+                    posterUrl = abs(poster.orEmpty(), seriesUrl)
+                }
+            }
+            episodes = fromDom.distinctBy { it.data }.sortedBy { it.episode ?: Int.MAX_VALUE }
+        }
+
+        val pageTitle = doc.selectFirst("h1.entry-title")?.text().orEmpty()
+        val currentNumber = episodeNumber(pageTitle + " " + page)
+        if (episodes.isEmpty() && currentNumber != null && isEnglish(pageTitle)) {
+            episodes = listOf(newEpisode(page) {
+                name = "Episode " + currentNumber
+                episode = currentNumber
+                posterUrl = abs(poster.orEmpty(), seriesUrl)
+            })
+        }
+
+        val isMovie = page.contains("/movie/", true) || Regex("(?i)\\bmovie\\b").containsMatchIn(title)
+        if (isMovie && episodes.isEmpty()) {
+            return newMovieLoadResponse(title, page, TvType.AnimeMovie, page) {
+                posterUrl = abs(poster.orEmpty(), seriesUrl)
+                this.plot = plot
+                this.tags = tags
+            }
+        }
+        return newTvSeriesLoadResponse(title, seriesUrl, TvType.Anime, episodes) {
+            posterUrl = abs(poster.orEmpty(), seriesUrl)
+            this.plot = plot
+            this.tags = tags
+            addDubStatus(dubExist = false, subExist = episodes.isNotEmpty())
+        }
+    }
+
+    private fun urlsFrom(raw: String, base: String): Set<String> {
+        val result = linkedSetOf<String>()
+        val cleaned = raw.replace("\\/", "/").replace("&amp;", "&")
+        abs(cleaned, base)?.let { result.add(it) }
+        val decoded = runCatching { String(Base64.decode(cleaned, Base64.DEFAULT)) }
+            .getOrDefault("")
+        if (decoded.isNotBlank()) {
+            val parsed = Jsoup.parse(decoded, base)
+            parsed.select("iframe[src],embed[src],video[src],source[src]").forEach { element ->
+                abs(element.attr("src"), base)?.let { result.add(it) }
+            }
+            Regex("""https?://[^\s"'<>]+""").findAll(decoded).forEach { match ->
+                abs(match.value.trimEnd(')', ',', ';'), base)?.let { result.add(it) }
+            }
+        }
+        Regex("""https?://[^\s"'<>]+""").findAll(cleaned).forEach { match ->
+            abs(match.value.trimEnd(')', ',', ';'), base)?.let { result.add(it) }
+        }
+        return result
+    }
+
+    override suspend fun loadLinks(
+        data: String,
+        isCasting: Boolean,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit
+    ): Boolean {
+        val page = abs(data) ?: return false
+        val doc = app.get(page, headers = headers).document
+        val candidates = linkedSetOf<String>()
+
+        doc.select("#pembed iframe[src],iframe[src],iframe[data-src],video[src],source[src],embed[src]").forEach { node ->
+            val raw = node.attr("src").ifBlank { node.attr("data-src") }
+            abs(raw, page)?.let { candidates.add(it) }
+        }
+
+        doc.select("select.mirror option,select option").forEach { option ->
+            val value = option.attr("value").trim()
+            if (value.length < 10) return@forEach
+            candidates.addAll(urlsFrom(value, page))
+        }
+
+        doc.select("[data-em],[data-embed],[data-url],[data-link],[data-iframe],[data-player],[data-server],a[href],button[onclick]").forEach { node ->
+            val context = (listOf(node) + node.parents()).any { parent ->
+                Regex("(?i)(player|server|mirror|embed)").containsMatchIn(parent.id() + " " + parent.className())
+            }
+            if (!context) return@forEach
+            for (key in listOf("data-em", "data-embed", "data-url", "data-link", "data-iframe", "data-player", "data-server", "href", "onclick")) {
+                if (node.hasAttr(key)) candidates.addAll(urlsFrom(node.attr(key), page))
+            }
+        }
+
+        doc.select("script").forEach { script ->
+            val body = script.data().ifBlank { script.html() }.replace("\\/", "/")
+            if (Regex("(?i)(dailymotion|rumble|ok\\\\.ru|odnoklassniki|player|mirror|server)").containsMatchIn(body)) {
+                candidates.addAll(urlsFrom(body, page))
+            }
+        }
+
+        var found = false
+        for (candidate in candidates) {
+            if (candidate == page || candidate.contains("donghive.vip/") ||
+                candidate.contains("google-analytics", true) || candidate.contains("googletag", true)) continue
+            val candidateUri = runCatching { URI(candidate) }.getOrNull() ?: continue
+            val host = candidateUri.host.orEmpty().lowercase()
+            val path = candidateUri.path.orEmpty()
+            if (host == "ok.ru" && !Regex("""^/video(?:embed)?/[0-9]+/?$""").matches(path)) continue
+            if (host == "odysee.com" && !path.contains("/embed/")) continue
+            if (host == "morencius.com" && !path.startsWith("/embed/")) continue
+            if (host.endsWith("okcdn.ru") && !path.endsWith(".m3u8", true) && !path.endsWith(".mp4", true)) continue
+            try {
+                val type = when {
+                    Regex("""\.m3u8(?:$|[?#])""", RegexOption.IGNORE_CASE).containsMatchIn(candidate) -> ExtractorLinkType.M3U8
+                    Regex("""\.(?:mp4|mkv|webm)(?:$|[?#])""", RegexOption.IGNORE_CASE).containsMatchIn(candidate) -> ExtractorLinkType.VIDEO
+                    else -> null
+                }
+                if (type != null) {
+                    callback(newExtractorLink(name, name, candidate, type) { referer = page })
+                    found = true
+                } else {
+                    found = com.crazyslasher.common.CloudStreamLinkResolver.loadExtractorWithEmission(
+                        candidate, page, subtitleCallback
+                    ) { link ->
+                        found = true
+                        callback(link)
+                    } || found
+                }
+            } catch (_: Exception) { }
+        }
+        return found
+    }
+}

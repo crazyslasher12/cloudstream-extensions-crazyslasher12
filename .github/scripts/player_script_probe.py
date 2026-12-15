@@ -34,17 +34,18 @@ ENDPOINT = re.compile(
 URL_PATTERN = re.compile(r"""(?i)(?:https?:)?//[^\s"'<>\\]+""")
 SOURCES = (
     ("Anime4i", "https://anime4i.com/beyond-times-gaze-episode-52-english-subtitles"),
+    ("AnimeCube", "https://animecube.live/anime/ever-night"),
     ("ChineseAnime", "https://chineseanime.in/2026/12/13/martial-master-episode-717-multiple-subtitles/"),
     ("ChineseAnimeTV", "https://chineseanimetv.com/watch/a-good-day-to-ascend-episode-24"),
     ("DonghuaNation", "https://donghuanation.com/watch/martial-universe-season-7-episode-5"),
     ("DonghuaWorld", "https://donghuaworld.live/beyond-times-gaze-episode-52/"),
+    ("Donghive", "https://donghive.vip/beyond-times-gaze-episode-52-subtitle-indonesia/"),
     ("DonghuaZone", "https://www.donghuazone.com/2026/12/beyond-times-gaze-episode-52-4k-indo.html"),
     ("LMAnime", "https://lmanime.com/jade-dynasty-episode-96/"),
     ("MisterDonghua", "https://misterdonghua.com/shrouding-the-heavens-episode-193-mister-donghua/"),
     ("MyDonghua", "https://mydonghua.com/watch/a-record-of-a-mortals-journey-to-immortality.html/204"),
     ("NarulDonghua", "https://naruldonghua.com/the-demon-hunter-chang-yuan-tu-episode-107-multi-sub/"),
     ("XiaoBhai", "https://xiaobhaidonghua.com/martial-master-episode-717-subtitle-multi/"),
-    ("DonghuaStream", "https://donghuastream.org/beyond-times-gaze-episode-52-multiple-subtitles/"),
 )
 
 
