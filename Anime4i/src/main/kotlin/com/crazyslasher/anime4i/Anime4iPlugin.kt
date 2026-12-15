@@ -4,6 +4,7 @@ import com.crazyslasher.common.OdyseeExtractor
 import com.lagradost.cloudstream3.extractors.Dailymotion
 import com.lagradost.cloudstream3.extractors.Geodailymotion
 import com.lagradost.cloudstream3.extractors.Odnoklassniki
+import com.lagradost.cloudstream3.extractors.OkRuSSL
 import com.lagradost.cloudstream3.plugins.CloudstreamPlugin
 import com.lagradost.cloudstream3.plugins.BasePlugin
 
@@ -15,6 +16,9 @@ class Anime4iPlugin : BasePlugin() {
         registerExtractorAPI(Dailymotion())
         registerExtractorAPI(Geodailymotion())
         registerExtractorAPI(Odnoklassniki())
+        // CloudStream's base Odnoklassniki extractor targets odnoklassniki.ru;
+        // Anime4i publishes OK.ru URLs, so register its official OK.ru host variant too.
+        registerExtractorAPI(OkRuSSL())
         registerExtractorAPI(SiteRumbleExtractor())
         registerMainAPI(Anime4iProvider())
     }

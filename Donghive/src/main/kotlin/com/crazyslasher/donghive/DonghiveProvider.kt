@@ -10,6 +10,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
 import java.net.URLEncoder
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 
 /**
  * Donghive uses a WordPress anime catalogue and episode posts. The episode
@@ -44,16 +47,36 @@ class DonghiveProvider : MainAPI() {
     }
 
     private fun Element.poster(base: String): String? {
-        val img = selectFirst(".limit img,img,.thumb img,.poster img") ?: return null
-        val raw = listOf("data-src", "data-lazy-src", "data-original", "data-lazy", "src")
-            .firstNotNullOfOrNull { key ->
-                img.attr(key).takeIf { it.isNotBlank() && !it.startsWith("data:image") }
-            } ?: img.attr("srcset").substringBefore(",").substringBefore(" ") 
-                .takeIf { it.isNotBlank() }
-                ?: img.attr("data-srcset").substringBefore(",").substringBefore(" ")
-                    .takeIf { it.isNotBlank() }
-                ?: return null
-        return abs(raw, base)
+        // Themes and CDNs use several lazy-image conventions. Prefer a real
+        // image URL over transparent placeholders and support <picture> and CSS posters.
+        val image = selectFirst("img") ?: this
+        val attributes = listOf(
+            "data-src", "data-lazy-src", "data-original", "data-lazy",
+            "data-cfsrc", "data-echo", "data-image", "src"
+        )
+        val candidates = buildList {
+            attributes.forEach { key -> image.attr(key).takeIf { it.isNotBlank() }?.let(::add) }
+            listOf("data-srcset", "srcset").forEach { key ->
+                image.attr(key).substringBefore(",").substringBefore(" ")
+                    .takeIf { it.isNotBlank() }?.let(::add)
+            }
+            select("picture source[srcset],source[srcset]").forEach { source ->
+                source.attr("srcset").substringBefore(",").substringBefore(" ")
+                    .takeIf { it.isNotBlank() }?.let(::add)
+            }
+            (listOf(this@poster) + this@poster.select("[style*=background]")).forEach { node ->
+                Regex("""url\((?:['"])?(.*?)(?:['"])?\)""", RegexOption.IGNORE_CASE)
+                    .find(node.attr("style"))?.groupValues?.getOrNull(1)?.let(::add)
+            }
+        }
+        return candidates.asSequence()
+            .mapNotNull { raw ->
+                val value = raw.trim().trim('"', '\'')
+                if (value.startsWith("data:image", true) ||
+                    Regex("(?i)(placeholder|blank\\.gif|loading\\.gif|spacer\\.gif)").containsMatchIn(value)
+                ) null else abs(value, base)
+            }
+            .firstOrNull()
     }
 
     private fun normalizeTitle(raw: String): String {
@@ -242,9 +265,8 @@ class DonghiveProvider : MainAPI() {
         val title = doc.selectFirst("h1.entry-title")?.text()?.trim()
             ?: doc.selectFirst(".infolimit h2")?.text()?.trim()
             ?: return null
-        val poster = doc.selectFirst(".single-info .thumb img,.thumb img")?.let {
-            it.attr("data-src").ifBlank { it.attr("src") }
-        } ?: doc.selectFirst("meta[property=og:image]")?.attr("content")
+        val poster = doc.selectFirst(".single-info .thumb,.thumb,.poster")?.poster(seriesUrl)
+            ?: doc.selectFirst("meta[property=og:image]")?.attr("content")?.let { abs(it, seriesUrl) }
         val plot = doc.select(".desc p,.entry-content p").text().trim().ifBlank { null }
         val tags = doc.select(".genxed a").map { it.text().trim() }.filter { it.isNotBlank() }
         val slug = runCatching { URI(seriesUrl).path.orEmpty().trimEnd('/').substringAfterLast('/') }.getOrDefault("")
@@ -403,20 +425,24 @@ class DonghiveProvider : MainAPI() {
 
         doc.select("script").forEach { script ->
             val body = script.data().ifBlank { script.html() }.replace("\\/", "/")
-            if (Regex("(?i)(dailymotion|rumble|ok\\\\.ru|odnoklassniki|player|mirror|server)").containsMatchIn(body)) {
+            if (Regex("(?i)(dailymotion|rumble|ok\\.ru|odnoklassniki|odysee|player|mirror|server)").containsMatchIn(body)) {
                 candidates.addAll(urlsFrom(body, page))
             }
         }
 
         var found = false
+        val extractorCandidates = mutableListOf<Pair<String, String?>>()
         for (candidate in candidates) {
             if (candidate == page || candidate.contains("donghive.vip/") ||
                 candidate.contains("google-analytics", true) || candidate.contains("googletag", true)) continue
             val candidateUri = runCatching { URI(candidate) }.getOrNull() ?: continue
             val host = candidateUri.host.orEmpty().lowercase()
             val path = candidateUri.path.orEmpty()
-            if (host == "ok.ru" && !Regex("""^/video(?:embed)?/[0-9]+/?$""").matches(path)) continue
-            if (host == "odysee.com" && !path.contains("/embed/")) continue
+            val isOkRu = host == "ok.ru" || host.endsWith(".ok.ru") ||
+                host == "odnoklassniki.ru" || host.endsWith(".odnoklassniki.ru")
+            if (isOkRu && !Regex("""^/video(?:embed)?/[0-9]+/?$""").matches(path)) continue
+            if ((host == "odysee.com" || host == "www.odysee.com") &&
+                !path.contains("/embed/") && !Regex("""/@[^/]+/[^/]+""").containsMatchIn(path)) continue
             if (host == "morencius.com" && !path.startsWith("/embed/")) continue
             if (host.endsWith("okcdn.ru") && !path.endsWith(".m3u8", true) && !path.endsWith(".mp4", true)) continue
             try {
@@ -428,37 +454,55 @@ class DonghiveProvider : MainAPI() {
                 val siteLabel = candidateLabels[candidate]
                 if (host == "play.d.tube") {
                     found = extractDTube(candidate, siteLabel ?: "DTube", callback) || found
-                    continue
-                }
-                if (type != null) {
+                } else if (type != null) {
                     val displayLabel = siteLabel?.let { "$it · $host" } ?: name
                     callback(newExtractorLink(name, displayLabel, candidate, type) { referer = page })
                     found = true
                 } else {
-                    val resolvedLinks = mutableListOf<ExtractorLink>()
-                    val emitted = com.crazyslasher.common.CloudStreamLinkResolver.loadExtractorWithEmission(
-                        url = candidate,
-                        referer = page,
-                        subtitleCallback = subtitleCallback,
-                        callback = { link -> resolvedLinks.add(link) }
-                    )
-                    for (link in resolvedLinks) {
-                        val displayLabel = siteLabel?.let {
-                            if (it.equals(link.name, ignoreCase = true)) it else "$it · ${link.name}"
-                        }
-                        if (displayLabel.isNullOrBlank()) {
-                            callback(link)
-                        } else {
-                            callback(newExtractorLink(name, displayLabel, link.url, link.type) {
+                    extractorCandidates.add(candidate to siteLabel)
+                }
+            } catch (_: Exception) { }
+        }
+
+        // Extract independent embed hosts concurrently (bounded to four at once).
+        // Results are emitted in page order after resolution so CloudStream callbacks
+        // remain serialized and no provider/player is dropped for speed.
+        val resolved = coroutineScope {
+            val semaphore = kotlinx.coroutines.sync.Semaphore(4)
+            val tasks = extractorCandidates.map { (candidate, siteLabel) ->
+                async {
+                    semaphore.acquire()
+                    try {
+                        val links = mutableListOf<ExtractorLink>()
+                        val subtitles = mutableListOf<SubtitleFile>()
+                        val emitted = com.crazyslasher.common.CloudStreamLinkResolver.loadExtractorWithEmission(
+                            url = candidate,
+                            referer = page,
+                            subtitleCallback = { subtitles.add(it) },
+                            callback = { links.add(it) }
+                        )
+                        val labeledLinks = links.map { link ->
+                            val displayLabel = if (siteLabel.isNullOrBlank()) null
+                                else if (siteLabel.equals(link.name, ignoreCase = true)) siteLabel
+                                else siteLabel + " · " + link.name
+                            if (displayLabel.isNullOrBlank()) link else newExtractorLink(name, displayLabel, link.url, link.type) {
                                 referer = link.referer
                                 headers = link.headers
                                 quality = link.quality
-                            })
+                            }
                         }
+                        Triple(emitted, labeledLinks, subtitles)
+                    } finally {
+                        semaphore.release()
                     }
-                    found = emitted || found
                 }
-            } catch (_: Exception) { }
+            }
+            tasks.awaitAll()
+        }
+        for ((emitted, links, subtitles) in resolved) {
+            subtitles.forEach(subtitleCallback)
+            links.forEach(callback)
+            found = emitted || found
         }
         return found
     }

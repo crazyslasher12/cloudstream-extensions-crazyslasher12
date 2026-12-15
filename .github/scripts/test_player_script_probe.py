@@ -98,8 +98,11 @@ class PlayerScriptProbeTests(unittest.TestCase):
                 self.assertIn(extractor, plugin)
         # The live episode page advertises Dtube, Dailymotion, Odysee and OK.ru;
         # the extractor path also supports Morencius and direct HLS.
-        for host in ('host == "ok.ru"', 'host == "odysee.com"', 'host == "morencius.com"'):
+        for host in ('host == "ok.ru"', 'host == "odnoklassniki.ru"', 'host == "odysee.com"', 'host == "morencius.com"'):
             self.assertIn(host, provider)
+        self.assertIn("val isOkRu =", provider)
+        self.assertIn('path.contains("/embed/")', provider)
+        self.assertIn("odysee|player", provider)
         self.assertIn('select.mirror option,select option', provider)
         self.assertIn("val candidateLabels = linkedMapOf<String, String>()", provider)
         self.assertIn("candidateLabels.putIfAbsent(candidate, siteLabel)", provider)
@@ -108,8 +111,11 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertIn('M3u8Helper.generateM3u8', provider)
         self.assertIn('"$deliveryHost/videos/$storedId/master.m3u8"', provider)
         self.assertIn("CloudStreamLinkResolver.loadExtractorWithEmission", provider)
-        self.assertIn("val resolvedLinks = mutableListOf<ExtractorLink>()", provider)
-        self.assertIn("for (link in resolvedLinks)", provider)
+        self.assertIn("val extractorCandidates = mutableListOf<Pair<String, String?>>()", provider)
+        self.assertIn("val semaphore = kotlinx.coroutines.sync.Semaphore(4)", provider)
+        self.assertIn("tasks.awaitAll()", provider)
+        self.assertIn("val links = mutableListOf<ExtractorLink>()", provider)
+        self.assertIn("links.forEach(callback)", provider)
         self.assertIn("ExtractorLinkType.M3U8", provider)
         # Do not drop the Indonesian episode page or its player choices before
         # CloudStream gets a chance to resolve them.
@@ -287,6 +293,25 @@ class PlayerScriptProbeTests(unittest.TestCase):
             })),
             ["https://cdn.example/video.m3u8"],
         )
+
+    def test_anime4i_keeps_okru_metadata_and_extractor_fallbacks(self):
+        root = pathlib.Path(__file__).parents[2]
+        provider = (root / "Anime4i/src/main/kotlin/com/crazyslasher/anime4i/Anime4iProvider.kt").read_text(encoding="utf-8")
+        plugin = (root / "Anime4i/src/main/kotlin/com/crazyslasher/anime4i/Anime4iPlugin.kt").read_text(encoding="utf-8")
+        self.assertIn("registerExtractorAPI(OkRuSSL())", plugin)
+        self.assertIn("loadOkRuMetadataLinks(videoId, pageUrl, callback)", provider)
+        self.assertIn('attempts.add("https://ok.ru/videoembed/$videoId")', provider)
+        self.assertIn('attempts.add("https://ok.ru/video/$videoId")', provider)
+        self.assertIn("loadExtractorWithEmission(", provider)
+        self.assertIn("var emitted = !videoId.isNullOrBlank()", provider)
+
+    def test_donghuaworld_uses_shared_odysee_resolver(self):
+        root = pathlib.Path(__file__).parents[2]
+        extractor = (root / "DonghuaWorld/src/main/kotlin/com/crazyslasher/donghuaworld/OdyseeExtractor.kt").read_text(encoding="utf-8")
+        provider = (root / "DonghuaWorld/src/main/kotlin/com/crazyslasher/donghuaworld/DonghuaWorldProvider.kt").read_text(encoding="utf-8")
+        self.assertIn("com.crazyslasher.common.OdyseeExtractor(mainUrl).getUrl(", extractor)
+        self.assertIn('candidate.contains("odysee.com",true)', provider)
+        self.assertIn('candidate.contains("lbry.tv",true)', provider)
 
     def test_preserves_signed_odysee_embed_parameters(self):
         candidate = (
