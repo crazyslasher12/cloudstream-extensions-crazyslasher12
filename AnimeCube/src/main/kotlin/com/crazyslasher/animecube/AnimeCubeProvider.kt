@@ -137,12 +137,12 @@ class AnimeCubeProvider : MainAPI() {
     private suspend fun siteSlugs(): List<String> {
         cachedSlugs?.let { return it }
         val xml = requestText(mainUrl + "/sitemap.xml").orEmpty()
-        val sitemapUrls = Regex("""<loc>\\s*(https?://[^<]+)\\s*</loc>""", RegexOption.IGNORE_CASE)
+        val sitemapUrls = Regex("""<loc>\s*(https?://[^<]+)\s*</loc>""", RegexOption.IGNORE_CASE)
             .findAll(xml).map { it.groupValues[1].trim() }
             .filter { it.endsWith(".xml", true) && it.contains("anime", true) }
             .take(8).toList()
         val sitemapBodies = sitemapUrls.mapNotNull { requestText(it, mainUrl + "/") }
-        val combined = (listOf(xml) + sitemapBodies).joinToString("\\n")
+        val combined = (listOf(xml) + sitemapBodies).joinToString("\n")
         val slugs = SITEMAP.findAll(combined).map { it.groupValues[1] }
             .filter { SLUG.matches(it) && !it.equals("anime", true) }
             .distinct().toList()
