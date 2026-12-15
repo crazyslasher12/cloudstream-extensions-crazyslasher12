@@ -8,8 +8,9 @@ import java.net.URLEncoder
 
 /**
  * AnimeCube's catalogue and playback are powered by its Next.js RSC payload
- * and first-party sources API. Adapted from the MIT-licensed AnimeCube
- * CloudStream implementation published by sandeep1027/cloudstream-extend-plugins.
+ * and first-party sources API. Adapted with reference to the public AnimeCube CloudStream implementation
+ * published by sandeep1027/cloudstream-extend-plugins; see its README for
+ * attribution to the original community scraper authors.
  */
 class AnimeCubeProvider : MainAPI() {
     override var mainUrl = "https://animecube.live"
