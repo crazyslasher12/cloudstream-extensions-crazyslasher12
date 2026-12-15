@@ -512,6 +512,69 @@ def inspect(name, page_url):
 
     probe = PageProbe()
     probe.feed(page["body"])
+    base_url = page["url"] or page_url
+    internal_links = set()
+    for payload in probe.payloads:
+        raw = unescape(str(payload)).strip()
+        if not raw or raw.startswith(("javascript:", "mailto:", "data:", "#")):
+            continue
+        absolute = urljoin(base_url, raw)
+        if host(absolute) == host(base_url) and urlsplit(absolute).scheme in ("http", "https"):
+            internal_links.add(absolute)
+    result["internal_links"] = sorted(internal_links)[:120]
+    content_route_pattern = re.compile(r"/(?:anime|series|donghua|title|watch|episode|detail)/", re.I)
+    result["content_routes"] = sorted(
+        url for url in internal_links if content_route_pattern.search(urlsplit(url).path)
+    )[:100]
+    if name == "AnimeCube":
+        origin_parts = urlsplit(base_url)
+        origin = f"{origin_parts.scheme}://{origin_parts.netloc}"
+        robots = get(origin + "/robots.txt", base_url)
+        sitemap_queue = [
+            origin + "/sitemap.xml",
+            origin + "/sitemap_index.xml",
+            origin + "/sitemap-index.xml",
+        ]
+        if robots["status"] == 200:
+            sitemap_queue.extend(
+                unescape(match.group(1).strip())
+                for match in re.finditer(r"(?im)^\\s*Sitemap:\\s*(\\S+)", robots["body"])
+            )
+        sitemap_checks = []
+        sitemap_content = set()
+        visited_sitemaps = set()
+        cursor = 0
+        while cursor < len(sitemap_queue) and len(visited_sitemaps) < 8:
+            sitemap_url = sitemap_queue[cursor]
+            cursor += 1
+            if sitemap_url in visited_sitemaps:
+                continue
+            visited_sitemaps.add(sitemap_url)
+            sitemap_response = get(sitemap_url, base_url)
+            locs = [
+                unescape(match.group(1).strip())
+                for match in re.finditer(r"(?is)<loc>\\s*(.*?)\\s*</loc>", sitemap_response["body"])
+            ]
+            sitemap_checks.append({
+                "path": urlsplit(sitemap_url).path,
+                "status": sitemap_response["status"],
+                "final_url": sitemap_response["url"],
+                "loc_count": len(locs),
+                "sample_locs": locs[:12],
+            })
+            for loc in locs:
+                if host(loc) != host(origin):
+                    continue
+                if urlsplit(loc).path.lower().endswith(".xml"):
+                    if loc not in visited_sitemaps and len(sitemap_queue) < 16:
+                        sitemap_queue.append(loc)
+                else:
+                    sitemap_content.add(loc)
+        result["robots_status"] = robots["status"]
+        result["sitemap_checks"] = sitemap_checks
+        result["sitemap_content_routes"] = sorted(
+            url for url in sitemap_content if content_route_pattern.search(urlsplit(url).path)
+        )[:120]
     result["control_labels"] = [item["label"] for item in probe.controls if item["label"]]
     result["control_details"] = [
         {
