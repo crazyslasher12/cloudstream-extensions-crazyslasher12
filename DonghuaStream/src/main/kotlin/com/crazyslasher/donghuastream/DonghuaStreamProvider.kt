@@ -195,7 +195,8 @@ class DonghuaStreamProvider : MainAPI() {
         val playerNodes = doc.select(
             "iframe[src],video[src],video source[src],source[src]," +
                 "[data-src],[data-url],[data-embed],[data-lazy-src]," +
-                "a[href*='player'],a[href*='dark'],button[onclick],a[onclick],select option"
+                "a[href*='player'],a[href*='dark'],button[onclick],a[onclick],select option," +
+                ".server a,.servers a,.player a,[data-server],[data-player],.dark-player"
         )
         for (node in playerNodes) {
             val context = (node.attr("id") + " " + node.attr("class") + " " +
@@ -204,13 +205,18 @@ class DonghuaStreamProvider : MainAPI() {
             val raw = listOf("src", "data-src", "data-url", "data-embed", "data-lazy-src", "value", "href")
                 .firstNotNullOfOrNull { key -> node.attr(key).takeIf(String::isNotBlank) }
             val resolved = raw?.let { absolute(it, watchUrl) }
-            if (resolved != null && (context.contains("player") || context.contains("dark") ||
-                    context.contains("server") || node.tagName() in listOf("iframe", "video", "source"))) {
+            val isPlayerFrame = node.tagName() == "iframe" && resolved != null &&
+                (context.contains("player") || context.contains("dark") || context.contains("server") ||
+                    resolved.contains("/embed/", true) || resolved.contains("/player/", true) ||
+                    resolved.contains("dark", true))
+            if (resolved != null && !resolved.contains("odysee.com", true) &&
+                (context.contains("player") || context.contains("dark") || context.contains("server") ||
+                    node.tagName() in listOf("video", "source") || isPlayerFrame)) {
                 candidates.add(resolved)
             }
             val onclick = node.attr("onclick")
             Regex("""https?://[^'""\s)]+""").findAll(onclick).forEach { match ->
-                absolute(match.value, watchUrl)?.let(candidates::add)
+                absolute(match.value, watchUrl)?.takeUnless { it.contains("odysee.com", true) }?.let(candidates::add)
             }
         }
 
@@ -219,7 +225,7 @@ class DonghuaStreamProvider : MainAPI() {
             val body = script.data().ifBlank { script.html() }
             if (!Regex("""(?i)(dark|player|iframe|video|source|embed|m3u8|mp4)""").containsMatchIn(body)) continue
             Regex("""(?i)(?:https?:)?//[^'""\s<>]+""").findAll(body).forEach { match ->
-                absolute(match.value, watchUrl)?.let(candidates::add)
+                absolute(match.value, watchUrl)?.takeUnless { it.contains("odysee.com", true) }?.let(candidates::add)
             }
         }
 
@@ -237,12 +243,44 @@ class DonghuaStreamProvider : MainAPI() {
                     quality = Qualities.Unknown.value
                 })
                 emitted = true
-            } else {
-                val resolved = runCatching {
+            } else if (!candidate.contains("odysee.com", true)) {
+                var resolved = runCatching {
                     CloudStreamLinkResolver.loadExtractorWithEmission(
                         candidate, watchUrl, subtitleCallback, callback
                     )
                 }.getOrDefault(false)
+
+                // Dark Player can be a wrapper page rather than a media URL.
+                // Follow one explicit player layer and resolve only its real media/player children.
+                if (!resolved && (candidate.contains("dark", true) ||
+                        candidate.contains("player", true) || candidate.contains("/embed/", true))) {
+                    val nested = runCatching { app.get(candidate, referer = watchUrl).document }.getOrNull()
+                    val nestedNodes = nested?.select("iframe[src],video[src],video source[src],source[src],[data-src],[data-url]")
+                        .orEmpty()
+                    for (nestedNode in nestedNodes) {
+                        val nestedRaw = listOf("src", "data-src", "data-url")
+                            .firstNotNullOfOrNull { key -> nestedNode.attr(key).takeIf(String::isNotBlank) }
+                            ?: continue
+                        val nestedUrl = absolute(nestedRaw, candidate) ?: continue
+                        if (nestedUrl.contains("odysee.com", true)) continue
+                        val nestedType = when {
+                            nestedUrl.contains(".m3u8", true) -> ExtractorLinkType.M3U8
+                            nestedUrl.contains(".mp4", true) -> ExtractorLinkType.VIDEO
+                            else -> null
+                        }
+                        if (nestedType != null) {
+                            callback(newExtractorLink(name, "Dark Player", nestedUrl, nestedType) {
+                                referer = candidate
+                                quality = Qualities.Unknown.value
+                            })
+                            resolved = true
+                        } else if (CloudStreamLinkResolver.loadExtractorWithEmission(
+                                nestedUrl, candidate, subtitleCallback, callback
+                            )) {
+                            resolved = true
+                        }
+                    }
+                }
                 if (resolved) emitted = true
             }
         }
