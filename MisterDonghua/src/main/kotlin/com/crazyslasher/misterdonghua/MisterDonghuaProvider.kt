@@ -294,6 +294,7 @@ class MisterDonghuaProvider : MainAPI() {
         val directPath = runCatching { java.net.URI(value).path.orEmpty().lowercase() }.getOrDefault("")
         if (value.contains("rumble.com/embed/", true) ||
             value.contains("dailymotion.com", true) || value.contains("dai.ly", true) ||
+            directHost == "lplaygo.com" || directHost.endsWith(".lplaygo.com") ||
             (directHost.isNotBlank() && directHost != java.net.URI(mainUrl).host.orEmpty().lowercase() &&
                 Regex("""/(?:embed|player|video|watch)(?:/|$)""").containsMatchIn(directPath))
         ) {
