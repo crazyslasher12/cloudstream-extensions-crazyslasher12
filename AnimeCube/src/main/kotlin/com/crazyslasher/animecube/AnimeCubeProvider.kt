@@ -401,7 +401,7 @@ class AnimeCubeProvider : MainAPI() {
                 subtitleCallback = subtitleCallback,
                 callback = { link -> resolvedLinks.add(link) }
             )
-            resolvedLinks.forEach { link ->
+            for (link in resolvedLinks) {
                 callback(newExtractorLink(name, "$platformLabel · ${link.name}", link.url, link.type) {
                     referer = link.referer
                     headers = link.headers
