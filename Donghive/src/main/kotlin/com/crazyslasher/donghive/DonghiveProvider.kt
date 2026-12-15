@@ -74,7 +74,7 @@ class DonghiveProvider : MainAPI() {
                 .ifBlank { anchor.selectFirst("img")?.attr("alt").orEmpty() }
                 .ifBlank { anchor.text() }
             val episodeText = item.selectFirst(".eggepisode,.bt .epx")?.text().orEmpty()
-            val isEpisode = path.contains("episode", true) || episodeNumber(rawTitle + " " + episodeText + " " + path) != null
+            val isEpisode = path.contains("episode", true) || episodeNumber(rawTitle + " " + path) != null
             if (episodesOnly != isEpisode) continue
             val langText = rawTitle + " " + episodeText + " " + item.text()
             if (episodesOnly && !isEnglish(langText)) continue
@@ -84,11 +84,10 @@ class DonghiveProvider : MainAPI() {
                 .replace(Regex("(?i)\\s*(?:English|Eng|Multi)\\s+Sub(?:bed|title)?s?.*$"), "")
                 .replace(Regex("\\s+"), " ").trim()
             if (cleanTitle.isBlank() || cleanTitle.length > 180) continue
-            val number = episodeNumber(rawTitle + " " + episodeText + " " + path)
-            val title = if (episodesOnly && number != null) cleanTitle + " - Episode " + number else cleanTitle
             val typeText = item.selectFirst(".eggtype,.typez")?.text()?.trim()
             val type = if (typeText.equals("Movie", true)) TvType.AnimeMovie else TvType.Anime
-            result.putIfAbsent(url, newAnimeSearchResponse(title, url, type) {
+            val key = if (episodesOnly) cleanTitle.lowercase() else url
+            result.putIfAbsent(key, newAnimeSearchResponse(cleanTitle, url, type) {
                 posterUrl = item.poster(base)
                 addDubStatus(dubExist = false, subExist = if (episodesOnly) true else null)
             })
