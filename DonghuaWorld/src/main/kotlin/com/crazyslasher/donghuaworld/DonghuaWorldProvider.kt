@@ -429,7 +429,19 @@ private suspend fun collectNestedPlayerMirrors(
   return discovered
  }
  override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(SubtitleFile)->Unit,callback:(ExtractorLink)->Unit):Boolean{
-  val u=abs(data)?:return false;val d=app.get(u,referer=mainUrl,timeout=10).document;val mirrors=linkedSetOf<String>()
+  val u=abs(data)?:return false
+  // A remote page failure must not escape as a CloudStream "remote error"
+  // and abort the entire episode's player list. Retry once with browser headers.
+  val pageResponse=runCatching {
+   app.get(u,referer=mainUrl,timeout=15)
+  }.recoverCatching {
+   app.get(u,referer=mainUrl,headers=mapOf(
+    "User-Agent" to "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36",
+    "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+   ),timeout=20)
+  }.getOrNull() ?: return false
+  val d=pageResponse.document
+  val mirrors=linkedSetOf<String>()
   // Donghua World exposes several independent server choices (DM Player,
   // Dark Server and AV Player). Some theme versions store the embed payload
   // in data-em or select-option values instead of a visible iframe.
