@@ -412,7 +412,7 @@ override suspend fun loadLinks(
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-        val document = app.get(data, referer = mainUrl).document
+        val document = app.get(data, referer = mainUrl, timeout = 15).document
         com.crazyslasher.common.SiteSubtitleDiscovery.emitFromHtml(document.html(), data, subtitleCallback)
         var found = false
         val embedUrls = linkedSetOf<String>()
@@ -495,7 +495,7 @@ override suspend fun loadLinks(
 
             for (episodePage in episodePages) {
                 val episodeDocument = runCatching {
-                    app.get(episodePage, referer = data).document
+                    app.get(episodePage, referer = data, timeout = 15).document
                 }.getOrNull() ?: continue
                 episodeDocument.select("iframe, video[src], video source[src]").filterNot { it.isPlayerNoise() }.forEach { frame ->
                     val src = listOf("src", "data-src", "data-lazy-src", "data-embed", "data-url")
