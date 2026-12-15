@@ -214,6 +214,16 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertEqual(urls, ["https://cdn.example/video.m3u8"])
         self.assertEqual(summaries[0]["candidate_hosts"], ["cdn.example"])
 
+    def test_sample_cache_path_is_stable_for_all_provider_names(self):
+        self.assertEqual(
+            str(PROBE.sample_cache_path("DonghuaZone")),
+            "monitor-output/pages/donghuazone.html",
+        )
+        self.assertEqual(
+            str(PROBE.sample_cache_path("MisterDonghua")),
+            "monitor-output/pages/misterdonghua.html",
+        )
+
     def test_player_host_matching_rejects_static_and_non_player_routes(self):
         self.assertFalse(PROBE.is_player("https://ok.ru/cookiepolicy"))
         self.assertFalse(PROBE.is_player("https://st.okcdn.ru/static/MegaPlayer/player.js"))
