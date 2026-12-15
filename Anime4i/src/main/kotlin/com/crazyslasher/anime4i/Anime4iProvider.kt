@@ -656,7 +656,6 @@ class Anime4iProvider : MainAPI() {
             if (ajaxProbeCount >= 2) break
         }
 
-        var found = false
         // Probe the known-good mirror first; dead Dailymotion must not delay OK.ru.
         val orderedCandidates = candidates.sortedWith(compareBy<String> {
             when {
