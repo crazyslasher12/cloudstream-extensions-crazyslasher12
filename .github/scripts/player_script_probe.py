@@ -280,11 +280,33 @@ def is_player(url):
         return False
     if parsed_host == "dai.ly":
         return bool(path.strip("/"))
+    if parsed_host in ("ok.ru", "m.ok.ru"):
+        return bool(re.search(r"/(?:video|videoembed)/\d+", path))
+    if parsed_host.endswith("xianxiaplayer.online"):
+        return "/api/v1/embed/" in path or "/embed/" in path or "/player/" in path
+    if parsed_host.endswith("lplaygo.com"):
+        return path.startswith(("/e/", "/embed", "/player/"))
+    if parsed_host.endswith("morencius.com"):
+        return path.startswith(("/e/", "/embed", "/player/"))
+    if parsed_host.endswith("abyssplayer.com"):
+        return bool(path.strip("/"))
+    if parsed_host.endswith("bysejikuar.com"):
+        return path.startswith(("/embed", "/player/")) or bool(re.search(r"/[a-z0-9_-]{8,}", path))
+    if parsed_host.endswith("d.tube"):
+        return "/v/" in path or "/watch" in path
+    if parsed_host.endswith("workers.dev"):
+        return parsed_host != "a.workers.dev" and (path in ("", "/") or "/media/v1." in path)
+    if parsed_host == "st.okcdn.ru":
+        return bool(re.search(r"\.(?:m3u8|mp4)(?:$|[?#])", url, re.I))
     known_host = any(
         parsed_host == item or parsed_host.endswith("." + item)
         for item in PLAYER_HOSTS if item not in ("dailymotion.com", "dai.ly")
     )
-    return known_host or bool(re.search(r"\.(?:m3u8|mp4|mkv|webm)(?:$|[?#])", url, re.I))
+    if known_host:
+        if path in ("", "/", "/cookiepolicy") or path.startswith(("/static/", "/assets/", "/cookiepolicy")):
+            return False
+        return bool(re.search(r"(?:embed|player|video|watch|stream|file)", path, re.I))
+    return bool(re.search(r"\.(?:m3u8|mp4|mkv|webm)(?:$|[?#])", url, re.I))
 
 
 def extract_urls(payload, base, allow_unknown=False):
