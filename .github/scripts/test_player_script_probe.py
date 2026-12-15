@@ -164,7 +164,7 @@ class PlayerScriptProbeTests(unittest.TestCase):
             with self.subTest(route=route):
                 self.assertTrue(PROBE.is_content_route(route))
         self.assertEqual(
-            PROBE.normalize_internal_link(r'\\"/anime/martial-universe-season-7\\"', "https://donghuanation.com/watch/episode"),
+            PROBE.normalize_internal_link(r'\"/anime/martial-universe-season-7\"', "https://donghuanation.com/watch/episode"),
             "https://donghuanation.com/anime/martial-universe-season-7",
         )
 
