@@ -200,7 +200,7 @@ class LMANIMEProvider : MainAPI() {
         } else url
 
         val seriesDocument = if (seriesUrl != url) {
-            runCatching { app.get(seriesUrl, referer = mainUrl).document }.getOrNull() ?: document
+            com.crazyslasher.common.cancellableRunCatching { app.get(seriesUrl, referer = mainUrl).document }.getOrNull() ?: document
         } else document
 
         val episodes = parseEpisodes(seriesDocument, seriesUrl).ifEmpty { parseEpisodes(document, url) }
@@ -249,7 +249,7 @@ class LMANIMEProvider : MainAPI() {
             else -> candidate
         }
         val metadataUrl = "https://www.dailymotion.com/player/metadata/video/$videoId"
-        val response = runCatching { app.get(metadataUrl, referer = embedUrl).text }
+        val response = com.crazyslasher.common.cancellableRunCatching { app.get(metadataUrl, referer = embedUrl).text }
             .getOrNull()?.takeIf { it.isNotBlank() } ?: return false
         val metadata = runCatching { JSONObject(response) }.getOrNull() ?: return false
         val qualities = metadata.optJSONObject("qualities")?.optJSONArray("auto") ?: return false
@@ -334,7 +334,7 @@ override suspend fun loadLinks(
                 else mirror.attr("data-em")
             if (encoded.isBlank()) return@forEach
 
-            val embed = runCatching {
+            val embed = com.crazyslasher.common.cancellableRunCatching {
                 val mirrorDocument = if (encoded.startsWith("http", true)) {
                     app.get(encoded, referer = data, timeout = 8).document
                 } else {
