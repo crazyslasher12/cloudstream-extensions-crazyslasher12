@@ -381,7 +381,7 @@ class XiaoBhaiProvider : MainAPI() {
             seriesAnchor?.attr("href")?.let { absoluteUrl(it, pageUrl) } ?: pageUrl
         } else pageUrl
         val seriesDoc = if (isEpisode && seriesUrl != pageUrl) {
-            runCatching { app.get(seriesUrl, referer = pageUrl).document }.getOrNull() ?: doc
+            com.crazyslasher.common.cancellableRunCatching { app.get(seriesUrl, referer = pageUrl).document }.getOrNull() ?: doc
         } else doc
         val seriesTitle = cleanTitle(
             seriesDoc.selectFirst("h1.entry-title, h1.post-title, h1")?.text().orEmpty()
