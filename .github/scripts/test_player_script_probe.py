@@ -47,7 +47,7 @@ class PlayerScriptProbeTests(unittest.TestCase):
             source.index("numberText?.substringBefore(\" \")?.toIntOrNull()"),
         )
 
-    def test_all_twelve_odysee_enabled_plugins_register_shared_odysee_extractors(self):
+    def test_all_eleven_legacy_plugins_register_shared_odysee_extractors(self):
         root = pathlib.Path(__file__).parents[2]
         plugin_paths = [
             "Anime4i/src/main/kotlin/com/crazyslasher/anime4i/Anime4iPlugin.kt",
@@ -55,7 +55,6 @@ class PlayerScriptProbeTests(unittest.TestCase):
             "ChineseAnimeTV/src/main/kotlin/com/crazyslasher/chineseanimetv/ChineseAnimeTVPlugin.kt",
             "DonghuaNation/src/main/kotlin/com/crazyslasher/donghuanation/DonghuaNationPlugin.kt",
             "DonghuaWorld/src/main/kotlin/com/crazyslasher/donghuaworld/DonghuaWorldPlugin.kt",
-            "Donghive/src/main/kotlin/com/crazyslasher/donghive/DonghivePlugin.kt",
             "DonghuaZone/src/main/kotlin/com/crazyslasher/donghuazone/DonghuaZonePlugin.kt",
             "LMAnime/src/main/kotlin/com/crazyslasher/lmanime/LMANIMEPlugin.kt",
             "MisterDonghua/src/main/kotlin/com/crazyslasher/misterdonghua/MisterDonghuaPlugin.kt",
@@ -63,7 +62,7 @@ class PlayerScriptProbeTests(unittest.TestCase):
             "NarulDonghua/src/main/kotlin/com/crazyslasher/naruldonghua/NarulDonghuaPlugin.kt",
             "XiaoBhai/src/main/kotlin/com/crazyslasher/xiaobhai/XiaoBhaiPlugin.kt",
         ]
-        self.assertEqual(len(plugin_paths), 12)
+        self.assertEqual(len(plugin_paths), 11)
         for relative in plugin_paths:
             source = (root / relative).read_text(encoding="utf-8")
             with self.subTest(plugin=relative):
@@ -82,11 +81,13 @@ class PlayerScriptProbeTests(unittest.TestCase):
         root = pathlib.Path(__file__).parents[2]
         plugin = (root / "Donghive/src/main/kotlin/com/crazyslasher/donghive/DonghivePlugin.kt").read_text(encoding="utf-8")
         provider = (root / "Donghive/src/main/kotlin/com/crazyslasher/donghive/DonghiveProvider.kt").read_text(encoding="utf-8")
-        for extractor in ("Dailymotion()", "Geodailymotion()", "Odnoklassniki()", "OdyseeExtractor()", "MorenciusExtractor()", "DonghiveRumbleExtractor()"):
+        for extractor in ("Odnoklassniki()", "OdyseeExtractor()", "MorenciusExtractor()"):
             with self.subTest(extractor=extractor):
                 self.assertIn(extractor, plugin)
         self.assertIn('host == "ok.ru"', provider)
         self.assertIn('path.contains("/embed/")', provider)
+        self.assertIn('host == "morencius.com"', provider)
+        self.assertIn("ExtractorLinkType.M3U8", provider)
         self.assertIn("Morencius", plugin)
 
     def test_all_provider_modules_use_shared_emission_resolver(self):
