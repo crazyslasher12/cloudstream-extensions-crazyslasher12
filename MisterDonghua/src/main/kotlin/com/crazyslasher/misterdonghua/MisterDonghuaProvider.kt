@@ -596,6 +596,7 @@ override suspend fun loadLinks(
         }
 
     }
+        return loadedAny
     /**
      * CloudStream's loadExtractor() may return true when a host is recognised
      * even if it emits no playable ExtractorLink. Only count actual callbacks.
