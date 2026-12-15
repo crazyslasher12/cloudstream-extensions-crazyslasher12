@@ -91,6 +91,30 @@ def should_probe_ajax_endpoint(url):
     )
 
 
+def abyssplayer_payload_urls(body, page_url):
+    urls = set()
+    summaries = []
+    pattern = re.compile(r"""(?is)\\bdatas\\s*[:=]\\s*["']([A-Za-z0-9_+/=-]{24,})["']""")
+    for match in pattern.finditer(body or ""):
+        token = match.group(1)
+        try:
+            decoded = base64.urlsafe_b64decode(token + "=" * (-len(token) % 4)).decode("utf-8", "replace")
+        except (ValueError, TypeError):
+            continue
+        try:
+            payload = json.loads(decoded)
+        except (ValueError, TypeError):
+            continue
+        found = extract_urls(decoded, page_url, allow_unknown=True)
+        urls.update(found)
+        summaries.append({
+            "keys": sorted(payload.keys()) if isinstance(payload, dict) else [],
+            "candidate_hosts": sorted({host(url) for url in found}),
+            "candidate_count": len(found),
+        })
+    return sorted(urls), summaries
+
+
 class PageProbe(HTMLParser):
     def __init__(self):
         super().__init__()
@@ -886,6 +910,10 @@ def inspect(name, page_url):
                             "snippet": payload[max(0, offset - 180):offset + 520],
                         })
             nested_urls = set()
+            if host(candidate) == "player.abyssplayer.com":
+                abyss_urls, abyss_summaries = abyssplayer_payload_urls(response["body"], candidate)
+                probe_result["abyssplayer_payloads"] = abyss_summaries
+                nested_urls.update(abyss_urls)
             for payload in nested_probe.payloads + nested_probe.script_bodies:
                 nested_urls.update(extract_urls(payload, candidate))
             for payload in nested_probe.media_payloads:
