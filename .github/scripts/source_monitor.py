@@ -10,11 +10,12 @@ from urllib.request import Request, urlopen
 
 SOURCES = [
     {"name":"Anime4i","home":"https://anime4i.com/","sample":"https://anime4i.com/martial-universe-season-7-episode-5-english-subtitles"},
+    {"name":"AnimeCube","home":"https://animecube.live/","sample":"https://animecube.live/anime/ever-night"},
     {"name":"ChineseAnime","home":"https://chineseanime.in/","sample":"https://chineseanime.in/2026/12/10/jade-dynasty-season-4-episode-19-multiple-subtitle/"},
     {"name":"ChineseAnimeTV","home":"https://chineseanimetv.com/","sample":"https://chineseanimetv.com/watch/a-good-day-to-ascend-episode-24"},
     {"name":"DonghuaNation","home":"https://donghuanation.com/","sample":"https://donghuanation.com/watch/martial-universe-season-7-episode-5"},
-    {"name":"DonghuaStream","home":"https://donghuastream.org/","sample":"https://donghuastream.org/beyond-times-gaze-episode-52-multiple-subtitles/"},
     {"name":"DonghuaWorld","home":"https://donghuaworld.live/","sample":"https://donghuaworld.live/beyond-times-gaze-episode-52/"},
+    {"name":"Donghive","home":"https://donghive.vip/","sample":"https://donghive.vip/beyond-times-gaze-episode-52-subtitle-indonesia/"},
     {"name":"DonghuaZone","home":"https://www.donghuazone.com/","sample":"https://www.donghuazone.com/2026/09/battle-through-heavens-season-5-episode_0199801964.html"},
     {"name":"LMAnime","home":"https://lmanime.com/","sample":"https://lmanime.com/jade-dynasty-episode-96/"},
     {"name":"MisterDonghua","home":"https://misterdonghua.com/","sample":"https://misterdonghua.com/shrouding-the-heavens-episode-193-mister-donghua/"},
@@ -90,7 +91,7 @@ def url_host(url):
 
 def main():
     if len(SOURCES) != 12 or len({source["name"] for source in SOURCES}) != len(SOURCES):
-        raise RuntimeError("Source monitor must cover all 12 umbrella providers exactly once; update SOURCES when providers are added or renamed.")
+        raise RuntimeError("Source monitor must cover all 13 umbrella providers exactly once; update SOURCES when providers are added or renamed.")
     os.makedirs("monitor-output",exist_ok=True)
     with ThreadPoolExecutor(max_workers=8) as pool: results=list(pool.map(inspect,SOURCES))
     snapshot={"checked_at":datetime.now(timezone.utc).isoformat(),"providers":results}
