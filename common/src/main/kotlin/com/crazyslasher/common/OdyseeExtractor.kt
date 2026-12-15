@@ -111,6 +111,9 @@ class OdyseeExtractor(
         }
     }
 
+    private fun toSdkClaimPath(claimPath: String): String =
+        claimPath.split('/').joinToString("/") { segment -> segment.replace(':', '#') }
+
     private fun encodeSegment(value: String) = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 
     override suspend fun getUrl(
@@ -121,7 +124,9 @@ class OdyseeExtractor(
     ) {
         val parsed = parseEmbed(url) ?: return
         val claimPath = parsed.first
-        val claimUri = "lbry://$claimPath"
+        // LBRY SDK URIs use # for claim IDs, while Odysee share URLs use :.
+        // Convert every path segment before calling resolve/get.
+        val claimUri = "lbry://" + toSdkClaimPath(claimPath)
         val getParams = JSONObject().put("uri", claimUri).put("save_file", false)
         listOf("signature", "signature_ts", "r").forEach { key ->
             parsed.second[key]?.takeIf { it.isNotBlank() }?.let { getParams.put(key, it) }
@@ -134,12 +139,13 @@ class OdyseeExtractor(
         val claimId = findString(metadata, "claim_id", "claimId")
             ?: findString(getResult, "claim_id", "claimId")
             ?: Regex(""":([a-f0-9]{20,})$""", RegexOption.IGNORE_CASE).find(claimPath)?.groupValues?.getOrNull(1)
-        val claimName = claimPath.substringAfterLast('/').substringBefore(':').takeIf { it.isNotBlank() }
+        val sdHash = findString(getResult, "sd_hash", "sdHash")
+            ?: findString(metadata, "sd_hash", "sdHash")
 
-        // Current public free-stream route; only construct it when Odysee
-        // supplied a genuine claim id, never from a guessed identifier.
-        val cdnStream = if (claimId != null && claimName != null) {
-            "https://player.odycdn.com/api/v4/streams/free/${encodeSegment(claimName)}/${encodeSegment(claimId)}"
+        // The legacy /api/v3/streams/free URL is a throttled/401 decoy.
+        // The public playable endpoint is /v6/streams/{claim_id}/{sd_hash}.mp4.
+        val cdnStream = if (!claimId.isNullOrBlank() && !sdHash.isNullOrBlank()) {
+            "https://player.odycdn.com/v6/streams/${encodeSegment(claimId)}/${encodeSegment(sdHash)}.mp4"
         } else null
         val stream = sdkStream ?: validUrl(cdnStream) ?: return
         val type = if (stream.contains(".m3u8", true)) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
