@@ -22,10 +22,13 @@ UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
 PLAYER_HOSTS = (
     "dailymotion.com", "dai.ly", "ok.ru", "odnoklassniki", "rumble.com",
-    "filemoon", "streamwish", "streamtape", "vidhide", "vidmoly",
-    "filelions", "mp4upload", "dood", "mixdrop", "voe.sx", "streamsb",
-    "streamhub", "gdriveplayer", "googlevideo", "uqload", "vidplay",
-    "mycloud", "vidguard", "streamruby", "streamup", "streamvid", "upstream", "odysee.com", "odycdn.com", "rumble.cloud", "mp4upload.com", "d.tube", "9anime.cx", "bysejikuar.com", "xianxiaplayer.online", "abyssplayer.com", "lplaygo.com", "morencius.com", "workers.dev",
+    "filemoon.sx", "filemoon.to", "streamwish.to", "streamwish.com",
+    "streamtape.com", "streamtape.to", "vidhide.com", "vidhidepro.com",
+    "vidhideplus.com", "vidmoly.to", "filelions.to", "mp4upload.com",
+    "doodstream.com", "mixdrop.co", "voe.sx", "streamsb.net", "sbembed.com",
+    "streamhub.to", "gdriveplayer.to", "googlevideo.com", "uqload.com",
+    "vidplay.online", "vidplay.site", "mycloud.to", "vidguard.to",
+    "streamruby.com", "streamup.to", "streamvid.net", "upstream.to", "odysee.com", "odycdn.com", "rumble.cloud", "mp4upload.com", "d.tube", "9anime.cx", "bysejikuar.com", "xianxiaplayer.online", "abyssplayer.com", "lplaygo.com", "morencius.com", "workers.dev",
 )
 SCRIPT_PATH = re.compile(r"(player|video|embed|server|theme|custom|widget|main|ajax)", re.I)
 ENDPOINT = re.compile(
