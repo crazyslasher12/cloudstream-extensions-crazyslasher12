@@ -370,11 +370,15 @@ class DonghuaWorldProvider : MainAPI() {
   fun collectResolvedLink(link: ExtractorLink) {
    resolvedLinks.add(link)
   }
+  // DonghuaWorld supplies Odysee's signed iframe form (/$/embed/...), while
+  // CloudStream's Odysee extractor expects the canonical claim URL. Strip only
+  // the embed path segment and retain the signed query parameters.
+  val extractorUrl=candidate.replace(Regex("""(?i)/\\$/embed/"""), "/")
   val extractor=OdyseeExtractor(
-   if(candidate.contains("lbry.tv",true)) "https://lbry.tv" else "https://odysee.com"
+   if(extractorUrl.contains("lbry.tv",true)) "https://lbry.tv" else "https://odysee.com"
   )
   com.crazyslasher.common.cancellableRunCatching {
-   extractor.getUrl(candidate,pageUrl,subtitleCallback,::collectResolvedLink)
+   extractor.getUrl(extractorUrl,pageUrl,subtitleCallback,::collectResolvedLink)
   }
   var found=false
   for (link in resolvedLinks) {
@@ -752,7 +756,7 @@ private suspend fun collectNestedPlayerMirrors(
      val resolved=when {
       isDailymotion -> loadDailymotionLinks(m,u,subtitles,links)
       isDarkPlayer -> darkResolved
-      isOdysee -> loadOdyseeLinks(m,u,mirrorLabels[m] ?: "Odysee",subtitles,links)
+      isOdysee -> loadOdyseeLinks(m,u,"Odysee",subtitles,links)
       else -> false
      }
      resolved || (!resolved && !isDarkPlayer &&

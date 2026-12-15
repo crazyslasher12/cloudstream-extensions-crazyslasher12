@@ -1,4 +1,4 @@
-version = 74
+version = 75
 cloudstream {
  description = "DonghuaWorld.live catalogue and site-provided episode mirrors."
  authors = listOf("crazyslasher12")
