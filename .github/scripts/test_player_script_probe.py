@@ -99,7 +99,12 @@ class PlayerScriptProbeTests(unittest.TestCase):
             source = (root / relative).read_text(encoding="utf-8")
             with self.subTest(provider=name):
                 self.assertIn("override suspend fun loadLinks", source)
-                self.assertIn("CloudStreamLinkResolver.loadExtractorWithEmission", source)
+                if name == "AnimeCube":
+                    self.assertIn("/api/anime-sources-versions", source)
+                    self.assertIn("dailymotionLinks(", source)
+                    self.assertIn("rumbleLinks(", source)
+                else:
+                    self.assertIn("CloudStreamLinkResolver.loadExtractorWithEmission", source)
 
 
     def test_host_matching_rejects_suffix_spoofing(self):
