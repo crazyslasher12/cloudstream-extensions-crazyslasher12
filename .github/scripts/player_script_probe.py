@@ -303,9 +303,9 @@ def is_player(url):
         for item in PLAYER_HOSTS if item not in ("dailymotion.com", "dai.ly")
     )
     if known_host:
-        if path in ("", "/", "/cookiepolicy") or path.startswith(("/static/", "/assets/", "/cookiepolicy")):
+        if path in ("", "/", "/cookiepolicy") or path.startswith(("/static/", "/assets/", "/cookiepolicy", "/api/")):
             return False
-        return bool(re.search(r"(?:embed|player|video|watch|stream|file)", path, re.I))
+        return True
     return bool(re.search(r"\.(?:m3u8|mp4|mkv|webm)(?:$|[?#])", url, re.I))
 
 
