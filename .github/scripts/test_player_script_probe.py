@@ -355,6 +355,28 @@ class PlayerScriptProbeTests(unittest.TestCase):
             "subtitle_labels": ["English", "Multi"],
         })
 
+    def test_rumble_filter_keeps_embeds_and_hls_but_not_video_pages(self):
+        self.assertTrue(PROBE.is_player("https://rumble.com/embed/v7hngcm/"))
+        self.assertTrue(PROBE.is_player("https://e.rumble.com/~tokenized-player"))
+        self.assertTrue(PROBE.is_player("https://rumble.com/hls-vod/abc123/playlist.m3u8"))
+        self.assertFalse(PROBE.is_player("https://rumble.com/v7jtta4-episode.html"))
+        self.assertFalse(PROBE.is_player("https://rumble.com/share/v7jtta4"))
+        self.assertFalse(PROBE.is_player("https://rumble.com/user/channel"))
+
+    def test_worker_pool_origins_are_not_misreported_as_player_pages(self):
+        self.assertFalse(PROBE.is_player("https://dry-leaf-da96.sadbai161728.workers.dev/"))
+        self.assertTrue(PROBE.is_player("https://dry-leaf-da96.sadbai161728.workers.dev/media/v1.abc123"))
+
+    def test_signed_dailymotion_media_is_not_probed_without_player_session(self):
+        url = "https://www.dailymotion.com/cdn/H264-848x480/video/xc4tktu.pmp4?sec=temporary&preview=1"
+        self.assertTrue(PROBE.is_signed_dailymotion_media(url))
+        self.assertFalse(PROBE.should_warn_player({
+            "url": url,
+            "host": "www.dailymotion.com",
+            "kind": "signed_media",
+            "http_status": None,
+        }))
+
     def test_legacy_odysee_v3_and_okru_command_urls_are_not_direct_media(self):
         odysee_v3 = "https://player.odycdn.com/api/v3/streams/free/claim/hash.mp4"
         okru_command = "https://ok6-1.vkuser.net/video.m3u8?cmd=videoPlayerCdn"
