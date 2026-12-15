@@ -366,7 +366,6 @@ override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(S
    return out
   }
   val candidates = scanPage(start)
-  var found = false
   val orderedCandidates = candidates.sortedWith(compareBy<String> { candidate ->
    when {
     candidate.contains("bysejikuar.com",true) || candidate.contains("ok.ru",true) ||
@@ -375,45 +374,48 @@ override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(S
     candidate.contains("dailymotion.com",true) || candidate.contains("dai.ly",true) -> 2
     else -> 1
    }
-  })
-  for (embed in orderedCandidates.take(12)) {
+  }).take(12)
+  val found = com.crazyslasher.common.CloudStreamLinkResolver.resolveCandidatesBounded(
+   orderedCandidates,
+   subtitleCallback,
+   callback,
+   maxConcurrent = 4,
+   timeoutMs = 30_000L
+  ){ embed,subtitles,links ->
    kotlinx.coroutines.withTimeoutOrNull(30_000L) {
-   try {
-    val lower = embed.lowercase()
-    val directType = when {
-     Regex("""\.m3u8(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.M3U8
-     Regex("""\.(?:mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.VIDEO
-     else -> null
-    }
-    if (directType != null) {
-     callback(newExtractorLink(name,name,embed,directType) { referer = start })
-     found = true
-    } else if (lower.contains("bysejikuar.com")) {
-      // ByseSX is prerelease-only in CloudStream 4.7.0. Resolve this
-      // site-specific mirror through the stable API instead.
-      val byseCode = Regex("""(?i)/d/([a-z0-9]+)/?""")
-       .find(embed)?.groupValues?.getOrNull(1)
+    try {
+     val lower = embed.lowercase()
+     val directType = when {
+      Regex("""\.m3u8(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.M3U8
+      Regex("""\.(?:mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(lower) -> ExtractorLinkType.VIDEO
+      else -> null
+     }
+     if (directType != null) {
+      links(newExtractorLink(name,name,embed,directType) { referer = start })
+      true
+     } else if (lower.contains("bysejikuar.com")) {
+      // Keep the stable ByseSX resolver; it is not consistently supported by the bundled extractor.
+      val byseCode = Regex("""(?i)/d/([a-z0-9]+)/?""").find(embed)?.groupValues?.getOrNull(1)
       val byseUrl = byseCode?.let { "https://bysejikuar.com/d/$it" } ?: embed
-      if (loadByseJikuar(byseUrl, start, callback)) found = true
-    } else if (lower.contains("mp4upload.com")) {
-      // Call CloudStream's native Mp4Upload extractor directly. Keep the generic
-      // extractor fallback below for other MP4-style hosts and future mirrors.
-      val links = runCatching { Mp4Upload().getUrl(embed, start) }.getOrNull().orEmpty()
-      if (links.isNotEmpty()) {
-       links.forEach(callback)
-       found = true
-      } else if (loadExtractorWithEmission(embed,referer=start,subtitleCallback,callback)) {
-       found = true
+      loadByseJikuar(byseUrl, start, links)
+     } else if (lower.contains("mp4upload.com")) {
+      val directLinks = runCatching { Mp4Upload().getUrl(embed, start) }.getOrNull().orEmpty()
+      if (directLinks.isNotEmpty()) {
+       directLinks.forEach(links)
+       true
+      } else {
+       loadExtractorWithEmission(embed,referer=start,subtitleCallback=subtitles,callback=links)
       }
-    } else if (lower.contains("dailymotion.com") || lower.contains("dai.ly")) {
-      val resolved=loadDailymotionLinks(embed,subtitleCallback,callback)
-      if(resolved) found=true
-      else if(loadExtractorWithEmission(embed,referer=start,subtitleCallback,callback)) found=true
-     } else if (!lower.contains("youtube.com") && loadExtractorWithEmission(embed,referer=start,subtitleCallback,callback)) {
-     found = true
+     } else if (lower.contains("dailymotion.com") || lower.contains("dai.ly")) {
+      val resolved = loadDailymotionLinks(embed,subtitles,links)
+      resolved || loadExtractorWithEmission(embed,referer=start,subtitleCallback=subtitles,callback=links)
+     } else if (!lower.contains("youtube.com")) {
+      loadExtractorWithEmission(embed,referer=start,subtitleCallback=subtitles,callback=links)
+     } else false
+    } catch (_: Exception) {
+     false
     }
-   } catch (_:Exception) { }
-   }
+   } ?: false
   }
   return found
 }

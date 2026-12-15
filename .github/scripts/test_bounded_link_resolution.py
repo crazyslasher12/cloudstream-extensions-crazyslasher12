@@ -5,6 +5,21 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 
+PROVIDERS = [
+    "Anime4i/src/main/kotlin/com/crazyslasher/anime4i/Anime4iProvider.kt",
+    "ChineseAnime/src/main/kotlin/com/crazyslasher/chineseanime/ChineseAnimeProvider.kt",
+    "ChineseAnimeTV/src/main/kotlin/com/crazyslasher/chineseanimetv/ChineseAnimeTVProvider.kt",
+    "DonghuaNation/src/main/kotlin/com/crazyslasher/donghuanation/DonghuaNationProvider.kt",
+    "DonghuaWorld/src/main/kotlin/com/crazyslasher/donghuaworld/DonghuaWorldProvider.kt",
+    "DonghuaZone/src/main/kotlin/com/crazyslasher/donghuazone/DonghuaZoneProvider.kt",
+    "LMAnime/src/main/kotlin/com/crazyslasher/lmanime/LMANIMEProvider.kt",
+    "MisterDonghua/src/main/kotlin/com/crazyslasher/misterdonghua/MisterDonghuaProvider.kt",
+    "MyDonghua/src/main/kotlin/com/crazyslasher/mydonghua/MyDonghuaProvider.kt",
+    "NarulDonghua/src/main/kotlin/com/crazyslasher/naruldonghua/NarulDonghuaProvider.kt",
+    "XiaoBhai/src/main/kotlin/com/crazyslasher/xiaobhai/XiaoBhaiProvider.kt",
+]
+
+
 class BoundedLinkResolutionTests(unittest.TestCase):
     def test_shared_resolver_bounds_concurrency_and_preserves_order(self):
         source = (ROOT / "common/src/main/kotlin/com/crazyslasher/common/CloudStreamLinkResolver.kt").read_text()
@@ -14,33 +29,21 @@ class BoundedLinkResolutionTests(unittest.TestCase):
         self.assertIn("withTimeoutOrNull(timeoutMs)", source)
         self.assertIn("urls.distinct()", source)
 
-    def test_multiple_providers_use_bounded_resolution(self):
-        providers = [
-            "ChineseAnime/src/main/kotlin/com/crazyslasher/chineseanime/ChineseAnimeProvider.kt",
-            "ChineseAnimeTV/src/main/kotlin/com/crazyslasher/chineseanimetv/ChineseAnimeTVProvider.kt",
-            "DonghuaWorld/src/main/kotlin/com/crazyslasher/donghuaworld/DonghuaWorldProvider.kt",
-            "DonghuaZone/src/main/kotlin/com/crazyslasher/donghuazone/DonghuaZoneProvider.kt",
-            "LMAnime/src/main/kotlin/com/crazyslasher/lmanime/LMANIMEProvider.kt",
-            "MisterDonghua/src/main/kotlin/com/crazyslasher/misterdonghua/MisterDonghuaProvider.kt",
-            "MyDonghua/src/main/kotlin/com/crazyslasher/mydonghua/MyDonghuaProvider.kt",
-            "XiaoBhai/src/main/kotlin/com/crazyslasher/xiaobhai/XiaoBhaiProvider.kt",
-        ]
-        for relative_path in providers:
+    def test_eleven_providers_use_shared_bounded_resolution(self):
+        for relative_path in PROVIDERS:
             source = (ROOT / relative_path).read_text()
             self.assertIn("resolveCandidatesBounded", source, relative_path)
 
+    def test_donghive_keeps_its_existing_bounded_resolver(self):
+        source = (ROOT / "Donghive/src/main/kotlin/com/crazyslasher/donghive/DonghiveProvider.kt").read_text()
+        self.assertIn("Semaphore(4)", source)
+        self.assertIn("async", source)
+        self.assertIn("awaitAll", source)
+
     def test_catalogue_and_episode_parsers_remain_present(self):
-        providers = [
-            "ChineseAnime/src/main/kotlin/com/crazyslasher/chineseanime/ChineseAnimeProvider.kt",
-            "ChineseAnimeTV/src/main/kotlin/com/crazyslasher/chineseanimetv/ChineseAnimeTVProvider.kt",
-            "DonghuaWorld/src/main/kotlin/com/crazyslasher/donghuaworld/DonghuaWorldProvider.kt",
-            "DonghuaZone/src/main/kotlin/com/crazyslasher/donghuazone/DonghuaZoneProvider.kt",
-            "LMAnime/src/main/kotlin/com/crazyslasher/lmanime/LMANIMEProvider.kt",
-            "MisterDonghua/src/main/kotlin/com/crazyslasher/misterdonghua/MisterDonghuaProvider.kt",
-            "MyDonghua/src/main/kotlin/com/crazyslasher/mydonghua/MyDonghuaProvider.kt",
-            "XiaoBhai/src/main/kotlin/com/crazyslasher/xiaobhai/XiaoBhaiProvider.kt",
-        ]
-        for relative_path in providers:
+        # All changes in this performance series are inside loadLinks; catalogue
+        # extraction, homepage rows, and episode parsing remain outside the refactor.
+        for relative_path in PROVIDERS:
             source = (ROOT / relative_path).read_text()
             self.assertIn("override suspend fun loadLinks", source)
 
