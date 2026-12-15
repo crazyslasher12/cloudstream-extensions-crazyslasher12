@@ -377,7 +377,7 @@ class ChineseAnimeTVProvider : MainAPI() {
   }
   suspend fun scanPage(page:String):Set<String> {
    val out = linkedSetOf<String>()
-   val doc = runCatching { app.get(page,referer=if(page==start) mainUrl else start).document }.getOrNull() ?: return out
+   val doc = runCatching { app.get(page,referer=if(page==start) mainUrl else start,timeout=15).document }.getOrNull() ?: return out
    com.crazyslasher.common.SiteSubtitleDiscovery.emitFromHtml(doc.html(), page, subtitleCallback)
    doc.select("iframe,video,source,embed,object,track,select option,[data-em],[data-embed],[data-url],[data-link],[data-server],[data-player],[data-iframe],[data-video],[data-embed-url],[data-host],[data-content],[data-src],[data-id],[data-index],[data-post],[data-nume],[data-type],[data-hash],[data-server-id],[data-player-id],[onclick],a[href],button,[role=tab]").forEach { el ->
     if(el.isPlayerNoise()) return@forEach
