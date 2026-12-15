@@ -15,11 +15,24 @@ import java.net.URI
 import java.net.URLDecoder
 import java.net.URLEncoder
 
-/** Shared Odysee resolver for providers that expose Odysee embeds. */
-class OdyseeExtractor(override val mainUrl: String = "https://odysee.com") : ExtractorApi() {
+/**
+ * Independent Odysee resolver:
+ * - resolve/get through the public SDK proxy, preserving signed embed parameters;
+ * - fall back to Odysee's public player CDN v4 route using a real claim_id.
+ * A failed SDK route does not abort the CDN fallback.
+ */
+class OdyseeExtractor(
+    override val mainUrl: String = "https://odysee.com"
+) : ExtractorApi() {
     override val name = "Odysee"
     override val requiresReferer = true
     private val userAgent = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36"
+
+    private fun JSONObject?.objectAt(vararg keys: String): JSONObject? {
+        if (this == null) return null
+        for (key in keys) optJSONObject(key)?.let { return it }
+        return null
+    }
 
     private fun findString(value: Any?, vararg keys: String): String? {
         when (value) {
@@ -44,8 +57,7 @@ class OdyseeExtractor(override val mainUrl: String = "https://odysee.com") : Ext
 
     private fun parseEmbed(url: String): Pair<String, Map<String, String>>? {
         val uri = runCatching { URI(url) }.getOrNull() ?: return null
-        val rawPath = uri.rawPath.orEmpty()
-        val embedded = rawPath.substringAfter("/embed/", rawPath.removePrefix("/")).trim('/')
+        val embedded = uri.rawPath.orEmpty().substringAfter("/embed/", uri.rawPath.orEmpty().removePrefix("/")).trim('/')
         if (embedded.isBlank()) return null
         val claimPath = runCatching { URLDecoder.decode(embedded.replace("+", "%2B"), "UTF-8") }
             .getOrDefault(embedded).trim('/')
@@ -64,107 +76,80 @@ class OdyseeExtractor(override val mainUrl: String = "https://odysee.com") : Ext
 
     private suspend fun sdkCall(method: String, params: JSONObject): JSONObject? {
         val endpoint = "https://api.na-backend.odysee.com/api/v1/proxy?m=$method"
-        val body = JSONObject().apply {
+        val payload = JSONObject().apply {
             put("jsonrpc", "2.0"); put("method", method); put("params", params); put("id", 1)
         }.toString().toRequestBody("application/json-rpc".toMediaType())
-        val headers = mapOf("Accept" to "application/json", "User-Agent" to userAgent,
+        val headers = mapOf(
+            "Accept" to "application/json", "User-Agent" to userAgent,
             "Origin" to "https://odysee.com", "Referer" to "https://odysee.com/",
-            "X-Requested-With" to "XMLHttpRequest")
+            "X-Requested-With" to "XMLHttpRequest"
+        )
         for (attempt in 0..1) {
-            val response = runCatching { app.post(endpoint, requestBody = body, headers = headers, timeout = 15) }.getOrNull()
-            if (response == null) {
-                if (attempt == 0) delay(650L)
-                continue
-            }
-            val parsed = runCatching { JSONObject(response.text) }.getOrNull()
-            val rpcError = parsed?.opt("error")
-            val result = parsed?.optJSONObject("result")
-            val resultError = result?.opt("error")
-            val hasError = (rpcError != null && rpcError != JSONObject.NULL) ||
-                (resultError != null && resultError != JSONObject.NULL)
-            if (parsed != null && !hasError) return result ?: parsed.optJSONObject("data") ?: parsed
-            if (response.code != 429 && response.code !in 500..599) break
-            if (attempt == 0) {
-                val retryAfter = response.headers["Retry-After"]?.toLongOrNull()?.times(1000L)
-                delay((retryAfter ?: 900L).coerceIn(500L, 1800L))
-            }
+            val response = runCatching {
+                app.post(endpoint, requestBody = payload, headers = headers, timeout = 12)
+            }.getOrNull()
+            if (response != null) {
+                val parsed = runCatching { JSONObject(response.text) }.getOrNull()
+                if (parsed != null && parsed.optJSONObject("error") == null) {
+                    return parsed.objectAt("result", "data") ?: parsed
+                }
+                if (response.code != 429 && response.code !in 500..599) break
+                if (attempt == 0) {
+                    val retryAfter = response.headers["Retry-After"]?.toLongOrNull()?.times(1000L)
+                    delay((retryAfter ?: 900L).coerceIn(500L, 1800L))
+                }
+            } else if (attempt == 0) delay(650L)
         }
         return null
     }
 
-    private fun toSdkClaimPath(claimPath: String): String = claimPath.split('/').joinToString("/") { segment ->
-        val separator = segment.indexOfAny(charArrayOf(':', '#'))
-        if (separator > 0 && segment.substring(separator + 1).matches(Regex("[a-fA-F0-9]{20,40}"))) {
-            segment.substring(0, separator) + "#" + segment.substring(separator + 1)
-        } else segment
-    }
-
     private fun validUrl(value: String?): String? {
         if (value.isNullOrBlank() || value == "null") return null
-        return value.takeIf { (it.startsWith("https://", true) || it.startsWith("http://", true)) &&
-            runCatching { URI(it).host.orEmpty().isNotBlank() }.getOrDefault(false) }
+        return value.takeIf {
+            (it.startsWith("https://", true) || it.startsWith("http://", true)) &&
+                runCatching { URI(it).host.orEmpty().isNotBlank() }.getOrDefault(false)
+        }
     }
 
     private fun encodeSegment(value: String) = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 
-    private fun sourceExtension(mediaType: String?): String? = when (mediaType?.lowercase()) {
-        "video/mp4" -> "mp4"
-        "video/webm" -> "webm"
-        "video/quicktime" -> "mov"
-        "video/x-matroska" -> "mkv"
-        "video/x-flv" -> "flv"
-        "application/vnd.apple.mpegurl", "application/x-mpegurl" -> "m3u8"
-        else -> null
-    }
-
-    override suspend fun getUrl(url: String, referer: String?,
+    override suspend fun getUrl(
+        url: String,
+        referer: String?,
         subtitleCallback: (com.lagradost.cloudstream3.SubtitleFile) -> Unit,
-        callback: (ExtractorLink) -> Unit) {
+        callback: (ExtractorLink) -> Unit
+    ) {
         val parsed = parseEmbed(url) ?: return
         val claimPath = parsed.first
-        // Odysee's current frontend canonicalizes claim IDs with # separators.
-        val sdkClaimPath = toSdkClaimPath(claimPath)
-        val claimUri = "lbry://$sdkClaimPath"
+        val claimUri = "lbry://$claimPath"
         val getParams = JSONObject().put("uri", claimUri).put("save_file", false)
         listOf("signature", "signature_ts", "r").forEach { key ->
             parsed.second[key]?.takeIf { it.isNotBlank() }?.let { getParams.put(key, it) }
         }
 
-        // resolve expects urls:[...]; get expects uri.
-        val metadata = sdkCall("resolve", JSONObject().put("urls", JSONArray().put(claimUri)))
+        // Resolve and get are separate calls: either may provide useful data.
+        val metadata = sdkCall("resolve", JSONObject().put("uri", claimUri))
         val getResult = sdkCall("get", getParams)
         val sdkStream = validUrl(findString(getResult, "streaming_url", "streamingUrl", "media_url", "mediaUrl"))
-        // Prefer the stream claim ID in the embed path; resolved metadata may
-        // also contain the channel claim ID in nested channel fields.
-        val pathClaimId = Regex("""[#:]([a-f0-9]{20,40})$""", RegexOption.IGNORE_CASE)
-            .find(claimPath)?.groupValues?.getOrNull(1)
-        val claimId = pathClaimId
-            ?: findString(metadata, "claim_id", "claimId")
+        val claimId = findString(metadata, "claim_id", "claimId")
             ?: findString(getResult, "claim_id", "claimId")
-        val lastSegment = claimPath.substringAfterLast('/')
-        val claimName = lastSegment.substringBefore(':').substringBefore('#').takeIf { it.isNotBlank() }
-        val sdHash = findString(metadata, "sd_hash", "sdHash") ?: findString(getResult, "sd_hash", "sdHash")
-        val mediaType = findString(metadata, "media_type", "mediaType") ?: findString(getResult, "media_type", "mediaType")
-        val extension = sourceExtension(mediaType)
+            ?: Regex(""":([a-f0-9]{20,})$""", RegexOption.IGNORE_CASE).find(claimPath)?.groupValues?.getOrNull(1)
+        val claimName = claimPath.substringAfterLast('/').substringBefore(':').takeIf { it.isNotBlank() }
 
-        // Odysee's frontend uses v3 (not v4) and appends the source hash prefix + extension.
+        // Current public free-stream route; only construct it when Odysee
+        // supplied a genuine claim id, never from a guessed identifier.
         val cdnStream = if (claimId != null && claimName != null) {
-            val base = "https://player.odycdn.com/api/v3/streams/free/${encodeSegment(claimName)}/${encodeSegment(claimId)}"
-            if (!sdHash.isNullOrBlank() && sdHash.length >= 6 && extension != null)
-                "$base/${sdHash.take(6)}.$extension" else base
+            "https://player.odycdn.com/api/v4/streams/free/${encodeSegment(claimName)}/${encodeSegment(claimId)}"
         } else null
-
         val stream = sdkStream ?: validUrl(cdnStream) ?: return
         val type = if (stream.contains(".m3u8", true)) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
-        // The media request is made by Odysee's embedded player, not by the
-        // parent DonghuaWorld page. Use the actual embed URL as Referer so the
-        // CDN sees the same origin/referrer context as a browser iframe request.
-        val playerReferer = url.takeIf { it.contains("odysee.com", true) }
-            ?: "https://odysee.com/"
+        val pageReferer = referer?.takeIf { it.isNotBlank() } ?: "https://odysee.com/"
         callback(newExtractorLink(name, "Odysee", stream, type) {
-            this.referer = playerReferer
-            headers = mapOf("Referer" to playerReferer, "Origin" to "https://odysee.com",
-                "User-Agent" to userAgent, "Accept" to "*/*")
+            this.referer = pageReferer
+            headers = mapOf(
+                "Referer" to pageReferer, "Origin" to "https://odysee.com",
+                "User-Agent" to userAgent, "Accept" to "*/*"
+            )
             quality = Qualities.Unknown.value
         })
     }
