@@ -121,6 +121,7 @@ class LPlayGoExtractor : ExtractorApi() {
             "User-Agent" to USER_AGENT,
             "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
             "Content-Type" to "application/x-www-form-urlencoded",
+            "Accept-Encoding" to "identity",
             "Origin" to "${pageUri.scheme}://${pageUri.host}",
             "Referer" to pageUrl
         )
@@ -134,10 +135,12 @@ class LPlayGoExtractor : ExtractorApi() {
             val body = script.data().ifBlank { script.html() }
             if (body.isBlank()) return@forEach
             expanded.append('\n').append(body)
-            runCatching { JsUnpacker(body).unpack() }
-                .getOrNull()
-                ?.takeIf { it.isNotBlank() }
-                ?.let { expanded.append('\n').append(it) }
+            packedPlayerCode.findAll(body).forEach { packed ->
+                runCatching { JsUnpacker(packed.value).unpack() }
+                    .getOrNull()
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { expanded.append('\n').append(it) }
+            }
         }
 
         val text = expanded.toString()
@@ -158,6 +161,7 @@ class LPlayGoExtractor : ExtractorApi() {
             .trim('"', '\'', ',', ';', ')', '}', ']')
             .replace("\\/", "/")
             .replace("\\u0026", "&", ignoreCase = true)
+            .replace("\\x26", "&", ignoreCase = true)
             .replace("&amp;", "&", ignoreCase = true)
         if (raw.isBlank() || raw.length > 8192 || raw.startsWith("javascript:", true)) return null
         val base = URI(baseUrl)
@@ -173,6 +177,11 @@ class LPlayGoExtractor : ExtractorApi() {
         if (!path.endsWith(".m3u8") && !path.endsWith(".mp4")) return null
         return parsed.toString()
     }
+
+    private val packedPlayerCode = Regex(
+        """eval\(function\(p,a,c,k,e,[dr]\)\{.*?\}\('.*?',\s*\d+,\s*\d+,\s*'.*?'\.split\('\|'\).*?\)\)""",
+        RegexOption.DOT_MATCHES_ALL
+    )
 
     private fun fileCode(url: String): String? {
         val path = runCatching { URI(url).path }.getOrNull() ?: return null
@@ -190,23 +199,25 @@ class LPlayGoExtractor : ExtractorApi() {
     }
 
     private fun detectQuality(text: String): Int {
-        val digits = Regex("""(\d{3,4})p?""", RegexOption.IGNORE_CASE)
+        if (Regex("""(?i)\b4k\b""").containsMatchIn(text)) return Qualities.P2160.value
+        val digits = Regex("""(?i)\b(2160|1440|1080|720|480|360|240)p\b""")
             .find(text)?.groupValues?.getOrNull(1)?.toIntOrNull()
-        return when {
-            digits == null -> Qualities.P1080.value
-            digits >= 2160 -> Qualities.P2160.value
-            digits >= 1440 -> Qualities.P1440.value
-            digits >= 1080 -> Qualities.P1080.value
-            digits >= 720 -> Qualities.P720.value
-            digits >= 480 -> Qualities.P480.value
-            digits >= 360 -> Qualities.P360.value
-            else -> Qualities.Unknown.value
+        return when (digits) {
+            2160 -> Qualities.P2160.value
+            1440 -> Qualities.P1440.value
+            1080 -> Qualities.P1080.value
+            720 -> Qualities.P720.value
+            480 -> Qualities.P480.value
+            360 -> Qualities.P360.value
+            240 -> Qualities.P240.value
+            else -> Qualities.P1080.value
         }
     }
 
     private val browserHeaders = mapOf(
         "User-Agent" to USER_AGENT,
         "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Accept-Language" to "en-US,en;q=0.9"
+        "Accept-Language" to "en-US,en;q=0.9",
+        "Accept-Encoding" to "identity"
     )
 }
