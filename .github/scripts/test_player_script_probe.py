@@ -225,7 +225,8 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertTrue(PROBE.is_player("https://odysee.com/@channel/title/claim-id"))
         self.assertTrue(PROBE.is_player("https://vidhide.com/v/abc123"))
         self.assertTrue(PROBE.is_player("https://streamwish.to/e/abc123"))
-        self.assertTrue(PROBE.is_player("https://player.odycdn.com/api/v3/streams/free/claim/hash.mp4"))
+        self.assertFalse(PROBE.is_player("https://player.odycdn.com/api/v3/streams/free/claim/hash.mp4"))
+        self.assertTrue(PROBE.is_player("https://player.odycdn.com/v6/streams/claim-id/sd-hash.mp4"))
         self.assertTrue(PROBE.is_player("https://hugh.cdn.rumble.cloud/hls-vod/playlist.m3u8"))
         self.assertTrue(PROBE.is_player("https://www.mp4upload.com/embed-abc123.html"))
 
@@ -343,6 +344,14 @@ class PlayerScriptProbeTests(unittest.TestCase):
             "subtitle_count": 2,
             "subtitle_labels": ["English", "Multi"],
         })
+
+    def test_legacy_odysee_v3_and_okru_command_urls_are_not_direct_media(self):
+        odysee_v3 = "https://player.odycdn.com/api/v3/streams/free/claim/hash.mp4"
+        okru_command = "https://ok6-1.vkuser.net/video.m3u8?cmd=videoPlayerCdn"
+        self.assertFalse(PROBE.is_direct_media_url(odysee_v3))
+        self.assertFalse(PROBE.is_player(odysee_v3))
+        self.assertFalse(PROBE.is_direct_media_url(okru_command))
+        self.assertFalse(PROBE.is_player(okru_command))
 
     def test_pmp4_is_direct_media_and_not_a_broken_dailymotion_player(self):
         url = "https://www.dailymotion.com/cdn/H264-848x480/video/xc4tktu.pmp4"
