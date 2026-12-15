@@ -665,143 +665,151 @@ class Anime4iProvider : MainAPI() {
                 else -> 1
             }
         })
-        for (embed in orderedCandidates) runCatching {
-            val lowerEmbed = embed.lowercase()
-            if (lowerEmbed.contains("odysee.com") || lowerEmbed.contains("lbry.tv")) {
-                val resolved = loadOdyseeLinks(embed, callback)
-                found = resolved || found
-                if (!resolved) {
-                    found = loadExtractorWithEmission(
-                        embed, referer = pageUrl, subtitleCallback = subtitleCallback
-                    ) {
-                        found = true
-                        callback(it)
-                    } || found
-                }
-                return@runCatching
-            }
-            if (lowerEmbed.contains("ok.ru") || lowerEmbed.contains("odnoklassniki")) {
-                val resolved = loadOkRuLinks(
-                    embed, pageUrl, subtitleCallback, callback
-                )
-                found = resolved || found
-                // A specialized resolver can fail on a changed host response.
-                // Give CloudStream's registered extractor a chance before moving
-                // on to the next independently discovered mirror.
-                if (!resolved) {
-                    found = loadExtractorWithEmission(
-                        embed, referer = pageUrl, subtitleCallback = subtitleCallback
-                    ) {
-                        found = true
-                        callback(it)
-                    } || found
-                }
-                return@runCatching
-            }
-            // Anime4i's current player uses geo.dailymotion.com/player/<id>.html
-            // with the actual video ID in the query string. CloudStream extractors
-            // do not consistently recognise this player-wrapper URL, so resolve
-            // its metadata endpoint directly before falling back to the extractor.
-            val playerId = Regex(
-                """(?i)geo\.dailymotion\.com/player/([^/?#]+)\.html"""
-            ).find(embed)?.groupValues?.getOrNull(1)
-            val videoId = Regex(
-                """(?i)[?&]video=([^&]+)"""
-            ).find(embed)?.groupValues?.getOrNull(1)
-            if (playerId != null && videoId != null) {
-                val playerReferer = "https://geo.dailymotion.com/player/$playerId.html?video=$videoId"
-                val canonicalUrl = "https://www.dailymotion.com/video/$videoId"
-                val metadataLoaded = runCatching {
-                    val response = app.get(
-                        "https://www.dailymotion.com/player/metadata/video/$videoId",
-                        headers = mapOf(
-                            "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
-                            "Accept" to "application/json, text/plain, */*",
-                            "Accept-Language" to "en-US,en;q=0.9",
-                            "Origin" to "https://geo.dailymotion.com"
-                        ),
-                        // Geo players validate the embedding page as the referrer.
-                        // Sending the provider homepage here can return empty/blocked
-                        // metadata even though the episode page exposes a valid player.
-                        referer = playerReferer
-                    )
-                    val metadata = JSONObject(response.text)
-                    val qualities = metadata.optJSONObject("qualities")
-                    val qualityNames = linkedSetOf("auto", "1080", "720", "480", "380", "240")
-                    qualities?.keys()?.let { keys ->
-                        while (keys.hasNext()) qualityNames.add(keys.next())
+        val found = com.crazyslasher.common.CloudStreamLinkResolver.resolveCandidatesBounded(
+            orderedCandidates,
+            subtitleCallback,
+            callback,
+            maxConcurrent = 4
+        ) { embed, subtitles, links ->
+            var resolvedAny = false
+            runCatching {
+                val lowerEmbed = embed.lowercase()
+                if (lowerEmbed.contains("odysee.com") || lowerEmbed.contains("lbry.tv")) {
+                    val resolved = loadOdyseeLinks(embed, callback)
+                    resolvedAny = resolved || found
+                    if (!resolved) {
+                        resolvedAny = loadExtractorWithEmission(
+                            embed, referer = pageUrl, subtitles = subtitles
+                        ) {
+                            resolvedAny = true
+                            links(it)
+                        } || found
                     }
-                    val autoUrl = qualityNames.firstNotNullOfOrNull { quality ->
-                        val streams = qualities?.optJSONArray(quality) ?: return@firstNotNullOfOrNull null
-                        (0 until streams.length()).firstNotNullOfOrNull { index ->
-                            streams.optJSONObject(index)?.optString("url")
-                                ?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
-                                ?.takeIf { it.contains(".m3u8", true) }
+                    return@runCatching
+                }
+                if (lowerEmbed.contains("ok.ru") || lowerEmbed.contains("odnoklassniki")) {
+                    val resolved = loadOkRuLinks(
+                        embed, pageUrl, subtitles, callback
+                    )
+                    resolvedAny = resolved || found
+                    // A specialized resolver can fail on a changed host response.
+                    // Give CloudStream's registered extractor a chance before moving
+                    // on to the next independently discovered mirror.
+                    if (!resolved) {
+                        resolvedAny = loadExtractorWithEmission(
+                            embed, referer = pageUrl, subtitles = subtitles
+                        ) {
+                            resolvedAny = true
+                            links(it)
+                        } || found
+                    }
+                    return@runCatching
+                }
+                // Anime4i's current player uses geo.dailymotion.com/player/<id>.html
+                // with the actual video ID in the query string. CloudStream extractors
+                // do not consistently recognise this player-wrapper URL, so resolve
+                // its metadata endpoint directly before falling back to the extractor.
+                val playerId = Regex(
+                    """(?i)geo\.dailymotion\.com/player/([^/?#]+)\.html"""
+                ).find(embed)?.groupValues?.getOrNull(1)
+                val videoId = Regex(
+                    """(?i)[?&]video=([^&]+)"""
+                ).find(embed)?.groupValues?.getOrNull(1)
+                if (playerId != null && videoId != null) {
+                    val playerReferer = "https://geo.dailymotion.com/player/$playerId.html?video=$videoId"
+                    val canonicalUrl = "https://www.dailymotion.com/video/$videoId"
+                    val metadataLoaded = runCatching {
+                        val response = app.get(
+                            "https://www.dailymotion.com/player/metadata/video/$videoId",
+                            headers = mapOf(
+                                "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+                                "Accept" to "application/json, text/plain, */*",
+                                "Accept-Language" to "en-US,en;q=0.9",
+                                "Origin" to "https://geo.dailymotion.com"
+                            ),
+                            // Geo players validate the embedding page as the referrer.
+                            // Sending the provider homepage here can return empty/blocked
+                            // metadata even though the episode page exposes a valid player.
+                            referer = playerReferer
+                        )
+                        val metadata = JSONObject(response.text)
+                        val qualities = metadata.optJSONObject("qualities")
+                        val qualityNames = linkedSetOf("auto", "1080", "720", "480", "380", "240")
+                        qualities?.keys()?.let { keys ->
+                            while (keys.hasNext()) qualityNames.add(keys.next())
                         }
-                    }.orEmpty()
-                    val subtitles = metadata.optJSONObject("subtitles")?.optJSONObject("data")
-                    if (subtitles != null) {
-                        val keys = subtitles.keys()
-                        while (keys.hasNext()) {
-                            val key = keys.next()
-                            val entry = subtitles.optJSONObject(key) ?: continue
-                            val urls = entry.optJSONArray("urls") ?: continue
-                            val subtitleUrl = urls.optString(0)
-                            if (subtitleUrl.isNotBlank()) {
-                                subtitleCallback(newSubtitleFile(
-                                    cleanSubtitleLabel(entry.optString("label").ifBlank { key }), subtitleUrl
-                                ))
+                        val autoUrl = qualityNames.firstNotNullOfOrNull { quality ->
+                            val streams = qualities?.optJSONArray(quality) ?: return@firstNotNullOfOrNull null
+                            (0 until streams.length()).firstNotNullOfOrNull { index ->
+                                streams.optJSONObject(index)?.optString("url")
+                                    ?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+                                    ?.takeIf { it.contains(".m3u8", true) }
+                            }
+                        }.orEmpty()
+                        val subtitles = metadata.optJSONObject("subtitles")?.optJSONObject("data")
+                        if (subtitles != null) {
+                            val keys = subtitles.keys()
+                            while (keys.hasNext()) {
+                                val key = keys.next()
+                                val entry = subtitles.optJSONObject(key) ?: continue
+                                val urls = entry.optJSONArray("urls") ?: continue
+                                val subtitleUrl = urls.optString(0)
+                                if (subtitleUrl.isNotBlank()) {
+                                    subtitles(newSubtitleFile(
+                                        cleanSubtitleLabel(entry.optString("label").ifBlank { key }), subtitleUrl
+                                    ))
+                                }
                             }
                         }
-                    }
-                    if (autoUrl.isNotBlank()) {
-                        val metadataId = metadata.optString("id").ifBlank { videoId }
-                        val resolvedReferer = "https://geo.dailymotion.com/player/$playerId.html?video=$metadataId"
-                        val headers = linkedMapOf("Referer" to resolvedReferer)
-                        Regex("""[?&]dmV1st=([^&]+)""").find(autoUrl)
-                            ?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
-                            ?.let { headers["Cookie"] = "v1st=$it" }
-                        callback(newExtractorLink(
-                            source = name,
-                            name = "Dailymotion · Auto",
-                            url = autoUrl,
-                            type = ExtractorLinkType.M3U8
+                        if (autoUrl.isNotBlank()) {
+                            val metadataId = metadata.optString("id").ifBlank { videoId }
+                            val resolvedReferer = "https://geo.dailymotion.com/player/$playerId.html?video=$metadataId"
+                            val headers = linkedMapOf("Referer" to resolvedReferer)
+                            Regex("""[?&]dmV1st=([^&]+)""").find(autoUrl)
+                                ?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
+                                ?.let { headers["Cookie"] = "v1st=$it" }
+                            links(newExtractorLink(
+                                source = name,
+                                name = "Dailymotion · Auto",
+                                url = autoUrl,
+                                type = ExtractorLinkType.M3U8
+                            ) {
+                                referer = resolvedReferer
+                                this.headers = headers
+                            })
+                            true
+                        } else false
+                    }.getOrDefault(false)
+                    if (metadataLoaded) {
+                        resolvedAny = true
+                    } else {
+                        // Keep the Geo-specific resolver first, but do not let a
+                        // changed metadata response suppress CloudStream's own host
+                        // extractor when it can still resolve this player.
+                        resolvedAny = loadExtractorWithEmission(
+                            embed, referer = pageUrl, subtitles = subtitles
                         ) {
-                            referer = resolvedReferer
-                            this.headers = headers
-                        })
-                        true
-                    } else false
-                }.getOrDefault(false)
-                if (metadataLoaded) {
-                    found = true
+                            resolvedAny = true
+                            links(it)
+                        } || found
+                    }
+                    return@runCatching
+                }
+                val directType = when {
+                    Regex("""(?i)\.m3u8(?:$|[?#])""").containsMatchIn(embed) -> ExtractorLinkType.M3U8
+                    Regex("""(?i)\.(?:mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(embed) -> ExtractorLinkType.VIDEO
+                    else -> null
+                }
+                if (directType != null) {
+                    links(newExtractorLink(name, name, embed, directType) { referer = pageUrl })
+                    resolvedAny = true
                 } else {
-                    // Keep the Geo-specific resolver first, but do not let a
-                    // changed metadata response suppress CloudStream's own host
-                    // extractor when it can still resolve this player.
-                    found = loadExtractorWithEmission(
-                        embed, referer = pageUrl, subtitleCallback = subtitleCallback
-                    ) {
-                        found = true
-                        callback(it)
+                    resolvedAny = loadExtractorWithEmission(embed, referer = pageUrl, subtitles = subtitles) {
+                        resolvedAny = true
+                        links(it)
                     } || found
                 }
-                return@runCatching
-            }
-            val directType = when {
-                Regex("""(?i)\.m3u8(?:$|[?#])""").containsMatchIn(embed) -> ExtractorLinkType.M3U8
-                Regex("""(?i)\.(?:mp4|mkv|webm)(?:$|[?#])""").containsMatchIn(embed) -> ExtractorLinkType.VIDEO
-                else -> null
-            }
-            if (directType != null) {
-                callback(newExtractorLink(name, name, embed, directType) { referer = pageUrl })
-                found = true
-            } else {
-                found = loadExtractorWithEmission(embed, referer = pageUrl, subtitleCallback = subtitleCallback) {
-                    found = true
-                    callback(it)
-                } || found
-            }
+            }.getOrDefault(false) || resolvedAny
         }
         return found
     }
