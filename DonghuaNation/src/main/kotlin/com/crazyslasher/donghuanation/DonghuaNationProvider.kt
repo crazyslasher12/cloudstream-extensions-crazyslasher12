@@ -319,7 +319,7 @@ class DonghuaNationProvider : MainAPI() {
             .find(candidate)?.groupValues?.getOrNull(1) ?: return false
         val requestUrl = "https://rumble.com/embedJS/u3/?request=video&ver=2&v=" +
             java.net.URLEncoder.encode(embedId, "UTF-8")
-        val body = runCatching {
+        val body = com.crazyslasher.common.cancellableRunCatching {
             app.get(requestUrl, referer = "https://rumble.com/").text.trim()
         }.getOrNull()?.takeIf { it.isNotBlank() && it != "false" && !it.startsWith("<") }
             ?: return false
