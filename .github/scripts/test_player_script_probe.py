@@ -249,10 +249,11 @@ class PlayerScriptProbeTests(unittest.TestCase):
                 "signature": "signed-value",
                 "signature_ts": "12345",
                 "r": "region",
+                "save_file": False,
             },
         )
 
-    def test_donghuaworld_and_shared_extractor_use_lbrY_claim_separators(self):
+    def test_donghuaworld_and_shared_extractor_use_lbry_claim_separators(self):
         root = pathlib.Path(__file__).parents[2]
         common = (root / "common/src/main/kotlin/com/crazyslasher/common/OdyseeExtractor.kt").read_text(encoding="utf-8")
         donghuaworld = (root / "DonghuaWorld/src/main/kotlin/com/crazyslasher/donghuaworld/DonghuaWorldProvider.kt").read_text(encoding="utf-8")
