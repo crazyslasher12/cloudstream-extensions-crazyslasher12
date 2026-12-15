@@ -3,6 +3,7 @@ package com.crazyslasher.common
 import com.lagradost.cloudstream3.SubtitleFile
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.loadExtractor
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -72,9 +73,15 @@ object CloudStreamLinkResolver {
                     semaphore.withPermit {
                         val links = mutableListOf<ExtractorLink>()
                         val subtitles = mutableListOf<SubtitleFile>()
-                        val resolved = withTimeoutOrNull(timeoutMs) {
-                            resolver(url, { subtitles.add(it) }, { links.add(it) })
-                        } ?: false
+                        val resolved = try {
+                            withTimeoutOrNull(timeoutMs) {
+                                resolver(url, { subtitles.add(it) }, { links.add(it) })
+                            } ?: false
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            false
+                        }
                         Resolution(resolved || links.isNotEmpty(), links, subtitles)
                     }
                 }
