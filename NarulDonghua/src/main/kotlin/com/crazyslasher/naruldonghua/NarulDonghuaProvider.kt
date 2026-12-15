@@ -156,7 +156,7 @@ class NarulDonghuaProvider : MainAPI() {
  override suspend fun search(query:String):List<SearchResponse>{
   if(query.isBlank())return emptyList(); val q=URLEncoder.encode(query.trim(),"UTF-8")
   for(u in listOf("$mainUrl/?s=$q","$mainUrl/search?q=$q","$mainUrl/?search=$q")){
-   val r=runCatching { cards(app.get(u,referer=mainUrl).text,u) }.getOrDefault(emptyList())
+   val r=com.crazyslasher.common.cancellableRunCatching { cards(app.get(u,referer=mainUrl).text,u) }.getOrDefault(emptyList())
    if(r.isNotEmpty())return r.distinctBy { it.url }
   }; return emptyList()
  }
@@ -255,7 +255,7 @@ class NarulDonghuaProvider : MainAPI() {
    "https://geo.dailymotion.com/player/$playerId.html?video=$videoId"
    else "https://www.dailymotion.com/embed/video/$videoId"
   val metadataUrl="https://www.dailymotion.com/player/metadata/video/$videoId"
-  val body=runCatching { app.get(metadataUrl,referer=playerReferer,timeout=10).text }
+  val body=com.crazyslasher.common.cancellableRunCatching { app.get(metadataUrl,referer=playerReferer,timeout=10).text }
    .getOrNull()?.takeIf { it.isNotBlank() }
   val metadata=body?.let { runCatching { JSONObject(it) }.getOrNull() }
   var found=false
@@ -333,7 +333,7 @@ override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(S
   }
   suspend fun scanPage(page:String):Set<String> {
    val out = linkedSetOf<String>()
-   val doc = runCatching { app.get(page,referer=if(page==start) mainUrl else start,timeout=12).document }.getOrNull() ?: return out
+   val doc = com.crazyslasher.common.cancellableRunCatching { app.get(page,referer=if(page==start) mainUrl else start,timeout=12).document }.getOrNull() ?: return out
    com.crazyslasher.common.SiteSubtitleDiscovery.emitFromHtml(doc.html(), page, subtitleCallback)
    doc.select("iframe,video,source,embed,object,track,select option,[data-em],[data-embed],[data-url],[data-link],[data-server],[data-player],[data-iframe],[data-video],[data-embed-url],[data-host],[data-id],[data-index],[data-type],[data-post],[data-hash],[onclick],a[href],button,[role=tab]").forEach { el ->
     if(el.isPlayerNoise()) return@forEach
@@ -399,7 +399,7 @@ override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(S
       val byseUrl = byseCode?.let { "https://bysejikuar.com/d/$it" } ?: embed
       loadByseJikuar(byseUrl, start, links)
      } else if (lower.contains("mp4upload.com")) {
-      val directLinks = runCatching { Mp4Upload().getUrl(embed, start) }.getOrNull().orEmpty()
+      val directLinks = com.crazyslasher.common.cancellableRunCatching { Mp4Upload().getUrl(embed, start) }.getOrNull().orEmpty()
       if (directLinks.isNotEmpty()) {
        directLinks.forEach(links)
        true
