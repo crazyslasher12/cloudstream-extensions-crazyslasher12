@@ -14,7 +14,9 @@ import java.net.URLEncoder
 /**
  * Donghive uses a WordPress anime catalogue and episode posts. The episode
  * archive is resolved through the site's category REST endpoint; player
- * choices are read from the embed frame and encoded mirror selector.
+ * choices are read from the embed frame and encoded mirror selector. The
+ * discovery approach is adapted with reference to the MIT-licensed Donghub
+ * provider from ExtremeBoyGG/nonton-indo; see UPSTREAM_ATTRIBUTIONS.md.
  */
 class DonghiveProvider : MainAPI() {
     override var mainUrl = "https://donghive.vip"
