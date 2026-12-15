@@ -377,8 +377,16 @@ class DonghuaNationProvider : MainAPI() {
             )
             val metadata = JSONObject(metadataResponse.text)
             val qualities = metadata.optJSONObject("qualities")
-            val autoUrl = qualities?.optJSONArray("auto")
-                ?.optJSONObject(0)?.optString("url").orEmpty()
+            val autoUrl = qualities?.optJSONArray("auto")?.let { streams ->
+                (0 until streams.length()).firstNotNullOfOrNull { index ->
+                    streams.optJSONObject(index)?.optString("url")
+                        ?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+                        ?.takeIf {
+                            it.contains(".m3u8", true) ||
+                                Regex("""(?i)\.(?:pmp4|mp4)(?:$|[?#])""").containsMatchIn(it)
+                        }
+                }
+            }.orEmpty()
 
             val subtitleData = metadata.optJSONObject("subtitles")?.optJSONObject("data")
             if (subtitleData != null) {
@@ -414,7 +422,7 @@ class DonghuaNationProvider : MainAPI() {
                         source = name,
                         name = "$serverName · Auto",
                         url = autoUrl,
-                        type = ExtractorLinkType.M3U8
+                        type = if (autoUrl.contains(".m3u8", true)) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
                     ) {
                         referer = playerReferer
                         this.headers = headers
