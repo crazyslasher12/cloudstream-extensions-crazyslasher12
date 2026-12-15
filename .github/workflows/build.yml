@@ -9,6 +9,8 @@ on:
       - ".github/workflows/autonomous-monitor.yml"
       - ".github/workflows/provider-scrape-test.yml"
       - ".github/workflows/weekly-health.yml"
+      - ".github/scripts/player_script_probe.py"
+      - ".github/scripts/source_monitor.py"
   pull_request:
     paths-ignore:
       - "README.md"
