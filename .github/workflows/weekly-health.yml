@@ -143,7 +143,6 @@ jobs:
                "href", r"(?:/anime/|/series/|-episode-\\d+)", 2),
               ("DonghuaStream Dark Player episode page", "https://donghuastream.org/beyond-times-gaze-episode-52-multiple-subtitles/",
                "optional_embed", r"(?:dark.?player|dark.?server|megaplay)", 1),
-               "href", r"-episode-\d+", 10),
               ("NarulDonghua homepage", "https://naruldonghua.com/",
                "href", r"-episode-\d+", 2),
               ("NarulDonghua series page", "https://naruldonghua.com/perfect-world/",

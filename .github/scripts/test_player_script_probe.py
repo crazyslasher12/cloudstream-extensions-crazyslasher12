@@ -15,8 +15,8 @@ SPEC.loader.exec_module(PROBE)
 
 
 class PlayerScriptProbeTests(unittest.TestCase):
-    def test_all_thirteen_provider_routes_are_monitored(self):
-        self.assertEqual(len(PROBE.SOURCES), 13)
+    def test_all_eleven_provider_routes_are_monitored(self):
+        self.assertEqual(len(PROBE.SOURCES), 11)
         self.assertEqual(len({name for name, _ in PROBE.SOURCES}), 13)
 
     def test_anime4i_has_signed_odysee_resolution_with_generic_fallback(self):
@@ -47,14 +47,14 @@ class PlayerScriptProbeTests(unittest.TestCase):
             source.index("numberText?.substringBefore(\" \")?.toIntOrNull()"),
         )
 
-    def test_all_eleven_legacy_plugins_register_shared_odysee_extractors(self):
+    def test_all_current_plugin_entrypoints_are_registered(self):
         root = pathlib.Path(__file__).parents[2]
         plugin_paths = [
             "Anime4i/src/main/kotlin/com/crazyslasher/anime4i/Anime4iPlugin.kt",
             "ChineseAnime/src/main/kotlin/com/crazyslasher/chineseanime/ChineseAnimePlugin.kt",
             "ChineseAnimeTV/src/main/kotlin/com/crazyslasher/chineseanimetv/ChineseAnimeTVPlugin.kt",
+            "Donghive/src/main/kotlin/com/crazyslasher/donghive/DonghivePlugin.kt",
             "DonghuaNation/src/main/kotlin/com/crazyslasher/donghuanation/DonghuaNationPlugin.kt",
-            "DonghuaWorld/src/main/kotlin/com/crazyslasher/donghuaworld/DonghuaWorldPlugin.kt",
             "DonghuaZone/src/main/kotlin/com/crazyslasher/donghuazone/DonghuaZonePlugin.kt",
             "LMAnime/src/main/kotlin/com/crazyslasher/lmanime/LMANIMEPlugin.kt",
             "MisterDonghua/src/main/kotlin/com/crazyslasher/misterdonghua/MisterDonghuaPlugin.kt",
@@ -66,30 +66,8 @@ class PlayerScriptProbeTests(unittest.TestCase):
         for relative in plugin_paths:
             source = (root / relative).read_text(encoding="utf-8")
             with self.subTest(plugin=relative):
-                if relative.startswith("DonghuaWorld/"):
-                    self.assertNotIn("import com.crazyslasher.common.OdyseeExtractor", source)
-                    local = (root / "DonghuaWorld/src/main/kotlin/com/crazyslasher/donghuaworld/OdyseeExtractor.kt").read_text(encoding="utf-8")
-                    self.assertIn("class OdyseeExtractor", local)
-                    self.assertIn("registerExtractorAPI(OdyseeExtractor())", source)
-                    self.assertIn('registerExtractorAPI(OdyseeExtractor("https://lbry.tv"))', source)
-                else:
-                    self.assertIn("import com.crazyslasher.common.OdyseeExtractor", source)
-                    self.assertIn("registerExtractorAPI(OdyseeExtractor())", source)
-                    self.assertIn('registerExtractorAPI(OdyseeExtractor("https://lbry.tv"))', source)
-
-    def test_animecube_catalogue_probe_checks_homepage_and_sitemaps(self):
-        root = pathlib.Path(__file__).parents[2]
-        probe = (root / ".github/scripts/player_script_probe.py").read_text(encoding="utf-8")
-        self.assertIn('result["content_routes"]', probe)
-        self.assertIn('result["sitemap_checks"]', probe)
-        self.assertIn('result["animecube_title_probes"]', probe)
-        self.assertIn('result["animecube_catalog_probe"]', probe)
-        self.assertIn("def decode_rsc(body)", probe)
-        self.assertIn("def probe_next_chunks(origin, body, referer)", probe)
-        self.assertIn('result["animecube_watch_chunks"]', probe)
-        self.assertIn('https://animecube.live/watch/7bmpver', probe)
-        self.assertIn('"/sitemap_index.xml"', probe)
-        self.assertIn('"/sitemap-index.xml"', probe)
+                self.assertIn("registerMainAPI(", source)
+                self.assertIn("override fun load()", source)
 
     def test_narul_uses_stable_byse_jikuar_resolver(self):
         root = pathlib.Path(__file__).parents[2]
@@ -137,16 +115,14 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertNotIn("isEnglish", provider)
         self.assertNotIn("if (!isEnglish", provider)
 
-    def test_all_provider_modules_use_shared_emission_resolver(self):
+    def test_all_eleven_providers_use_shared_site_subtitle_discovery(self):
         root = pathlib.Path(__file__).parents[2]
         modules = {
             "Anime4i": "Anime4i/src/main/kotlin/com/crazyslasher/anime4i/Anime4iProvider.kt",
-            "AnimeCube": "AnimeCube/src/main/kotlin/com/crazyslasher/animecube/AnimeCubeProvider.kt",
             "ChineseAnime": "ChineseAnime/src/main/kotlin/com/crazyslasher/chineseanime/ChineseAnimeProvider.kt",
             "ChineseAnimeTV": "ChineseAnimeTV/src/main/kotlin/com/crazyslasher/chineseanimetv/ChineseAnimeTVProvider.kt",
-            "DonghuaNation": "DonghuaNation/src/main/kotlin/com/crazyslasher/donghuanation/DonghuaNationProvider.kt",
-            "DonghuaWorld": "DonghuaWorld/src/main/kotlin/com/crazyslasher/donghuaworld/DonghuaWorldProvider.kt",
             "Donghive": "Donghive/src/main/kotlin/com/crazyslasher/donghive/DonghiveProvider.kt",
+            "DonghuaNation": "DonghuaNation/src/main/kotlin/com/crazyslasher/donghuanation/DonghuaNationProvider.kt",
             "DonghuaZone": "DonghuaZone/src/main/kotlin/com/crazyslasher/donghuazone/DonghuaZoneProvider.kt",
             "LMAnime": "LMAnime/src/main/kotlin/com/crazyslasher/lmanime/LMANIMEProvider.kt",
             "MisterDonghua": "MisterDonghua/src/main/kotlin/com/crazyslasher/misterdonghua/MisterDonghuaProvider.kt",
@@ -155,23 +131,14 @@ class PlayerScriptProbeTests(unittest.TestCase):
             "XiaoBhai": "XiaoBhai/src/main/kotlin/com/crazyslasher/xiaobhai/XiaoBhaiProvider.kt",
         }
         self.assertEqual(set(modules), {name for name, _ in PROBE.SOURCES})
+        helper = (root / "common/src/main/kotlin/com/crazyslasher/common/SiteSubtitleDiscovery.kt").read_text(encoding="utf-8")
+        self.assertIn("newSubtitleFile(label, url)", helper)
+        self.assertIn('headers = mapOf("Referer" to pageUrl)', helper)
         for name, relative in modules.items():
             source = (root / relative).read_text(encoding="utf-8")
             with self.subTest(provider=name):
                 self.assertIn("override suspend fun loadLinks", source)
-                if name == "AnimeCube":
-                    # Current AnimeCube is the redesigned Next.js site: public
-                    # catalogue + watch-context API, not the retired AES source API.
-                    self.assertIn('mainUrl + "/api/catalog"', source)
-                    self.assertIn('mainUrl + "/api/watch/"', source)
-                    self.assertIn('mainUrl + "/title/"', source)
-                    self.assertIn('primaryWatchEpisodeCode', source)
-                    self.assertIn('episodeGroups', source)
-                    self.assertIn("article.group.relative.min-w-0", source)
-                    self.assertNotIn("/api/anime-sources-versions", source)
-                    self.assertIn("CloudStreamLinkResolver.loadExtractorWithEmission", source)
-                else:
-                    self.assertIn("CloudStreamLinkResolver.loadExtractorWithEmission", source)
+                self.assertIn("SiteSubtitleDiscovery.emitFromHtml", source)
 
 
     def test_host_matching_rejects_suffix_spoofing(self):
@@ -335,60 +302,16 @@ class PlayerScriptProbeTests(unittest.TestCase):
             },
         )
 
-    def test_donghuaworld_and_shared_extractor_use_lbry_claim_separators(self):
-        root = pathlib.Path(__file__).parents[2]
-        common = (root / "common/src/main/kotlin/com/crazyslasher/common/OdyseeExtractor.kt").read_text(encoding="utf-8")
-        donghuaworld = (root / "DonghuaWorld/src/main/kotlin/com/crazyslasher/donghuaworld/DonghuaWorldProvider.kt").read_text(encoding="utf-8")
-        local = (root / "DonghuaWorld/src/main/kotlin/com/crazyslasher/donghuaworld/OdyseeExtractor.kt").read_text(encoding="utf-8")
-        self.assertIn('"lbry://$claimPath"', common)
-        self.assertIn('put("save_file", false)', common)
-        self.assertIn('val claimUri = "lbry://" + toSdkClaimPath(parsed.first)', local)
-        self.assertIn("private fun toSdkClaimPath", local)
-        self.assertIn("segment.replace(':', '#')", local)
-        self.assertIn('put("uri", claimUri)', local)
-        self.assertIn('sdkCall("get", params)', local)
-        self.assertIn('findString(result, "streaming_url", "streamingUrl")', local)
-        self.assertNotIn("/api/v3/streams/free/", local)
-        self.assertNotIn("/api/v4/streams/free/", local)
-        self.assertIn('newExtractorLink(name, "Odysee", stream, type)', local)
-        self.assertIn('isOdysee -> loadOdyseeLinks(m,u,mirrorLabels[m] ?: "Odysee",subtitleCallback,callback)', donghuaworld)
-        self.assertIn("mirrorLabels.putIfAbsent(candidate,playerLabel)", donghuaworld)
-        self.assertIn("linkLabel:String", donghuaworld)
-        self.assertIn("newExtractorLink(name,displayLabel,link.url,link.type)", donghuaworld)
-        self.assertIn("private suspend fun loadOdyseeLinks", donghuaworld)
-        self.assertIn("private suspend fun loadDonghuaWorldDarkPlayer", donghuaworld)
-        self.assertIn('host=="playing.donghuaworld.in"', donghuaworld)
-        self.assertIn('isDarkPlayer -> darkResolved', donghuaworld)
-        self.assertIn("M3u8Helper.generateM3u8", donghuaworld)
-        self.assertIn("for (link in variants)", donghuaworld)
-        self.assertNotIn("variants.forEach", donghuaworld)
-        self.assertIn("val resolvedLinks = mutableListOf<ExtractorLink>()", donghuaworld)
-        self.assertIn("fun collectResolvedLink(link: ExtractorLink)", donghuaworld)
-        self.assertIn("extractor.getUrl(candidate,pageUrl,subtitleCallback,::collectResolvedLink)", donghuaworld)
-        self.assertIn("resolvedLinks.add(link)", donghuaworld)
-        self.assertIn("for (link in resolvedLinks)", donghuaworld)
-        self.assertIn('"$linkLabel · ${link.name}"', donghuaworld)
-        self.assertIn("return found", donghuaworld)
-        self.assertNotIn("api.na-backend.odysee.com/api/v1/proxy?m=get", donghuaworld)
-        self.assertNotIn("if(!resolved && isOdysee && loadExtractorWithEmission", donghuaworld)
-        self.assertIn("org.jsoup.Jsoup.parse(cleaned,b)", donghuaworld)
-        self.assertIn('[value],[data-value],[data-em]', donghuaworld)
-
     def test_extracts_signed_odysee_embed_from_base64_html_entity_payload(self):
         iframe = (
             '<iframe src="https://odysee.com/%24/embed/%40channel%3A9%2Fvideo%3A1'
             '?r=region&#038;signature=signed-value&#038;signature_ts=123"></iframe>'
         )
         payload = base64.b64encode(iframe.encode("utf-8")).decode("ascii")
-        urls = PROBE.extract_urls(payload, "https://donghuaworld.live/episode/", allow_unknown=True)
+        urls = PROBE.extract_urls(payload, "https://example.invalid/episode/", allow_unknown=True)
         signed = next((url for url in urls if "odysee.com" in url and "signature=signed-value" in url), "")
         self.assertTrue(signed)
         self.assertIn("signature_ts=123", signed)
-
-    def test_donghuaworld_unescapes_signed_player_query_entities(self):
-        root = pathlib.Path(__file__).parents[2]
-        source = (root / "DonghuaWorld/src/main/kotlin/com/crazyslasher/donghuaworld/DonghuaWorldProvider.kt").read_text(encoding="utf-8")
-        self.assertIn("Parser.unescapeEntities(raw.trim(), false)", source)
 
     def test_normalizes_nested_odysee_stream_responses(self):
         self.assertEqual(
@@ -441,17 +364,17 @@ class PlayerScriptProbeTests(unittest.TestCase):
 
     def test_unknown_hosts_are_only_retained_for_labelled_player_controls(self):
         url = "https://dark-player.example/embed/abc"
-        self.assertEqual(PROBE.extract_urls(url, "https://donghuaworld.live/watch"), [])
+        self.assertEqual(PROBE.extract_urls(url, "https://example.invalid/watch"), [])
         self.assertEqual(
-            PROBE.extract_urls(url, "https://donghuaworld.live/watch", allow_unknown=True),
+            PROBE.extract_urls(url, "https://example.invalid/watch", allow_unknown=True),
             [url],
         )
         self.assertEqual(
-            PROBE.extract_urls("https://$", "https://donghuaworld.live/watch", allow_unknown=True),
+            PROBE.extract_urls("https://$", "https://example.invalid/watch", allow_unknown=True),
             [],
         )
         self.assertEqual(
-            PROBE.extract_urls("https://s.w.org/wp-includes/image.png", "https://donghuaworld.live/watch", allow_unknown=True),
+            PROBE.extract_urls("https://s.w.org/wp-includes/image.png", "https://example.invalid/watch", allow_unknown=True),
             [],
         )
         for blocked in (
@@ -468,7 +391,7 @@ class PlayerScriptProbeTests(unittest.TestCase):
                 )
         ad = "https://ads.example.invalid/tracker"
         self.assertEqual(
-            PROBE.extract_urls(ad, "https://donghuaworld.live/watch", allow_unknown=True),
+            PROBE.extract_urls(ad, "https://example.invalid/watch", allow_unknown=True),
             [],
         )
 
@@ -478,10 +401,10 @@ class PlayerScriptProbeTests(unittest.TestCase):
             {"label": "Rumble", "attrs": {"href": None, "data-embed": None}},
         ]
         self.assertEqual(
-            PROBE.control_player_candidates(controls, "https://donghuaworld.live/watch"),
+            PROBE.control_player_candidates(controls, "https://example.invalid/watch"),
             set(),
         )
-        self.assertEqual(PROBE.extract_urls(None, "https://donghuaworld.live/watch"), [])
+        self.assertEqual(PROBE.extract_urls(None, "https://example.invalid/watch"), [])
 
     def test_ignores_unrecognized_and_ad_hosts(self):
         html = '<iframe src="https://ads.example.invalid/track"></iframe>'
