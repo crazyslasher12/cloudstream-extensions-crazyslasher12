@@ -357,7 +357,7 @@ def is_player(url):
         if path in ("", "/", "/cookiepolicy") or path.startswith(("/static/", "/assets/", "/cookiepolicy", "/api/")):
             return False
         return True
-    return bool(re.search(r"\.(?:m3u8|mp4|mkv|webm)(?:$|[?#])", url, re.I))
+    return bool(re.search(r"\.(?:m3u8|pmp4|mp4|mkv|webm|m4v)(?:$|[?#])", url, re.I))
 
 
 def extract_urls(payload, base, allow_unknown=False):
@@ -1113,7 +1113,7 @@ def main():
             print(f"WARN: {item['provider']} source page probe inconclusive (HTTP {item['page_status']})")
         for player in item["player_probes"]:
             if should_warn_player(player):
-                reason = "reported unavailable" if player.get("dead_player_message") else "has no HLS metadata"
+                reason = "reported unavailable" if player.get("dead_player_message") else "has no HLS or progressive MP4 metadata"
                 print(f"WARN: {item['provider']} player {player['host']} {reason}")
     return 0
 
