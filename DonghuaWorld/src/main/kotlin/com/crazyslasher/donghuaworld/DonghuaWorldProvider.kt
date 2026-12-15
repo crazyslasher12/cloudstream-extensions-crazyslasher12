@@ -365,18 +365,21 @@ class DonghuaWorldProvider : MainAPI() {
  ):Boolean {
   // Resolve the Odysee-backed iframe while preserving the server name
   // selected on the DonghuaWorld page (for example Dark Player or Magaplay).
-  return loadExtractorWithEmission(
+  val resolvedLinks = mutableListOf<ExtractorLink>()
+  val emitted = loadExtractorWithEmission(
    candidate,
    referer=pageUrl,
    subtitleCallback=subtitleCallback,
-   callback={ link ->
-    callback(newExtractorLink(name,linkLabel,link.url,link.type) {
-     referer=link.referer
-     headers=link.headers
-     quality=link.quality
-    })
-   }
+   callback={ link -> resolvedLinks.add(link) }
   )
+  for (link in resolvedLinks) {
+   callback(newExtractorLink(name,linkLabel,link.url,link.type) {
+    referer=link.referer
+    headers=link.headers
+    quality=link.quality
+   })
+  }
+  return emitted
  }
  private suspend fun loadDailymotionLinks(
   candidate:String,
