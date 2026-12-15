@@ -209,16 +209,15 @@ class Anime4iProvider : MainAPI() {
             """(?i)(?:ok\.ru|odnoklassniki\.ru)/(?:video|videoembed)/(\d+)"""
         ).find(candidate)?.groupValues?.getOrNull(1)
         val attempts = linkedSetOf(candidate)
+        // Metadata extraction and the registered CloudStream extractor are
+        // independent paths. Keep both: a metadata URL can be stale while the
+        // extractor still resolves the currently playable mirror.
+        var emitted = !videoId.isNullOrBlank() &&
+            loadOkRuMetadataLinks(videoId, pageUrl, callback)
         if (!videoId.isNullOrBlank()) {
-            // Resolve the server's public media metadata first; this avoids
-            // depending solely on extractor URL matching for the live mirror.
-            if (loadOkRuMetadataLinks(videoId, pageUrl, callback)) return true
-            // OK.ru exposes both watch-page and embed-page forms. Try both
-            // explicitly so a site-side player wrapper cannot hide the mirror.
             attempts.add("https://ok.ru/videoembed/$videoId")
             attempts.add("https://ok.ru/video/$videoId")
         }
-        var emitted = false
         for (url in attempts) {
             if (loadExtractorWithEmission(
                     url,
