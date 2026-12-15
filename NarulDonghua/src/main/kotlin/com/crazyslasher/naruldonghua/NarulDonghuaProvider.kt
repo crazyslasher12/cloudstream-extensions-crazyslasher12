@@ -1,5 +1,4 @@
 package com.crazyslasher.naruldonghua
-import com.lagradost.cloudstream3.extractors.ByseSX
 import com.lagradost.cloudstream3.extractors.Mp4Upload
 import android.util.Base64
 import com.lagradost.cloudstream3.*
@@ -9,6 +8,74 @@ import org.json.JSONObject
 import java.net.URI
 import java.net.URLEncoder
 class NarulDonghuaProvider : MainAPI() {
+ private suspend fun loadByseJikuar(
+  url: String,
+  pageReferer: String,
+  callback: (ExtractorLink) -> Unit
+ ): Boolean {
+  return try {
+   val parsedUrl = URI(url)
+   val base = "${parsedUrl.scheme}://${parsedUrl.host}"
+   val code = parsedUrl.path.trimEnd('/').substringAfterLast('/')
+   if (code.isBlank()) return false
+
+   val detailsUrl = "$base/api/videos/$code/embed/details"
+   val details = JSONObject(app.get(detailsUrl, referer=pageReferer, timeout=15).text)
+   val embedFrameUrl = details.optString("embed_frame_url")
+   if (embedFrameUrl.isBlank()) return false
+
+   val embedFrame = URI(embedFrameUrl)
+   val embedBase = "${embedFrame.scheme}://${embedFrame.host}"
+   val embedCode = embedFrame.path.trimEnd('/').substringAfterLast('/')
+   if (embedCode.isBlank()) return false
+
+   val playbackUrl = "$embedBase/api/videos/$embedCode/embed/playback"
+   val playbackHeaders = mapOf(
+    "Accept" to "*/*",
+    "Accept-Language" to "en-US,en;q=0.5",
+    "Referer" to embedFrameUrl,
+    "X-Embed-Parent" to url
+   )
+   val playbackRoot = JSONObject(app.get(playbackUrl, headers=playbackHeaders, timeout=15).text)
+   val playback = playbackRoot.optJSONObject("playback") ?: return false
+   val keyParts = playback.optJSONArray("key_parts") ?: return false
+   if (keyParts.length() < 2) return false
+
+   fun decodeUrlBase64(value: String): ByteArray {
+    val fixed = value.replace('-', '+').replace('_', '/')
+    val padded = fixed + "=".repeat((4 - fixed.length % 4) % 4)
+    return Base64.decode(padded, Base64.DEFAULT)
+   }
+
+   val key = decodeUrlBase64(keyParts.getString(0)) + decodeUrlBase64(keyParts.getString(1))
+   val iv = decodeUrlBase64(playback.optString("iv"))
+   val encrypted = decodeUrlBase64(playback.optString("payload"))
+   if (key.isEmpty() || iv.isEmpty() || encrypted.isEmpty()) return false
+
+   val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+   val keySpec = javax.crypto.spec.SecretKeySpec(key, "AES")
+   val gcmSpec = javax.crypto.spec.GCMParameterSpec(128, iv)
+   cipher.init(javax.crypto.Cipher.DECRYPT_MODE, keySpec, gcmSpec)
+   val decrypted = cipher.doFinal(encrypted).toString(Charsets.UTF_8).removePrefix("\uFEFF")
+   val sourceArray = JSONObject(decrypted).optJSONArray("sources") ?: return false
+   val streamUrl = sourceArray.optJSONObject(0)?.optString("url").orEmpty()
+   if (!streamUrl.startsWith("https://") && !streamUrl.startsWith("http://")) return false
+
+   val links = M3u8Helper.generateM3u8(
+    "Byse Jikuar",
+    streamUrl,
+    base,
+    headers = mapOf("Referer" to embedBase)
+   )
+   links.forEach(callback)
+   links.isNotEmpty()
+  } catch (e: kotlinx.coroutines.CancellationException) {
+   throw e
+  } catch (_: Exception) {
+   false
+  }
+ }
+
  private fun Element.isCommunityElement():Boolean = closest(
   "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,img.avatar,img[class*='avatar'],img[id*='avatar'],img[class*='profile'],img[class*='author'],img[class*='user'],img[src*='gravatar'],img[data-src*='gravatar'],img[src*='avatar'],img[data-src*='avatar'],.sidebar,.widget_recent_comments,nav,footer"
  ) != null
@@ -321,27 +388,12 @@ override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(S
      callback(newExtractorLink(name,name,embed,directType) { referer = start })
      found = true
     } else if (lower.contains("bysejikuar.com")) {
-      // Narul's current English mirror is a Byse CDN host. CloudStream's
-      // ByseSX resolver supports the same API, but this domain is not in the
-      // core extractor registry, so invoke the native resolver directly.
-      val byse = object : ByseSX() {
-       override val name = "Byse Jikuar"
-       override val mainUrl = "https://bysejikuar.com"
-      }
-      // ByseSX derives the video code from the final URL path segment.
-      // Narul's links append a human-readable slug after /d/<code>, so pass
-      // the canonical /d/<code> URL or the extractor requests the slug as ID.
+      // ByseSX is prerelease-only in CloudStream 4.7.0. Resolve this
+      // site-specific mirror through the stable API instead.
       val byseCode = Regex("""(?i)/d/([a-z0-9]+)/?""")
        .find(embed)?.groupValues?.getOrNull(1)
       val byseUrl = byseCode?.let { "https://bysejikuar.com/d/$it" } ?: embed
-      var emitted = false
-      kotlinx.coroutines.withTimeoutOrNull(25_000L) {
-       byse.getUrl(byseUrl, start, subtitleCallback) {
-        emitted = true
-        callback(it)
-       }
-      }
-      if (emitted) found = true
+      if (loadByseJikuar(byseUrl, start, callback)) found = true
     } else if (lower.contains("mp4upload.com")) {
       // Call CloudStream's native Mp4Upload extractor directly. Keep the generic
       // extractor fallback below for other MP4-style hosts and future mirrors.
