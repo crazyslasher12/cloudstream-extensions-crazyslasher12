@@ -449,7 +449,7 @@ class DonghiveProvider : MainAPI() {
             try {
                 val type = when {
                     Regex("""\.m3u8(?:$|[?#])""", RegexOption.IGNORE_CASE).containsMatchIn(candidate) -> ExtractorLinkType.M3U8
-                    Regex("""\.(?:mp4|mkv|webm)(?:$|[?#])""", RegexOption.IGNORE_CASE).containsMatchIn(candidate) -> ExtractorLinkType.VIDEO
+                    Regex("""\.(?:pmp4|mp4|mkv|webm)(?:$|[?#])""", RegexOption.IGNORE_CASE).containsMatchIn(candidate) -> ExtractorLinkType.VIDEO
                     else -> null
                 }
                 val siteLabel = candidateLabels[candidate]
