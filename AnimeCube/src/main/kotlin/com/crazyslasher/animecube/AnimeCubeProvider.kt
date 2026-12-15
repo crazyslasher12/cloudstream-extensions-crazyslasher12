@@ -286,8 +286,8 @@ class AnimeCubeProvider : MainAPI() {
             }
         }
         doc.select("script").forEach { script ->
-            val body = script.data().ifBlank { script.html() }.replace("\\\\/", "/").replace("&amp;", "&")
-            Regex("""https?://[^\\s"'<>]+""").findAll(body).forEach { match ->
+            val body = script.data().ifBlank { script.html() }.replace("\\/", "/").replace("&amp;", "&")
+            Regex("""https?://[^\s"'<>]+""").findAll(body).forEach { match ->
                 candidates.add(match.value.trimEnd(')', ',', ';'))
             }
         }
@@ -295,8 +295,8 @@ class AnimeCubeProvider : MainAPI() {
         for (candidate in candidates) {
             if (candidate == episodePage || candidate.contains("animecube.live", true)) continue
             val directType = when {
-                Regex("""\\.m3u8(?:$|[?#])""", RegexOption.IGNORE_CASE).containsMatchIn(candidate) -> ExtractorLinkType.M3U8
-                Regex("""\\.(?:mp4|mkv|webm)(?:$|[?#])""", RegexOption.IGNORE_CASE).containsMatchIn(candidate) -> ExtractorLinkType.VIDEO
+                Regex("""\.m3u8(?:$|[?#])""", RegexOption.IGNORE_CASE).containsMatchIn(candidate) -> ExtractorLinkType.M3U8
+                Regex("""\.(?:mp4|mkv|webm)(?:$|[?#])""", RegexOption.IGNORE_CASE).containsMatchIn(candidate) -> ExtractorLinkType.VIDEO
                 else -> null
             }
             if (directType != null) {
