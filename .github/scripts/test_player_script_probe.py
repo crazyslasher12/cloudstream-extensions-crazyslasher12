@@ -77,6 +77,15 @@ class PlayerScriptProbeTests(unittest.TestCase):
                     self.assertIn("registerExtractorAPI(OdyseeExtractor())", source)
                     self.assertIn('registerExtractorAPI(OdyseeExtractor("https://lbry.tv"))', source)
 
+    def test_narul_uses_stable_byse_jikuar_resolver(self):
+        root = pathlib.Path(__file__).parents[2]
+        provider = (root / "NarulDonghua/src/main/kotlin/com/crazyslasher/naruldonghua/NarulDonghuaProvider.kt").read_text(encoding="utf-8")
+        self.assertIn("private suspend fun loadByseJikuar", provider)
+        self.assertIn("loadByseJikuar(byseUrl, start, callback)", provider)
+        self.assertIn('Cipher.getInstance("AES/GCM/NoPadding")', provider)
+        self.assertIn("M3u8Helper.generateM3u8", provider)
+        self.assertNotIn("ByseSX()", provider)
+
     def test_dtube_live_probe_checks_api_and_hls_delivery(self):
         root = pathlib.Path(__file__).parents[2]
         probe = (root / ".github/scripts/player_script_probe.py").read_text(encoding="utf-8")
