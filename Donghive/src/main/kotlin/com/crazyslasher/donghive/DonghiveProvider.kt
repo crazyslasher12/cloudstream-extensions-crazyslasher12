@@ -186,7 +186,7 @@ class DonghiveProvider : MainAPI() {
                 if (page > 1) "&page=$page" else ""
             else -> if (page > 1) "$mainUrl/page/$page/" else "$mainUrl/"
         }
-        val doc = app.get(url, headers = headers).document
+        val doc = app.get(url, headers = headers, timeout = 15).document
         val items = when (request.data) {
             "popular" -> parseItems(doc, ".listupd.popularslider article.bs", url, episodesOnly = true)
             "latest" -> parseItems(doc, ".listupd.normal article.bs", url, episodesOnly = true)
@@ -201,7 +201,7 @@ class DonghiveProvider : MainAPI() {
     override suspend fun search(query: String): List<SearchResponse> {
         if (query.isBlank()) return emptyList()
         val url = mainUrl + "/?s=" + URLEncoder.encode(query.trim(), "UTF-8")
-        val doc = app.get(url, headers = headers).document
+        val doc = app.get(url, headers = headers, timeout = 15).document
         return parseItems(doc, ".listupd article.bs", url, episodesOnly = false)
     }
 
@@ -237,7 +237,7 @@ class DonghiveProvider : MainAPI() {
         for (page in 1..20) {
             val url = mainUrl + "/wp-json/wp/v2/posts?categories=" + category +
                 "&per_page=100&page=" + page + "&_fields=id,title,link"
-            val body = runCatching { app.get(url, headers = headers).text }.getOrNull() ?: break
+            val body = runCatching { app.get(url, headers = headers, timeout = 15).text }.getOrNull() ?: break
             val posts = runCatching { JSONArray(body) }.getOrNull() ?: break
             if (posts.length() == 0) break
             for (i in 0 until posts.length()) {
