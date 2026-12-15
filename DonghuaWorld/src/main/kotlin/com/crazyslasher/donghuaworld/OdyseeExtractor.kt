@@ -65,24 +65,29 @@ class OdyseeExtractor(override val mainUrl: String = "https://odysee.com") : Ext
     private suspend fun sdkCall(method: String, params: JSONObject): JSONObject? {
         val endpoint = "https://api.na-backend.odysee.com/api/v1/proxy?m=$method"
         val body = JSONObject().apply {
-            put("jsonrpc", "2.0"); put("method", method); put("params", params); put("id", 1)
-        }.toString().toRequestBody("application/json-rpc".toMediaType())
-        val headers = mapOf("Accept" to "application/json", "User-Agent" to userAgent,
-            "Origin" to "https://odysee.com", "Referer" to "https://odysee.com/",
-            "X-Requested-With" to "XMLHttpRequest")
+            put("jsonrpc", "2.0")
+            put("method", method)
+            put("params", params)
+            put("id", 1)
+        }.toString().toRequestBody("application/json".toMediaType())
+        val headers = mapOf(
+            "Accept" to "application/json",
+            "User-Agent" to userAgent,
+            "Origin" to "https://odysee.com",
+            "Referer" to "https://odysee.com/"
+        )
         for (attempt in 0..1) {
-            val response = runCatching { app.post(endpoint, requestBody = body, headers = headers, timeout = 15) }.getOrNull()
+            val response = runCatching {
+                app.post(endpoint, requestBody = body, headers = headers, timeout = 15)
+            }.getOrNull()
             if (response == null) {
                 if (attempt == 0) delay(650L)
                 continue
             }
             val parsed = runCatching { JSONObject(response.text) }.getOrNull()
-            val rpcError = parsed?.opt("error")
+            val error = parsed?.opt("error")
             val result = parsed?.optJSONObject("result")
-            val resultError = result?.opt("error")
-            val hasError = (rpcError != null && rpcError != JSONObject.NULL) ||
-                (resultError != null && resultError != JSONObject.NULL)
-            if (parsed != null && !hasError) return result ?: parsed.optJSONObject("data") ?: parsed
+            if (result != null && (error == null || error == JSONObject.NULL)) return result
             if (response.code != 429 && response.code !in 500..599) break
             if (attempt == 0) {
                 val retryAfter = response.headers["Retry-After"]?.toLongOrNull()?.times(1000L)
@@ -92,12 +97,10 @@ class OdyseeExtractor(override val mainUrl: String = "https://odysee.com") : Ext
         return null
     }
 
-    private fun toSdkClaimPath(claimPath: String): String = claimPath.split('/').joinToString("/") { segment ->
-        val separator = segment.indexOfAny(charArrayOf(':', '#'))
-        if (separator > 0 && segment.substring(separator + 1).matches(Regex("[a-fA-F0-9]{20,40}"))) {
-            segment.substring(0, separator) + "#" + segment.substring(separator + 1)
-        } else segment
-    }
+    private fun toSdkClaimPath(claimPath: String): String =
+        // Odysee's share/embed paths use colon claim separators (including
+        // short claim IDs such as :0 and :9). The SDK URI syntax uses #.
+        claimPath.split('/').joinToString("/") { segment -> segment.replace(':', '#') }
 
     private fun validUrl(value: String?): String? {
         if (value.isNullOrBlank() || value == "null") return null
@@ -117,54 +120,39 @@ class OdyseeExtractor(override val mainUrl: String = "https://odysee.com") : Ext
         else -> null
     }
 
-    override suspend fun getUrl(url: String, referer: String?,
+    override suspend fun getUrl(
+        url: String,
+        referer: String?,
         subtitleCallback: (com.lagradost.cloudstream3.SubtitleFile) -> Unit,
-        callback: (ExtractorLink) -> Unit) {
+        callback: (ExtractorLink) -> Unit
+    ) {
         val parsed = parseEmbed(url) ?: return
-        val claimPath = parsed.first
-        // Odysee's current frontend canonicalizes claim IDs with # separators.
-        val sdkClaimPath = toSdkClaimPath(claimPath)
-        val claimUri = "lbry://$sdkClaimPath"
-        val getParams = JSONObject().put("uri", claimUri).put("save_file", false)
-        listOf("signature", "signature_ts", "r").forEach { key ->
-            parsed.second[key]?.takeIf { it.isNotBlank() }?.let { getParams.put(key, it) }
+        val claimUri = "lbry://" + toSdkClaimPath(parsed.first)
+        val params = JSONObject().put("uri", claimUri).put("save_file", false)
+        listOf("signature", "signature_ts").forEach { key ->
+            parsed.second[key]?.takeIf { it.isNotBlank() }?.let { params.put(key, it) }
         }
 
-        // resolve expects urls:[...]; get expects uri.
-        val metadata = sdkCall("resolve", JSONObject().put("urls", JSONArray().put(claimUri)))
-        val getResult = sdkCall("get", getParams)
-        val sdkStream = validUrl(findString(getResult, "streaming_url", "streamingUrl", "media_url", "mediaUrl"))
-        // Prefer the stream claim ID in the embed path; resolved metadata may
-        // also contain the channel claim ID in nested channel fields.
-        val pathClaimId = Regex("""[#:]([a-f0-9]{20,40})$""", RegexOption.IGNORE_CASE)
-            .find(claimPath)?.groupValues?.getOrNull(1)
-        val claimId = pathClaimId
-            ?: findString(metadata, "claim_id", "claimId")
-            ?: findString(getResult, "claim_id", "claimId")
-        val lastSegment = claimPath.substringAfterLast('/')
-        val claimName = lastSegment.substringBefore(':').substringBefore('#').takeIf { it.isNotBlank() }
-        val sdHash = findString(metadata, "sd_hash", "sdHash") ?: findString(getResult, "sd_hash", "sdHash")
-        val mediaType = findString(metadata, "media_type", "mediaType") ?: findString(getResult, "media_type", "mediaType")
-        val extension = sourceExtension(mediaType)
-
-        // Odysee's frontend uses v3 (not v4) and appends the source hash prefix + extension.
-        val cdnStream = if (claimId != null && claimName != null) {
-            val base = "https://player.odycdn.com/api/v3/streams/free/${encodeSegment(claimName)}/${encodeSegment(claimId)}"
-            if (!sdHash.isNullOrBlank() && sdHash.length >= 6 && extension != null)
-                "$base/${sdHash.take(6)}.$extension" else base
-        } else null
-
-        val stream = sdkStream ?: validUrl(cdnStream) ?: return
-        val type = if (stream.contains(".m3u8", true)) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
-        // The media request is made by Odysee's embedded player, not by the
-        // parent DonghuaWorld page. Use the actual embed URL as Referer so the
-        // CDN sees the same origin/referrer context as a browser iframe request.
-        val playerReferer = url.takeIf { it.contains("odysee.com", true) }
-            ?: "https://odysee.com/"
+        // Use Odysee's canonical SDK get response. Do not synthesize a v3 CDN
+        // URL from claim metadata: some Odysee CDN edges reject that unsigned
+        // fallback with HTTP 401. The returned streaming_url carries the
+        // correct current delivery URL.
+        val result = sdkCall("get", params) ?: return
+        val stream = validUrl(findString(result, "streaming_url", "streamingUrl")) ?: return
+        val type = if (stream.substringBefore('?').endsWith(".m3u8", true)) {
+            ExtractorLinkType.M3U8
+        } else {
+            ExtractorLinkType.VIDEO
+        }
+        val playerReferer = "https://odysee.com/"
         callback(newExtractorLink(name, "Dark Player", stream, type) {
             this.referer = playerReferer
-            headers = mapOf("Referer" to playerReferer, "Origin" to "https://odysee.com",
-                "User-Agent" to userAgent, "Accept" to "*/*")
+            headers = mapOf(
+                "Referer" to playerReferer,
+                "Origin" to "https://odysee.com",
+                "User-Agent" to userAgent,
+                "Accept" to "*/*"
+            )
             quality = Qualities.Unknown.value
         })
     }
