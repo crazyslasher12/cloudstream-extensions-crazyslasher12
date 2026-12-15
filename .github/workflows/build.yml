@@ -12,6 +12,7 @@ on:
       - "builds/**"
   workflow_dispatch:
 
+# Keep the build workflow itself eligible to trigger a fresh native package build.
 concurrency:
   group: cloudstream-build-v4-${{ github.ref }}
   cancel-in-progress: true
