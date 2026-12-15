@@ -647,7 +647,7 @@ def inspect(name, page_url):
                     if script_response["status"] != 200:
                         continue
                     body = script_response["body"]
-                    for term in ("workers.dev", "fetch(", "XMLHttpRequest", "m3u8", "mp4", "video", "source", "iframe"):
+                    for term in ("workers.dev", "fetch(", "XMLHttpRequest", "m3u8", "mp4", "video", "source", "iframe", "abyssplayer.stream", "atob", "datas"):
                         offset = body.lower().find(term.lower())
                         if offset >= 0:
                             result["fallback_script_hints"].append({
@@ -921,12 +921,22 @@ def inspect(name, page_url):
             nested_urls.update(control_player_candidates(nested_probe.controls, candidate))
             # Inspect a small same-host script set only for the 9anime wrapper
             # used by this player family. Keep the rest of the provider audit fast.
+            candidate_host = host(candidate)
+            inspect_player_scripts = (
+                candidate_host.endswith("9anime.cx")
+                or candidate_host == "player.abyssplayer.com"
+            )
             for script_src in (
-                nested_probe.script_urls[:2]
-                if host(candidate).endswith("9anime.cx") else []
+                nested_probe.script_urls[:3] if inspect_player_scripts else []
             ):
                 script_url = urljoin(candidate, unescape(script_src))
-                if host(script_url) != host(candidate):
+                script_host = host(script_url)
+                same_player_domain = (
+                    script_host == candidate_host
+                    or candidate_host.endswith("9anime.cx") and script_host.endswith(".9anime.cx")
+                    or candidate_host == "player.abyssplayer.com" and script_host.endswith(".abyssplayer.com")
+                )
+                if not same_player_domain:
                     continue
                 script_response = get(script_url, candidate)
                 probe_result.setdefault("nested_script_results", []).append({
@@ -946,6 +956,10 @@ def inspect(name, page_url):
                             "snippet": script_body[max(0, offset - 180):offset + 420],
                         })
                 nested_urls.update(extract_urls(script_body, candidate, allow_unknown=True))
+                if candidate_host == "player.abyssplayer.com":
+                    abyss_urls, abyss_summaries = abyssplayer_payload_urls(script_body, candidate)
+                    probe_result.setdefault("abyssplayer_payloads", []).extend(abyss_summaries)
+                    nested_urls.update(abyss_urls)
                 probe_result.setdefault("nested_script_endpoint_results", [])
                 for endpoint_match in list(ENDPOINT.finditer(script_response["body"]))[:2]:
                     endpoint_url = urljoin(candidate, unescape(endpoint_match.group(1)))
