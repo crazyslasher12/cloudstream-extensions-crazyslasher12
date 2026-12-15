@@ -538,7 +538,7 @@ def inspect(name, page_url):
         if robots["status"] == 200:
             sitemap_queue.extend(
                 unescape(match.group(1).strip())
-                for match in re.finditer(r"(?im)^\\s*Sitemap:\\s*(\\S+)", robots["body"])
+                for match in re.finditer(r"(?im)^\s*Sitemap:\s*(\S+)", robots["body"])
             )
         sitemap_checks = []
         sitemap_content = set()
@@ -553,7 +553,7 @@ def inspect(name, page_url):
             sitemap_response = get(sitemap_url, base_url)
             locs = [
                 unescape(match.group(1).strip())
-                for match in re.finditer(r"(?is)<loc>\\s*(.*?)\\s*</loc>", sitemap_response["body"])
+                for match in re.finditer(r"(?is)<loc>\s*(.*?)\s*</loc>", sitemap_response["body"])
             ]
             sitemap_checks.append({
                 "path": urlsplit(sitemap_url).path,
