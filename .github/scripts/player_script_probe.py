@@ -282,6 +282,10 @@ def is_player(url):
         return bool(path.strip("/"))
     if parsed_host in ("ok.ru", "m.ok.ru"):
         return bool(re.search(r"/(?:video|videoembed)/\d+", path))
+    if parsed_host.endswith("odycdn.com"):
+        return "/streams/" in path or "/player/" in path
+    if parsed_host.endswith("rumble.cloud"):
+        return "/hls" in path or bool(re.search(r"\\.(?:m3u8|mp4)(?:$|[?#])", url, re.I))
     if parsed_host.endswith("xianxiaplayer.online"):
         return "/api/v1/embed/" in path or "/embed/" in path or "/player/" in path
     if parsed_host.endswith("lplaygo.com"):
