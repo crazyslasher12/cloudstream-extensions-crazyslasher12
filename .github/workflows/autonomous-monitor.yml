@@ -22,10 +22,10 @@ jobs:
   monitor:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Restore previous health snapshot
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: monitor-output/previous.json
           key: source-health-baseline-${{ runner.os }}-${{ github.run_id }}
@@ -47,14 +47,14 @@ jobs:
 
       - name: Save latest health snapshot
         if: always()
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: monitor-output/previous.json
           key: source-health-baseline-${{ runner.os }}-${{ github.run_id }}
 
       - name: Upload health report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: cloudstream-source-health-${{ github.run_number }}
           path: monitor-output/
