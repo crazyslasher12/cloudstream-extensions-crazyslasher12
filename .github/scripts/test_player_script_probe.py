@@ -151,6 +151,23 @@ class PlayerScriptProbeTests(unittest.TestCase):
                 self.assertIn("SiteSubtitleDiscovery.emitFromHtml", source)
 
 
+    def test_catalogue_route_detection_handles_each_site_url_style(self):
+        routes = (
+            "https://donghive.vip/beyond-times-gaze-episode-52-subtitle-indonesia/",
+            "https://lmanime.com/jade-dynasty-episode-96/",
+            "https://naruldonghua.com/the-demon-hunter-chang-yuan-tu-episode-107-multi-sub/",
+            "https://www.donghuazone.com/2026/12/beyond-times-gaze-episode-52-4k-indo.html",
+            "https://chineseanime.in/2026/12/13/martial-master-episode-717-multiple-subtitles/",
+            "https://donghuanation.com/anime/martial-universe-season-7",
+        )
+        for route in routes:
+            with self.subTest(route=route):
+                self.assertTrue(PROBE.is_content_route(route))
+        self.assertEqual(
+            PROBE.normalize_internal_link(r'\\"/anime/martial-universe-season-7\\"', "https://donghuanation.com/watch/episode"),
+            "https://donghuanation.com/anime/martial-universe-season-7",
+        )
+
     def test_host_matching_rejects_suffix_spoofing(self):
         self.assertTrue(PROBE.is_player("https://geo.dailymotion.com/player/x.html"))
         self.assertTrue(PROBE.is_player("https://bysejikuar.com/d/abc"))
