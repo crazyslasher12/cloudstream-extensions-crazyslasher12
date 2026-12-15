@@ -550,32 +550,22 @@ override suspend fun loadLinks(
                 else -> 1
             }
         })
-        for (embed in orderedEmbeds) {
-            runCatching {
-                when {
-                    embed.contains("rumble.com/embed/", true) -> {
-                        val direct = loadRumbleLinks(embed, callback)
-                        val native = if (!direct) loadExtractorWithEmission(embed, data, subtitleCallback) { link ->
-                            found = true
-                            callback(link)
-                        } else false
-                        found = direct || native || found
-                    }
-                    embed.contains("dailymotion.com", true) -> {
-                        val resolved = loadDailymotionLinks(embed, subtitleCallback, callback)
-                        found = resolved || found
-                        if (!resolved) found = loadExtractorWithEmission(embed, data, subtitleCallback) { link ->
-                            found = true
-                            callback(link)
-                        } || found
-                    }
-                    else -> {
-                        found = loadExtractorWithEmission(embed, data, subtitleCallback) { link ->
-                            found = true
-                            callback(link)
-                        } || found
-                    }
+        found = com.crazyslasher.common.CloudStreamLinkResolver.resolveCandidatesBounded(
+            orderedEmbeds,
+            subtitleCallback,
+            callback,
+            maxConcurrent = 4
+        ) { embed, subtitles, links ->
+            when {
+                embed.contains("rumble.com/embed/", true) -> {
+                    val direct = loadRumbleLinks(embed, links)
+                    direct || loadExtractorWithEmission(embed, data, subtitles) { links(it) }
                 }
+                embed.contains("dailymotion.com", true) -> {
+                    val resolved = loadDailymotionLinks(embed, subtitles, links)
+                    resolved || loadExtractorWithEmission(embed, data, subtitles) { links(it) }
+                }
+                else -> loadExtractorWithEmission(embed, data, subtitles) { links(it) }
             }
         }
 
