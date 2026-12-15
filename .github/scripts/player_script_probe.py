@@ -138,7 +138,37 @@ def rsc_hints(body, terms):
         if match:
             snippets.append(text[max(0, match.start() - 180):match.start() + 620])
     api_paths = sorted(set(re.findall(r"""["'](/api/[^"'\s]+)""", text)))
-    return {"api_paths": api_paths[:80], "snippets": snippets[:20]}
+    chunk_paths = sorted(set(re.findall(r'"(static/chunks/[^"]+\\.js)"', text)))
+    return {"api_paths": api_paths[:80], "chunk_paths": chunk_paths[:80], "snippets": snippets[:20]}
+
+
+def probe_next_chunks(origin, body, referer):
+    hints = rsc_hints(body, ())
+    paths = [
+        path for path in hints["chunk_paths"]
+        if re.search(r"static/chunks/app/(?:title|catalog|watch)/", path)
+    ]
+    if not paths:
+        paths = [path for path in hints["chunk_paths"] if "static/chunks/app/" in path]
+    results = []
+    for path in paths[:8]:
+        url = urljoin(origin.rstrip("/") + "/_next/", path)
+        response = get(url, referer)
+        script = response["body"]
+        api_paths = sorted(set(re.findall(r"""["'](/api/[^"'\s]+)""", script)))
+        snippets = []
+        for term in ("/api/", "fetch(", "axios", "trpc", "sources", "episodeCode", "titleId"):
+            match = re.search(re.escape(term), script, re.I)
+            if match:
+                snippets.append(script[max(0, match.start() - 160):match.start() + 480])
+        results.append({
+            "path": path,
+            "status": response["status"],
+            "final_url": response["url"],
+            "api_paths": api_paths[:60],
+            "snippets": snippets[:12],
+        })
+    return results
 
 
 def host(url):
@@ -629,6 +659,7 @@ def inspect(name, page_url):
                     title_response["body"],
                     ("episode", "watch", "season", "source", "player", "video", "tab", "id")
                 ),
+                "next_chunks": probe_next_chunks(origin, title_response["body"], title_url),
             })
         result["animecube_title_probes"] = title_probes
         catalog_response = get(origin + "/catalog", base_url)
@@ -655,11 +686,13 @@ def inspect(name, page_url):
                 catalog_response["body"],
                 ("catalog", "title", "anime", "recent", "updated", "search", "id", "slug")
             ),
+            "next_chunks": probe_next_chunks(origin, catalog_response["body"], origin + "/catalog"),
         }
         result["animecube_watch_rsc"] = rsc_hints(
             page["body"],
             ("player", "embed", "source", "video", "m3u8", "iframe", "episode", "token", "api")
         )
+        result["animecube_watch_chunks"] = probe_next_chunks(origin, page["body"], base_url)
     result["control_labels"] = [item["label"] for item in probe.controls if item["label"]]
     result["control_details"] = [
         {
