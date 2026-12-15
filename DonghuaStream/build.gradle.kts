@@ -5,5 +5,5 @@ cloudstream {
     status = 1
     tvTypes = listOf("Anime", "OVA", "Movie")
     language = "en"
-    iconUrl = "https://www.google.com/s2/favicons?domain=donghuastream.com&sz=%size%"
+    iconUrl = "https://www.google.com/s2/favicons?domain=donghuastream.org&sz=%size%"
 }
