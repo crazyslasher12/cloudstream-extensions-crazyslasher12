@@ -34,7 +34,7 @@ ENDPOINT = re.compile(
 URL_PATTERN = re.compile(r"""(?i)(?:https?:)?//[^\s"'<>\\]+""")
 SOURCES = (
     ("Anime4i", "https://anime4i.com/beyond-times-gaze-episode-52-english-subtitles"),
-    ("AnimeCube", "https://animecube.live/anime/renegade-immortal?from=home&season=tab-1&episode=renegade-immortal-tab-1-ep-167"),
+    ("AnimeCube", "https://animecube.live/watch/7bmpver"),
     ("ChineseAnime", "https://chineseanime.in/2026/12/13/martial-master-episode-717-multiple-subtitles/"),
     ("ChineseAnimeTV", "https://chineseanimetv.com/watch/a-good-day-to-ascend-episode-24"),
     ("DonghuaNation", "https://donghuanation.com/watch/martial-universe-season-7-episode-5"),
@@ -575,6 +575,34 @@ def inspect(name, page_url):
         result["sitemap_content_routes"] = sorted(
             url for url in sitemap_content if content_route_pattern.search(urlsplit(url).path)
         )[:120]
+        title_routes = sorted(
+            url for url in sitemap_content if urlsplit(url).path.startswith("/title/")
+        )
+        title_probes = []
+        for title_url in title_routes[:3]:
+            title_response = get(title_url, base_url)
+            title_parser = PageProbe()
+            title_parser.feed(title_response["body"])
+            title_links = set()
+            for payload in title_parser.payloads:
+                raw = unescape(str(payload)).strip()
+                if not raw or raw.startswith(("javascript:", "mailto:", "data:", "#")):
+                    continue
+                absolute = urljoin(title_response["url"], raw)
+                if host(absolute) == host(origin) and urlsplit(absolute).scheme in ("http", "https"):
+                    title_links.add(absolute)
+            title_text = re.search(r"(?is)<title[^>]*>(.*?)</title>", title_response["body"])
+            title_probes.append({
+                "url": title_url,
+                "status": title_response["status"],
+                "final_url": title_response["url"],
+                "title": unescape(title_text.group(1)).strip() if title_text else "",
+                "watch_routes": sorted(
+                    url for url in title_links if urlsplit(url).path.startswith("/watch/")
+                )[:40],
+                "internal_links": sorted(title_links)[:60],
+            })
+        result["animecube_title_probes"] = title_probes
     result["control_labels"] = [item["label"] for item in probe.controls if item["label"]]
     result["control_details"] = [
         {
