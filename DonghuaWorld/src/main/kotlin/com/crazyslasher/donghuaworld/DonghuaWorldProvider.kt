@@ -332,7 +332,7 @@ class DonghuaWorldProvider : MainAPI() {
   if(embedPath.isBlank()) return false
   // URLDecoder treats '+' as a space; preserve literal plus characters in
   // claim names while decoding the %2F separator used by Odysee embeds.
-  val claimPath=runCatching { URLDecoder.decode(embedPath,"UTF-8").replace(" ","+") }
+  val claimPath=runCatching { URLDecoder.decode(embedPath.replace("+","%2B"),"UTF-8") }
    .getOrDefault(embedPath).trim('/')
   if(!claimPath.startsWith("@") || !claimPath.contains("/")) return false
   val claimUri="lbry://${claimPath.replace(':','#')}"
@@ -373,7 +373,7 @@ class DonghuaWorldProvider : MainAPI() {
    val response=runCatching {
     app.post(
      endpoint,
-     requestBody=payload.toRequestBody("application/json".toMediaType()),
+     requestBody=payload.toRequestBody("application/json-rpc".toMediaType()),
      headers=apiHeaders,
      timeout=12
     )
@@ -419,8 +419,16 @@ class DonghuaWorldProvider : MainAPI() {
   } ?: return false
   val type=if(stream.contains(".m3u8",true)) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
   callback(newExtractorLink(name,"Odysee",stream,type) {
-   referer=candidate
-   headers=mapOf("Referer" to candidate,"Origin" to "https://odysee.com")
+   // Odysee serves media from its CDN; use the site origin as the playback
+   // context rather than the signed iframe URL, and a browser UA instead of
+   // OkHttp default headers which can be throttled by the CDN.
+   referer="https://odysee.com/"
+   headers=mapOf(
+    "Referer" to "https://odysee.com/",
+    "Origin" to "https://odysee.com",
+    "User-Agent" to "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36",
+    "Accept" to "*/*"
+   )
    quality=Qualities.Unknown.value
   })
   return true
