@@ -1,4 +1,4 @@
-version = 1
+version = 2
 cloudstream {
     description = "AnimeCube donghua catalogue and site-provided episode players."
     authors = listOf("crazyslasher12")
