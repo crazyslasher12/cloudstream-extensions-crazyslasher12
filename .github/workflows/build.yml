@@ -39,7 +39,7 @@ jobs:
         run: python3 .github/scripts/player_script_probe.py
       - name: Archive twelve-provider player discovery report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: cloudstream-player-discovery-${{ github.run_number }}
           path: player-probe-output.json
