@@ -43,7 +43,7 @@ jobs:
       - name: Run 12-provider player and subtitle discovery audit
         run: python3 .github/scripts/player_script_probe.py
 
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: weekly-12-provider-health
