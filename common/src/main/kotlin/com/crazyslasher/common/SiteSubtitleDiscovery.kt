@@ -12,8 +12,8 @@ import java.net.URI
  * script payloads, preserving a page Referer for hosts that require it.
  */
 object SiteSubtitleDiscovery {
-    private val subtitleExtension = Regex("""(?i)\\.(?:vtt|srt|ass|ssa|sub|ttml)(?:$|[?#])""")
-    private val urlPattern = Regex("""(?i)(?:https?:)?//[^\\s"'<>]+?\\.(?:vtt|srt|ass|ssa|sub|ttml)(?:\\?[^\\s"'<>]*)?""")
+    private val subtitleExtension = Regex("""(?i)\.(?:vtt|srt|ass|ssa|sub|ttml)(?:$|[?#])""")
+    private val urlPattern = Regex("""(?i)(?:https?:)?//[^\s"'<>]+?\.(?:vtt|srt|ass|ssa|sub|ttml)(?:\?[^\s"'<>]*)?""")
 
     suspend fun emitFromHtml(
         html: String,
@@ -25,7 +25,7 @@ object SiteSubtitleDiscovery {
         val discovered = linkedMapOf<String, String>()
 
         fun add(raw: String?, label: String?) {
-            val value = raw?.trim()?.replace("\\\\/", "/")?.replace("&amp;", "&") ?: return
+            val value = raw?.trim()?.replace("\\/", "/")?.replace("&amp;", "&") ?: return
             if (value.isBlank() || value.startsWith("data:", true)) return
             val absolute = runCatching { URI(pageUrl).resolve(value).toString() }.getOrNull() ?: return
             val uri = runCatching { URI(absolute) }.getOrNull() ?: return
@@ -50,8 +50,8 @@ object SiteSubtitleDiscovery {
             }
         }
 
-        val scriptText = document.select("script").joinToString("\\n") { it.data().ifBlank { it.html() } }
-            .replace("\\\\/", "/").replace("&amp;", "&")
+        val scriptText = document.select("script").joinToString("\n") { it.data().ifBlank { it.html() } }
+            .replace("\\/", "/").replace("&amp;", "&")
         for (match in urlPattern.findAll(scriptText)) {
             val raw = match.value.trimEnd(')', ']', '}', ',', ';', '\\')
             val label = when {
@@ -73,12 +73,12 @@ object SiteSubtitleDiscovery {
 
     private fun normalizeLabel(value: String): String {
         val label = value.trim().replace(Regex("""\\s+"""), " ")
-        val lower = label.lowercase()
+        val languageToken = label.substringBefore('?').substringBefore('#').substringAfterLast('/').substringBeforeLast('.').lowercase()
         return when {
-            lower == "en" || lower == "eng" || lower.startsWith("en-") ||
+            languageToken == "en" || languageToken == "eng" || languageToken.startsWith("en-") || languageToken.startsWith("en_") || languageToken.contains("english") -> "English"
                 lower.startsWith("en_") || lower.contains("english") -> "English"
             lower.contains("multi") -> "Multi Sub"
-            lower == "zh" || lower == "zho" || lower == "chi" ||
+            languageToken == "zh" || languageToken == "zho" || languageToken == "chi" || languageToken.startsWith("zh-") || languageToken.contains("chinese") -> "Chinese"
                 lower.startsWith("zh-") || lower.contains("chinese") -> "Chinese"
             label.isBlank() -> "Subtitles"
             else -> label
