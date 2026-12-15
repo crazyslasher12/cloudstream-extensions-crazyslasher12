@@ -3,6 +3,7 @@ package com.crazyslasher.donghive
 import com.crazyslasher.common.OdyseeExtractor
 import com.lagradost.cloudstream3.SubtitleFile
 import com.lagradost.cloudstream3.app
+import com.lagradost.cloudstream3.newSubtitleFile
 import com.lagradost.cloudstream3.extractors.Odnoklassniki
 import com.lagradost.cloudstream3.plugins.BasePlugin
 import com.lagradost.cloudstream3.plugins.CloudstreamPlugin
@@ -81,6 +82,13 @@ class MorenciusExtractor : ExtractorApi() {
         val unpacked = if (html.contains("eval(function(p,a,c,k,e,")) {
             DonghivePacker.unpack(html)
         } else html
+
+        val subtitleRegex = Regex("""(?is)(?:file|src)\s*:\s*['"]([^'"]+\.(?:vtt|srt|ass)[^'"]*)['"]\s*,\s*(?:label|name)\s*:\s*['"]([^'"]+)['"]""")
+        subtitleRegex.findAll(unpacked).forEach { match ->
+            val subtitleUrl = match.groupValues[1]
+            val label = match.groupValues[2]
+            if (subtitleUrl.startsWith("http")) subtitleCallback(newSubtitleFile(label, subtitleUrl))
+        }
 
         val streams = Regex("""https?://[^\s"'<>]+\.m3u8[^\s"'<>]*""", RegexOption.IGNORE_CASE)
             .findAll(unpacked)
