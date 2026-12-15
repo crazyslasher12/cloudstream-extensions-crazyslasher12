@@ -597,6 +597,8 @@ override suspend fun loadLinks(
                         }
                     }
                 }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
             } catch (_: Exception) {
                 // One unavailable config or mirror must not block the remaining server buttons.
                 false
