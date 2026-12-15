@@ -70,11 +70,16 @@ jobs:
                   self.controls = []
                   self.control_payloads = []
                   self.player_attrs = []
+                  self.payloads = []
                   self.scripts = []
                   self._in_script = False
                   self._control_stack = []
               def handle_starttag(self, tag, attrs):
                   attrs = dict(attrs)
+                  self.payloads.extend(
+                      value for key, value in attrs.items()
+                      if value and (key.startswith("data-") or key in ("src", "href", "onclick", "value", "content"))
+                  )
                   if tag == "script":
                       self._in_script = True
                   if tag in ("iframe", "video", "source") or any(key.startswith("data-") for key in attrs) or attrs.get("onclick"):
@@ -98,6 +103,7 @@ jobs:
               def handle_data(self, data):
                   if self._in_script and data.strip():
                       self.scripts.append(data.strip())
+                      self.payloads.append(data.strip())
                   if self._control_stack:
                       self._control_stack[-1][1].append(data)
               def handle_endtag(self, tag):

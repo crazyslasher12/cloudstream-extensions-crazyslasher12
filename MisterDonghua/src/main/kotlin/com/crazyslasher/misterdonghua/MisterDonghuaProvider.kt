@@ -531,7 +531,7 @@ override suspend fun loadLinks(
         // Resolve the advertised mirrors concurrently: serial mirror-page requests
         // made a dead first server delay every usable alternative behind it.
         val resolvedMirrors = coroutineScope {
-            mirrorValues.take(5).map { mirrorValue ->
+            mirrorValues.take(12).map { mirrorValue ->
                 async {
                     withTimeoutOrNull(8_000L) {
                         resolveMirrorPage(mirrorValue, data)
