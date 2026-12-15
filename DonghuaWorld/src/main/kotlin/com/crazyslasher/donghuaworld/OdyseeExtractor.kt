@@ -161,7 +161,7 @@ class OdyseeExtractor(override val mainUrl: String = "https://odysee.com") : Ext
         // CDN sees the same origin/referrer context as a browser iframe request.
         val playerReferer = url.takeIf { it.contains("odysee.com", true) }
             ?: "https://odysee.com/"
-        callback(newExtractorLink(name, "Odysee", stream, type) {
+        callback(newExtractorLink(name, "Dark Player", stream, type) {
             this.referer = playerReferer
             headers = mapOf("Referer" to playerReferer, "Origin" to "https://odysee.com",
                 "User-Agent" to userAgent, "Accept" to "*/*")
