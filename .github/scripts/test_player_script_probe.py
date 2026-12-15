@@ -160,15 +160,16 @@ class PlayerScriptProbeTests(unittest.TestCase):
             with self.subTest(provider=name):
                 self.assertIn("override suspend fun loadLinks", source)
                 if name == "AnimeCube":
-                    self.assertIn("/api/anime-sources-versions", source)
-                    self.assertIn("dailymotionLinks(", source)
-                    self.assertIn("rumbleLinks(", source)
-                    self.assertIn("sourceUrlCandidates(", source)
-                    self.assertIn("genericSourceLinks(", source)
+                    # Current AnimeCube is the redesigned Next.js site: public
+                    # catalogue + watch-context API, not the retired AES source API.
+                    self.assertIn('mainUrl + "/api/catalog"', source)
+                    self.assertIn('mainUrl + "/api/watch/"', source)
+                    self.assertIn('mainUrl + "/title/"', source)
+                    self.assertIn('primaryWatchEpisodeCode', source)
+                    self.assertIn('episodeGroups', source)
+                    self.assertIn("article.group.relative.min-w-0", source)
+                    self.assertNotIn("/api/anime-sources-versions", source)
                     self.assertIn("CloudStreamLinkResolver.loadExtractorWithEmission", source)
-                    self.assertIn("val resolvedLinks = mutableListOf<ExtractorLink>()", source)
-                    self.assertIn("for (link in resolvedLinks)", source)
-                    self.assertIn("if (links.isEmpty())", source)
                 else:
                     self.assertIn("CloudStreamLinkResolver.loadExtractorWithEmission", source)
 
