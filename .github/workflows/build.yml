@@ -12,7 +12,6 @@ on:
       - "builds/**"
   workflow_dispatch:
 
-# Keep the build workflow itself eligible to trigger a fresh native package build.
 concurrency:
   group: cloudstream-build-v4-${{ github.ref }}
   cancel-in-progress: true
@@ -38,7 +37,7 @@ jobs:
         run: python3 -m unittest discover -s .github/scripts -p 'test_catalogue_*.py' -v
       - name: Inspect external player scripts and static AJAX endpoints
         run: python3 .github/scripts/player_script_probe.py
-      - name: Archive eleven-provider player discovery report
+      - name: Archive twelve-provider player discovery report
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -59,21 +58,19 @@ jobs:
         run: gradle make makePluginsJson --parallel --build-cache --warning-mode=all
       - name: Verify native provider packages and repository index
         run: |
-          modules="Anime4i ChineseAnime ChineseAnimeTV DonghuaNation DonghuaWorld DonghuaZone LMAnime MisterDonghua MyDonghua NarulDonghua XiaoBhai"
+          modules="Anime4i ChineseAnime ChineseAnimeTV DonghuaNation DonghuaStream DonghuaWorld DonghuaZone LMAnime MisterDonghua MyDonghua NarulDonghua XiaoBhai"
           for module in $modules; do
             package="$(find "$module/build" -type f -name '*.cs3' -print -quit)"
             test -n "$package" || { echo "Missing $module .cs3 package"; exit 1; }
             test -s "$package" || { echo "Empty $module .cs3 package"; exit 1; }
           done
           package_count="$(find . -path '*/build/*' -type f -name '*.cs3' | wc -l | tr -d ' ')"
-          test "$package_count" -eq 11 || { echo "Expected exactly 11 provider packages, found $package_count"; exit 1; }
+          test "$package_count" -eq 12 || { echo "Expected exactly 12 provider packages, found $package_count"; exit 1; }
           jq -e '
-            length == 11 and
-            ([.[].internalName] | sort == ["Anime4i","ChineseAnime","ChineseAnimeTV","DonghuaNation","DonghuaWorld","DonghuaZone","LMAnime","MisterDonghua","MyDonghua","NarulDonghua","XiaoBhai"]) and
+            length == 12 and
+            ([.[].internalName] | sort == ["Anime4i","ChineseAnime","ChineseAnimeTV","DonghuaNation","DonghuaStream","DonghuaWorld","DonghuaZone","LMAnime","MisterDonghua","MyDonghua","NarulDonghua","XiaoBhai"]) and
             all(.[]; .status == 1 and .apiVersion == 1 and .fileSize > 0 and (.fileHash | startswith("sha256-")) and (.url | contains("/builds/")))
           ' build/plugins.json
-          # CloudStream update detection depends on the generated plugin version.
-          # Verify the manifest version matches each provider's Gradle version.
           for module in $modules; do
             expected_version="$(sed -nE 's/^version = ([0-9]+)$/\1/p' "$module/build.gradle.kts")"
             actual_version="$(jq -r --arg name "$module" '.[] | select(.internalName == $name) | .version' build/plugins.json)"
@@ -125,17 +122,9 @@ jobs:
           find . -path "*/build/*.cs3" -exec cp {} /tmp/cs-build/ \;
           cp build/plugins.json /tmp/cs-build/plugins.json
           cp repo.json /tmp/cs-build/repo.json
-          test -s /tmp/cs-build/DonghuaNation.cs3
-          test -s /tmp/cs-build/MisterDonghua.cs3
-          test -s /tmp/cs-build/LMAnime.cs3
-          test -s /tmp/cs-build/ChineseAnime.cs3
-          test -s /tmp/cs-build/DonghuaZone.cs3
-          test -s /tmp/cs-build/DonghuaWorld.cs3
-          test -s /tmp/cs-build/NarulDonghua.cs3
-          test -s /tmp/cs-build/ChineseAnimeTV.cs3
-          test -s /tmp/cs-build/MyDonghua.cs3
-          test -s /tmp/cs-build/Anime4i.cs3
-          test -s /tmp/cs-build/XiaoBhai.cs3
+          for module in Anime4i ChineseAnime ChineseAnimeTV DonghuaNation DonghuaStream DonghuaWorld DonghuaZone LMAnime MisterDonghua MyDonghua NarulDonghua XiaoBhai; do
+            test -s "/tmp/cs-build/$module.cs3"
+          done
           ls -la /tmp/cs-build
 
       - name: Publish isolated CloudStream 2.0 test repository
@@ -146,7 +135,7 @@ jobs:
           sed -i 's#/builds/#/cloudstream-2.0-builds/#g' /tmp/cs-2.0-test/plugins.json
           sed -i 's#/builds/plugins.json#/cloudstream-2.0-builds/plugins.json#g' /tmp/cs-2.0-test/repo.json
           git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.email "41898282+users.noreply.github.com"
           git switch --orphan cloudstream-2.0-builds
           git rm -rf . || true
           git clean -fdx
@@ -164,7 +153,7 @@ jobs:
             exit 0
           fi
           git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.email "41898282+users.noreply.github.com"
           git switch --orphan builds
           git rm -rf . || true
           git clean -fdx
