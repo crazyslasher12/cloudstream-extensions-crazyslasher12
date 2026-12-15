@@ -82,6 +82,8 @@ class PlayerScriptProbeTests(unittest.TestCase):
         probe = (root / ".github/scripts/player_script_probe.py").read_text(encoding="utf-8")
         self.assertIn('result["content_routes"]', probe)
         self.assertIn('result["sitemap_checks"]', probe)
+        self.assertIn('result["animecube_title_probes"]', probe)
+        self.assertIn('https://animecube.live/watch/7bmpver', probe)
         self.assertIn('"/sitemap_index.xml"', probe)
         self.assertIn('"/sitemap-index.xml"', probe)
 
