@@ -131,21 +131,27 @@ class DonghiveProvider : MainAPI() {
     }
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
+        // Use the site's real WordPress archive for the series catalogue.
+        // The list-mode index is a different, mixed anchor list and was
+        // producing a noisy/non-series catalogue in CloudStream.
         val url = when (request.data) {
-            "catalogue" -> mainUrl + "/anime/list-mode/" + if (page > 1) "page/" + page + "/" else ""
-            "latest" -> if (page == 1) mainUrl + "/" else mainUrl + "/anime/?order=update&status=&type=&page=" + page
-            else -> if (page == 1) mainUrl + "/" else mainUrl + "/anime/?order=popular&status=&type=&page=" + page
+            "catalogue" -> if (page > 1) {
+                "$mainUrl/anime/page/$page/?status=&type=&order=update"
+            } else {
+                "$mainUrl/anime/?status=&type=&order=update"
+            }
+            else -> if (page > 1) "$mainUrl/page/$page/" else "$mainUrl/"
         }
         val doc = app.get(url, headers = headers).document
         val items = when (request.data) {
             "popular" -> parseItems(doc, ".listupd.popularslider article.bs", url, episodesOnly = true)
             "latest" -> parseItems(doc, ".listupd.normal article.bs", url, episodesOnly = true)
-            else -> {
-                val cards = parseItems(doc, ".listupd article.bs", url, episodesOnly = false)
-                if (cards.isNotEmpty()) cards else parseListModeItems(doc, url)
-            }
+            "catalogue" -> parseItems(doc, "article.bs", url, episodesOnly = false)
+            else -> emptyList()
         }
-        return newHomePageResponse(request.name, items, hasNext = doc.selectFirst("a.next,a[rel=next],.pagination a") != null)
+        val hasNext = doc.selectFirst("a.next,a[rel=next],.pagination a.next") != null ||
+            doc.select("a[href*='/page/']").any { it.text().trim().equals("Next", true) }
+        return newHomePageResponse(request.name, items, hasNext = hasNext)
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
