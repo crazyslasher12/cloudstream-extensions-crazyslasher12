@@ -8,6 +8,7 @@ import org.jsoup.nodes.Element
 import java.net.URI
 import java.net.URLEncoder
 import java.util.Locale
+import java.util.Base64
 
 class DonghuaStreamProvider : MainAPI() {
     override var mainUrl = "https://donghuastream.org"
@@ -65,6 +66,24 @@ class DonghuaStreamProvider : MainAPI() {
             .firstNotNullOfOrNull { image.attr(it).trim().takeIf(String::isNotBlank) }
             ?: return null
         return absolute(raw, base)
+    }
+
+    private fun decodePlayerOption(raw: String, base: String): List<String> {
+        val token = raw.trim()
+        if (token.length < 24 || !token.matches(Regex("""[A-Za-z0-9_+/=-]+"""))) return emptyList()
+        val padded = token + "=".repeat((4 - token.length % 4) % 4)
+        val decoded = runCatching {
+            Base64.getDecoder().decode(padded).toString(Charsets.UTF_8)
+        }.getOrElse {
+            runCatching { Base64.getUrlDecoder().decode(padded).toString(Charsets.UTF_8) }
+                .getOrNull() ?: return emptyList()
+        }
+        if (!decoded.contains("<iframe", true) && !decoded.contains("<video", true) &&
+            !decoded.contains("<source", true) && !decoded.contains("src=", true)) return emptyList()
+        return Jsoup.parse(decoded, base).select("iframe[src],video[src],source[src],embed[src]")
+            .mapNotNull { absolute(it.attr("src"), base) }
+            .filterNot { it.contains("odysee.com", true) }
+            .distinct()
     }
 
     private fun cards(document: org.jsoup.nodes.Document, pageUrl: String): List<SearchResponse> {
@@ -204,7 +223,11 @@ class DonghuaStreamProvider : MainAPI() {
                 " " + node.text()).lowercase(Locale.ROOT)
             val raw = listOf("src", "data-src", "data-url", "data-embed", "data-lazy-src", "value", "href")
                 .firstNotNullOfOrNull { key -> node.attr(key).takeIf(String::isNotBlank) }
-            val resolved = raw?.let { absolute(it, watchUrl) }
+            if (node.tagName() == "option") {
+                decodePlayerOption(node.attr("value"), watchUrl).forEach(candidates::add)
+            }
+            val encodedPayload = raw?.matches(Regex("""[A-Za-z0-9_+/=-]{32,}""")) == true
+            val resolved = if (encodedPayload) null else raw?.let { absolute(it, watchUrl) }
             val isPlayerFrame = node.tagName() == "iframe" && resolved != null &&
                 (context.contains("player") || context.contains("dark") || context.contains("server") ||
                     resolved.contains("/embed/", true) || resolved.contains("/player/", true) ||
@@ -225,7 +248,12 @@ class DonghuaStreamProvider : MainAPI() {
             val body = script.data().ifBlank { script.html() }
             if (!Regex("""(?i)(dark|player|iframe|video|source|embed|m3u8|mp4)""").containsMatchIn(body)) continue
             Regex("""(?i)(?:https?:)?//[^'""\s<>]+""").findAll(body).forEach { match ->
-                absolute(match.value, watchUrl)?.takeUnless { it.contains("odysee.com", true) }?.let(candidates::add)
+                val scriptUrl = absolute(match.value, watchUrl) ?: return@forEach
+                if (!scriptUrl.contains("odysee.com", true) &&
+                    (scriptUrl.contains("/embed/", true) || scriptUrl.contains("/player/", true) ||
+                        scriptUrl.contains("dark", true))) {
+                    candidates.add(scriptUrl)
+                }
             }
         }
 
