@@ -1,4 +1,4 @@
-version = 53
+version = 54
 cloudstream {
     description = "Browse DonghuaNation's Chinese animation catalog and episodes."
     authors = listOf("crazyslasher12")
