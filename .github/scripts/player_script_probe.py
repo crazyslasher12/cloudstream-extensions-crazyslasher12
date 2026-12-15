@@ -37,6 +37,7 @@ SOURCES = (
     ("ChineseAnime", "https://chineseanime.in/2026/12/13/martial-master-episode-717-multiple-subtitles/"),
     ("ChineseAnimeTV", "https://chineseanimetv.com/watch/a-good-day-to-ascend-episode-24"),
     ("DonghuaNation", "https://donghuanation.com/watch/martial-universe-season-7-episode-5"),
+    ("DonghuaWorld", "https://donghuaworld.live/beyond-times-gaze-episode-52/"),
     ("Donghive", "https://donghive.vip/beyond-times-gaze-episode-52-subtitle-indonesia/"),
     ("DonghuaZone", "https://www.donghuazone.com/2026/12/beyond-times-gaze-episode-52-4k-indo.html"),
     ("LMAnime", "https://lmanime.com/jade-dynasty-episode-96/"),
