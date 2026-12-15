@@ -47,7 +47,7 @@ class PlayerScriptProbeTests(unittest.TestCase):
             source.index("numberText?.substringBefore(\" \")?.toIntOrNull()"),
         )
 
-    def test_all_eleven_plugins_register_shared_odysee_extractors(self):
+    def test_all_twelve_odysee_enabled_plugins_register_shared_odysee_extractors(self):
         root = pathlib.Path(__file__).parents[2]
         plugin_paths = [
             "Anime4i/src/main/kotlin/com/crazyslasher/anime4i/Anime4iPlugin.kt",
@@ -55,6 +55,7 @@ class PlayerScriptProbeTests(unittest.TestCase):
             "ChineseAnimeTV/src/main/kotlin/com/crazyslasher/chineseanimetv/ChineseAnimeTVPlugin.kt",
             "DonghuaNation/src/main/kotlin/com/crazyslasher/donghuanation/DonghuaNationPlugin.kt",
             "DonghuaWorld/src/main/kotlin/com/crazyslasher/donghuaworld/DonghuaWorldPlugin.kt",
+            "Donghive/src/main/kotlin/com/crazyslasher/donghive/DonghivePlugin.kt",
             "DonghuaZone/src/main/kotlin/com/crazyslasher/donghuazone/DonghuaZonePlugin.kt",
             "LMAnime/src/main/kotlin/com/crazyslasher/lmanime/LMANIMEPlugin.kt",
             "MisterDonghua/src/main/kotlin/com/crazyslasher/misterdonghua/MisterDonghuaPlugin.kt",
@@ -62,7 +63,7 @@ class PlayerScriptProbeTests(unittest.TestCase):
             "NarulDonghua/src/main/kotlin/com/crazyslasher/naruldonghua/NarulDonghuaPlugin.kt",
             "XiaoBhai/src/main/kotlin/com/crazyslasher/xiaobhai/XiaoBhaiPlugin.kt",
         ]
-        self.assertEqual(len(plugin_paths), 11)
+        self.assertEqual(len(plugin_paths), 12)
         for relative in plugin_paths:
             source = (root / relative).read_text(encoding="utf-8")
             with self.subTest(plugin=relative):
@@ -76,6 +77,16 @@ class PlayerScriptProbeTests(unittest.TestCase):
                     self.assertIn("import com.crazyslasher.common.OdyseeExtractor", source)
                     self.assertIn("registerExtractorAPI(OdyseeExtractor())", source)
                     self.assertIn('registerExtractorAPI(OdyseeExtractor("https://lbry.tv"))', source)
+
+    def test_donghive_registers_all_players_observed_by_live_probe(self):
+        root = pathlib.Path(__file__).parents[2]
+        plugin = (root / "Donghive/src/main/kotlin/com/crazyslasher/donghive/DonghivePlugin.kt").read_text(encoding="utf-8")
+        provider = (root / "Donghive/src/main/kotlin/com/crazyslasher/donghive/DonghiveProvider.kt").read_text(encoding="utf-8")
+        for extractor in ("Dailymotion()", "Geodailymotion()", "Odnoklassniki()", "OdyseeExtractor()", "MorenciusExtractor()", "DonghiveRumbleExtractor()"):
+            with self.subTest(extractor=extractor):
+                self.assertIn(extractor, plugin)
+        self.assertIn("videoembed", provider)
+        self.assertIn("Morencius", plugin)
 
     def test_all_provider_modules_use_shared_emission_resolver(self):
         root = pathlib.Path(__file__).parents[2]
