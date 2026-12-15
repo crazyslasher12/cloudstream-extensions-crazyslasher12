@@ -176,10 +176,13 @@ class ChineseAnimeTVProvider : MainAPI() {
   val homeHtml=if(request.data=="all-donghua") "" else getCachedHomeHtml()
   val results=when(request.data){
    "latest-episodes" -> sectionCards(homeHtml,homeUrl,"Latest Episodes")
-   "popular-week" -> sectionCards(app.get(homeUrl,referer=mainUrl).text,homeUrl,"Popular This Week")
-   "popular-series" -> sectionCards(app.get(homeUrl,referer=mainUrl).text,homeUrl,"Popular Series")
-   "recently-added" -> sectionCards(app.get(homeUrl,referer=mainUrl).text,homeUrl,"Recently Added Donghua")
-   "most-watched" -> sectionCards(app.get(homeUrl,referer=mainUrl).text,homeUrl,"Most Watched Chinese Anime")
+   // Reuse the same cached homepage response for each row. CloudStream requests
+   // each MainPageRequest independently, so fetching the homepage again here caused
+   // four identical network round-trips while the HTML is already cached above.
+   "popular-week" -> sectionCards(homeHtml.ifBlank { getCachedHomeHtml() },homeUrl,"Popular This Week")
+   "popular-series" -> sectionCards(homeHtml.ifBlank { getCachedHomeHtml() },homeUrl,"Popular Series")
+   "recently-added" -> sectionCards(homeHtml.ifBlank { getCachedHomeHtml() },homeUrl,"Recently Added Donghua")
+   "most-watched" -> sectionCards(homeHtml.ifBlank { getCachedHomeHtml() },homeUrl,"Most Watched Chinese Anime")
    "all-donghua" -> {
     val catalogueUrl="$mainUrl/anime-list"
     catalogueSearch(app.get(catalogueUrl,referer=mainUrl).text,catalogueUrl,"")
