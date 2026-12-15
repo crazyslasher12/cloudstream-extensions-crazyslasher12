@@ -318,6 +318,12 @@ def is_signed_dailymotion_media(url):
     )
 
 
+def is_xianxia_post_endpoint(url):
+    parsed = urlsplit(str(url or ""))
+    parsed_host = (parsed.hostname or "").lower()
+    return host_is_or_subdomain(parsed_host, "xianxiaplayer.online") and parsed.path.lower().endswith("/session/refresh")
+
+
 def is_okru_cdn_command(url):
     parsed = urlsplit(str(url or ""))
     parsed_host = (parsed.hostname or "").lower()
@@ -362,7 +368,9 @@ def is_player(url):
     if host_is_or_subdomain(parsed_host, "rumble.cloud"):
         return "/hls" in path or bool(re.search(r"\.(?:m3u8|mp4)(?:$|[?#])", url, re.I))
     if host_is_or_subdomain(parsed_host, "xianxiaplayer.online"):
-        return "/api/v1/embed/" in path or "/embed/" in path or "/player/" in path
+        return not path.endswith("/session/refresh") and (
+            "/api/v1/embed/" in path or "/embed/" in path or "/player/" in path
+        )
     if host_is_or_subdomain(parsed_host, "lplaygo.com"):
         return path.startswith(("/e/", "/embed", "/player/"))
     if host_is_or_subdomain(parsed_host, "morencius.com"):
@@ -415,7 +423,8 @@ def extract_urls(payload, base, allow_unknown=False):
             except ValueError:
                 continue
             parsed_host = host(absolute)
-            if is_okru_cdn_command(absolute) or is_worker_pool_origin(absolute) or is_rumble_non_player_page(absolute):
+            if (is_okru_cdn_command(absolute) or is_worker_pool_origin(absolute)
+                    or is_rumble_non_player_page(absolute) or is_xianxia_post_endpoint(absolute)):
                 continue
             blocked = ("doubleclick", "googlesyndication", "google-analytics", "adservice", "ads.", "adserver",
                        "s.w.org", "w.org", "wordpress.org", "schema.org", "histats.com", "t.me", "telegram", "whatsapp", "dmca", "googletagmanager", "googleapis.com", "gstatic.com", "googleusercontent.com",
