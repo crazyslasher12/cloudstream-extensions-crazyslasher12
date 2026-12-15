@@ -23,7 +23,7 @@ SOURCES = [
     {"name":"XiaoBhai","home":"https://xiaobhaidonghua.com/","sample":"https://xiaobhaidonghua.com/martial-master-episode-717-subtitle-multi/"},
 ]
 UA = "Mozilla/5.0 (compatible; CloudStreamSourceHealth/1.0; +https://github.com/crazyslasher12/cloudstream-extensions-crazyslasher12)"
-PLAYER = re.compile(r"dailymotion|rumble|youtube|ok\.ru|vidhide|streamwish|mp4upload|streamtape|odysee|xianxia|myplayer|player-config|abyssplayer|bysejikuar|morencius|d\.tube|embed|dark.?player", re.I)
+PLAYER = re.compile(r"dailymotion|rumble|youtube|ok\.ru|vidhide|streamwish|mp4upload|streamtape|odysee|xianxia|myplayer|player-config|abyssplayer|lplaygo|morencius|bysejikuar|morencius|d\.tube|embed|dark.?player", re.I)
 CATALOGUE = re.compile(r"/(?:anime|watch|category|series|donghua)/|episode[-_/]?\d+|/20\d{2}/\d{1,2}/", re.I)
 
 class Probe(HTMLParser):
