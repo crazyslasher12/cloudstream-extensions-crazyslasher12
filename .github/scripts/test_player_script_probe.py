@@ -105,7 +105,7 @@ class PlayerScriptProbeTests(unittest.TestCase):
         root = pathlib.Path(__file__).parents[2]
         provider = (root / "DonghuaStream/src/main/kotlin/com/crazyslasher/donghuastream/DonghuaStreamProvider.kt").read_text(encoding="utf-8")
         plugin = (root / "DonghuaStream/src/main/kotlin/com/crazyslasher/donghuastream/DonghuaStreamPlugin.kt").read_text(encoding="utf-8")
-        self.assertIn('override var mainUrl = "https://donghuastream.com"', provider)
+        self.assertIn('override var mainUrl = "https://donghuastream.org"', provider)
         self.assertIn('context.contains("dark")', provider)
         self.assertIn('"Dark Player"', provider)
         self.assertIn("CloudStreamLinkResolver.loadExtractorWithEmission", provider)
