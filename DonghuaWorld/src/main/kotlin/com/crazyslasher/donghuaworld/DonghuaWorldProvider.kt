@@ -760,6 +760,7 @@ private suspend fun collectNestedPlayerMirrors(
    }
   }
 
+  return found
  }
     /**
      * CloudStream's loadExtractor() may return true when a host is recognised
