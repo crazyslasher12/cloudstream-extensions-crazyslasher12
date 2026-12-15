@@ -217,7 +217,7 @@ class DonghiveProvider : MainAPI() {
     private suspend fun resolveSeriesUrl(url: String): String {
         if (!url.contains("-episode-", true)) return url
         val breadcrumb = runCatching {
-            app.get(url, headers = headers).document.select(".ts-breadcrumb a[itemprop=item],.breadcrumb a")
+            app.get(url, headers = headers, timeout = 15).document.select(".ts-breadcrumb a[itemprop=item],.breadcrumb a")
                 .map { it.attr("href") }
                 .firstOrNull { it.isNotBlank() && it != "$mainUrl/" && it != url }
         }.getOrNull()
@@ -227,7 +227,7 @@ class DonghiveProvider : MainAPI() {
     private suspend fun categoryId(slug: String): Int? {
         val url = mainUrl + "/wp-json/wp/v2/categories?slug=" +
             URLEncoder.encode(slug, "UTF-8") + "&per_page=1&_fields=id"
-        val body = runCatching { app.get(url, headers = headers).text }.getOrNull() ?: return null
+        val body = runCatching { app.get(url, headers = headers, timeout = 15).text }.getOrNull() ?: return null
         val array = runCatching { JSONArray(body) }.getOrNull() ?: return null
         return array.optJSONObject(0)?.optInt("id")?.takeIf { it > 0 }
     }
@@ -261,7 +261,7 @@ class DonghiveProvider : MainAPI() {
     override suspend fun load(url: String): LoadResponse? {
         val page = abs(url) ?: return null
         val seriesUrl = resolveSeriesUrl(page)
-        val doc = runCatching { app.get(seriesUrl, headers = headers).document }.getOrNull() ?: return null
+        val doc = runCatching { app.get(seriesUrl, headers = headers, timeout = 15).document }.getOrNull() ?: return null
         val title = doc.selectFirst("h1.entry-title")?.text()?.trim()
             ?: doc.selectFirst(".infolimit h2")?.text()?.trim()
             ?: return null
@@ -345,7 +345,8 @@ class DonghiveProvider : MainAPI() {
             val body = app.get(
                 "https://api.d.tube/videos/$videoId",
                 referer = "https://play.d.tube/",
-                headers = mapOf("User-Agent" to userAgent)
+                headers = mapOf("User-Agent" to userAgent),
+                timeout = 15
             ).text
             JSONObject(body).optString("id").ifBlank { videoId }
         }.getOrDefault(videoId)
@@ -393,7 +394,7 @@ class DonghiveProvider : MainAPI() {
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         val page = abs(data) ?: return false
-        val doc = app.get(page, headers = headers).document
+        val doc = app.get(page, headers = headers, timeout = 15).document
         com.crazyslasher.common.SiteSubtitleDiscovery.emitFromHtml(doc.html(), page, subtitleCallback)
         val candidates = linkedSetOf<String>()
         val candidateLabels = linkedMapOf<String, String>()
