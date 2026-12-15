@@ -149,13 +149,13 @@ def main():
     review_changes=[x for x in changes if "redirect target changed" in x or "catalogue link count collapsed" in x]
     lines=["# Autonomous source monitor", "",f'Checked: {snapshot["checked_at"]}',"",
            "This report checks website reachability, redirects, catalogue-link volume, and sample player-page embeds. It does not prove in-app playback/audio.",
-           "", "| Provider | Home | Sample | Catalogue links | Player embeds | State |",
+           "", "| Provider | Home | Sample | Catalogue links | Direct embeds | State |",
            "|---|---:|---:|---:|---:|---|"]
     for p in results:
         lines.append(f'| {p["name"]} | {p["home_status"]} | {p["sample_status"]} ({p["sample_state"]}) | {p["catalogue_link_count"]} | {p["player_embed_count"]} | {p["state"]} |')
     lines += ["","## Redirect / baseline changes"]
     lines += [f"- {x}" for x in changes] if changes else ["- None detected."]
-    lines += ["","## Notes"]
+    lines += ["","## Notes","- Direct embed counts cover the sample episode page itself; nested mirror pages are inspected separately by the player scrape."]
     for p in results:
         if p["redirected"]: lines.append(f'- {p["name"]}: redirected to {p["home_final"]}; review before changing provider base URL.')
         if p["state"]!="HEALTHY": lines.append(f'- {p["name"]}: {p["state"]}; HTTP {p["home_status"]}; {p["home_error"] or "inspect source manually"}.')
