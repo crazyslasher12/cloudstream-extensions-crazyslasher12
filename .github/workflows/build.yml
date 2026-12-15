@@ -39,16 +39,6 @@ jobs:
         run: python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
       - name: Run episode and catalogue regression tests
         run: python3 -m unittest discover -s .github/scripts -p 'test_catalogue_*.py' -v
-      - name: Inspect external player scripts and static AJAX endpoints
-        run: python3 .github/scripts/player_script_probe.py
-      - name: Archive twelve-provider player discovery report
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: cloudstream-player-discovery-${{ github.run_number }}
-          path: player-probe-output.json
-          if-no-files-found: warn
-          retention-days: 14
       - name: Verify preinstalled Android SDK
         run: |
           test -d "$ANDROID_HOME/platforms/android-35"
