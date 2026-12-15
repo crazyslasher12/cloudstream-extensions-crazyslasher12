@@ -473,7 +473,7 @@ private suspend fun loadDonghuaWorldDarkPlayer(
       )
     }.getOrDefault(emptyList())
     if(variants.isNotEmpty()) {
-      variants.forEach { link ->
+      for (link in variants) {
         callback(newExtractorLink(name,"Dark Player · Rumble ${link.quality}p",link.url,link.type) {
           referer=rumbleReferer
           this.headers=headers
@@ -713,12 +713,12 @@ private suspend fun collectNestedPlayerMirrors(
      val resolved=when {
       isDailymotion -> loadDailymotionLinks(m,u,subtitleCallback,callback)
       isDarkPlayer -> darkResolved
-      isOdysee -> false
+      isOdysee -> loadOdyseeLinks(m,u,mirrorLabels[m] ?: "Odysee",subtitleCallback,callback)
       else -> false
      }
      found=resolved||found
-     // Do not route an unrelated Odysee iframe through the Dark Player label.
-     // The site-specific player is the playing.donghuaworld.in JW wrapper.
+     // Keep generic fallbacks for unknown hosts, while Odysee and the JW
+     // Dark Player wrapper use their own source-faithful resolvers.
      if(!resolved && !isOdysee && !isDarkPlayer && loadExtractorWithEmission(m,referer=u,subtitleCallback,callback)) found=true
     }
    } catch (e: CancellationException) {
