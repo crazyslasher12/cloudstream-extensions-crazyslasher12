@@ -755,7 +755,7 @@ private suspend fun collectNestedPlayerMirrors(
       isOdysee -> loadOdyseeLinks(m,u,mirrorLabels[m] ?: "Odysee",subtitles,links)
       else -> false
      }
-     resolved || (!resolved && !isOdysee && !isDarkPlayer &&
+     resolved || (!resolved && !isDarkPlayer &&
       loadExtractorWithEmission(m,referer=u,subtitleCallback=subtitles,callback=links))
     }
    } catch (e: CancellationException) {

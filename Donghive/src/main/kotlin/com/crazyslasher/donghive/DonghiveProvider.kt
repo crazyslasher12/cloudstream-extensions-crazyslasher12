@@ -47,22 +47,33 @@ class DonghiveProvider : MainAPI() {
     }
 
     private fun Element.poster(base: String): String? {
-        // Themes and CDNs use several lazy-image conventions. Prefer a real
-        // image URL over transparent placeholders and support <picture> and CSS posters.
-        val image = selectFirst("img") ?: this
+        // Check every image in the card: themes often put a transparent lazy-load
+        // placeholder first and the actual poster on a later image or <source>.
+        val images = (listOf(this).filter { it.tagName() == "img" } + select("img"))
+            .distinct()
         val attributes = listOf(
-            "data-src", "data-lazy-src", "data-original", "data-lazy",
-            "data-cfsrc", "data-echo", "data-image", "src"
+            "data-src", "data-lazy-src", "data-original", "data-original-src",
+            "data-lazy", "data-cfsrc", "data-echo", "data-image", "data-image-url",
+            "data-thumb", "data-poster", "data-fallback-src", "src"
         )
         val candidates = buildList {
-            attributes.forEach { key -> image.attr(key).takeIf { it.isNotBlank() }?.let(::add) }
-            listOf("data-srcset", "srcset").forEach { key ->
-                image.attr(key).substringBefore(",").substringBefore(" ")
-                    .takeIf { it.isNotBlank() }?.let(::add)
+            images.forEach { image ->
+                attributes.forEach { key ->
+                    image.attr(key).takeIf { it.isNotBlank() }?.let(::add)
+                }
+                listOf("data-lazy-srcset", "data-srcset", "srcset").forEach { key ->
+                    image.attr(key).split(",").forEach { entry ->
+                        entry.trim().substringBefore(" ").takeIf { it.isNotBlank() }?.let(::add)
+                    }
+                }
             }
             select("picture source[srcset],source[srcset]").forEach { source ->
-                source.attr("srcset").substringBefore(",").substringBefore(" ")
-                    .takeIf { it.isNotBlank() }?.let(::add)
+                source.attr("srcset").split(",").forEach { entry ->
+                    entry.trim().substringBefore(" ").takeIf { it.isNotBlank() }?.let(::add)
+                }
+                listOf("data-src", "data-lazy-src", "src").forEach { key ->
+                    source.attr(key).takeIf { it.isNotBlank() }?.let(::add)
+                }
             }
             (listOf(this@poster) + this@poster.select("[style*=background]")).forEach { node ->
                 Regex("""url\((?:['"])?(.*?)(?:['"])?\)""", RegexOption.IGNORE_CASE)
