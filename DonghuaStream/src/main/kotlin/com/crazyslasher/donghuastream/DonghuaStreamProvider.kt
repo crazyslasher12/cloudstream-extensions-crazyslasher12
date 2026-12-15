@@ -86,7 +86,7 @@ class DonghuaStreamProvider : MainAPI() {
             .distinct()
     }
 
-    private fun cards(document: org.jsoup.nodes.Document, pageUrl: String): List<SearchResponse> {
+    private fun cards(document: Element, pageUrl: String): List<SearchResponse> {
         val anchors = document.select(
             "a[href*='/anime/'],a[href*='/series/'],a[href*='-episode-']"
         )
@@ -183,7 +183,7 @@ class DonghuaStreamProvider : MainAPI() {
                 episode = number.toInt()
                 season = 1
             }
-        }.distinctBy { it.data }.sortedBy { episodeNumber(it.data). ?: Double.MAX_VALUE }
+        }.distinctBy { it.data }.sortedBy { episodeNumber(it.data) ?: Double.MAX_VALUE }
 
         val finalTitle = if (isEpisodePage && archiveUrl != null) {
             cleanTitle(seriesAnchor?.text().orEmpty()).ifBlank {
@@ -192,7 +192,7 @@ class DonghuaStreamProvider : MainAPI() {
         } else title
 
         return newAnimeLoadResponse(finalTitle, archiveUrl ?: pageUrl, TvType.Anime) {
-            posterUrl = posterUrl
+            this.posterUrl = posterUrl
             this.plot = plot
             addEpisodes(DubStatus.Subbed, episodes)
         }
