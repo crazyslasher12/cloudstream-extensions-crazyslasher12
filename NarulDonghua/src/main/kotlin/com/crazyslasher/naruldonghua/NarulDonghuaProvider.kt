@@ -412,6 +412,8 @@ override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(S
      } else if (!lower.contains("youtube.com")) {
       loadExtractorWithEmission(embed,referer=start,subtitleCallback=subtitles,callback=links)
      } else false
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+     throw cancelled
     } catch (_: Exception) {
      false
     }
