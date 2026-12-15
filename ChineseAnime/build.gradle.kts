@@ -1,4 +1,4 @@
-version = 45
+version = 46
 cloudstream {
     description = "Chinese animation and English-subbed donghua from ChineseAnime.in."
     authors = listOf("crazyslasher12")
