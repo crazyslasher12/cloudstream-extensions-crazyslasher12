@@ -25,7 +25,7 @@ PLAYER_HOSTS = (
     "filemoon", "streamwish", "streamtape", "vidhide", "vidmoly",
     "filelions", "mp4upload", "dood", "mixdrop", "voe.sx", "streamsb",
     "streamhub", "gdriveplayer", "googlevideo", "uqload", "vidplay",
-    "mycloud", "vidguard", "streamruby", "streamup", "streamvid", "upstream", "odysee.com", "9anime.cx", "bysejikuar.com", "xianxiaplayer.online", "abyssplayer.com",
+    "mycloud", "vidguard", "streamruby", "streamup", "streamvid", "upstream", "odysee.com", "d.tube", "9anime.cx", "bysejikuar.com", "xianxiaplayer.online", "abyssplayer.com",
 )
 SCRIPT_PATH = re.compile(r"(player|video|embed|server|theme|custom|widget|main|ajax)", re.I)
 ENDPOINT = re.compile(
@@ -679,6 +679,28 @@ def inspect(name, page_url):
                             candidates.add(stream_url)
                             candidate_queue.append(stream_url)
 
+        if host(candidate) == "play.d.tube":
+            video_id = parse_qs(urlsplit(candidate).query).get("v", [""])[0]
+            probe_result["dtube_video_id"] = video_id
+            if video_id:
+                api = get(f"https://api.d.tube/videos/{video_id}", "https://play.d.tube/")
+                probe_result["dtube_api_status"] = api["status"]
+                try:
+                    stored_id = json.loads(api["body"]).get("id") or video_id
+                except (ValueError, TypeError):
+                    stored_id = video_id
+                probe_result["dtube_stored_id"] = stored_id
+                delivery_results = []
+                for delivery_host in ("https://nas1.d.tube", "https://nas2.d.tube"):
+                    master = f"{delivery_host}/videos/{stored_id}/master.m3u8"
+                    stream = get(master, "https://play.d.tube/")
+                    delivery_results.append({
+                        "host": host(master),
+                        "status": stream["status"],
+                        "hls_manifest": stream["body"].lstrip().startswith("#EXTM3U"),
+                        "content_type": stream["type"],
+                    })
+                probe_result["dtube_delivery_results"] = delivery_results
         if "odysee.com" in host(candidate):
             params = odysee_request_params(candidate)
             if params:
