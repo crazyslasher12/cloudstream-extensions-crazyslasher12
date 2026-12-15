@@ -62,9 +62,14 @@ class DonghiveProvider : MainAPI() {
 
     private fun parseItems(doc: Document, selector: String, base: String, episodesOnly: Boolean): List<SearchResponse> {
         val result = linkedMapOf<String, SearchResponse>()
-        val selected = doc.select(selector).ifEmpty {
-            doc.select(".listupd article,.listupd .bs,.listupd .bsx,.listupd .item,article.bs")
+        val fallbackSelector = when {
+            selector.contains("popularslider") ->
+                ".listupd.popularslider article,.listupd.popularslider .bs,.listupd.popularslider .bsx"
+            selector.contains(".normal") ->
+                ".listupd.normal article,.listupd.normal .bs,.listupd.normal .bsx"
+            else -> ".listupd article,.listupd .bs,.listupd .bsx,.listupd .item,article.bs"
         }
+        val selected = doc.select(selector).ifEmpty { doc.select(fallbackSelector) }
         for (item in selected) {
             val anchor = item.selectFirst(".bsx > a[href],a[href]") ?: continue
             val url = abs(anchor.attr("href"), base) ?: continue
