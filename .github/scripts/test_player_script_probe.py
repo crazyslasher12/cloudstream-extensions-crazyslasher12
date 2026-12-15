@@ -77,6 +77,14 @@ class PlayerScriptProbeTests(unittest.TestCase):
                     self.assertIn("registerExtractorAPI(OdyseeExtractor())", source)
                     self.assertIn('registerExtractorAPI(OdyseeExtractor("https://lbry.tv"))', source)
 
+    def test_animecube_catalogue_probe_checks_homepage_and_sitemaps(self):
+        root = pathlib.Path(__file__).parents[2]
+        probe = (root / ".github/scripts/player_script_probe.py").read_text(encoding="utf-8")
+        self.assertIn('result["content_routes"]', probe)
+        self.assertIn('result["sitemap_checks"]', probe)
+        self.assertIn('"/sitemap_index.xml"', probe)
+        self.assertIn('"/sitemap-index.xml"', probe)
+
     def test_narul_uses_stable_byse_jikuar_resolver(self):
         root = pathlib.Path(__file__).parents[2]
         provider = (root / "NarulDonghua/src/main/kotlin/com/crazyslasher/naruldonghua/NarulDonghuaProvider.kt").read_text(encoding="utf-8")
