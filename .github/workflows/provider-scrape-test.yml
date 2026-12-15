@@ -4,6 +4,14 @@ on:
   workflow_dispatch:
   schedule:
     - cron: '23 8 * * 1'
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/provider-scrape-test.yml"
+      - ".github/scripts/player_script_probe.py"
+      - ".github/scripts/test_catalogue_regressions.py"
+      - "*/src/main/kotlin/**"
+      - "*/build.gradle.kts"
 
 permissions:
   contents: read
