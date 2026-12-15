@@ -293,6 +293,7 @@ class DonghiveProvider : MainAPI() {
         val page = abs(data) ?: return false
         val doc = app.get(page, headers = headers).document
         val candidates = linkedSetOf<String>()
+        val candidateLabels = linkedMapOf<String, String>()
 
         doc.select("#pembed iframe[src],iframe[src],iframe[data-src],video[src],source[src],embed[src]").forEach { node ->
             val raw = node.attr("src").ifBlank { node.attr("data-src") }
@@ -302,7 +303,11 @@ class DonghiveProvider : MainAPI() {
         doc.select("select.mirror option,select option").forEach { option ->
             val value = option.attr("value").trim()
             if (value.length < 10) return@forEach
-            candidates.addAll(urlsFrom(value, page))
+            val siteLabel = option.text().trim()
+            for (candidate in urlsFrom(value, page)) {
+                candidates.add(candidate)
+                if (siteLabel.isNotBlank()) candidateLabels.putIfAbsent(candidate, siteLabel)
+            }
         }
 
         doc.select("[data-em],[data-embed],[data-url],[data-link],[data-iframe],[data-player],[data-server],a[href],button[onclick]").forEach { node ->
@@ -339,19 +344,33 @@ class DonghiveProvider : MainAPI() {
                     Regex("""\.(?:mp4|mkv|webm)(?:$|[?#])""", RegexOption.IGNORE_CASE).containsMatchIn(candidate) -> ExtractorLinkType.VIDEO
                     else -> null
                 }
+                val siteLabel = candidateLabels[candidate]
                 if (type != null) {
-                    callback(newExtractorLink(name, name, candidate, type) { referer = page })
+                    val displayLabel = siteLabel?.let { "$it · $host" } ?: name
+                    callback(newExtractorLink(name, displayLabel, candidate, type) { referer = page })
                     found = true
                 } else {
+                    val resolvedLinks = mutableListOf<ExtractorLink>()
                     val emitted = com.crazyslasher.common.CloudStreamLinkResolver.loadExtractorWithEmission(
                         url = candidate,
                         referer = page,
                         subtitleCallback = subtitleCallback,
-                        callback = { link ->
-                            found = true
-                            callback(link)
-                        }
+                        callback = { link -> resolvedLinks.add(link) }
                     )
+                    for (link in resolvedLinks) {
+                        val displayLabel = siteLabel?.let {
+                            if (it.equals(link.name, ignoreCase = true)) it else "$it · ${link.name}"
+                        }
+                        if (displayLabel.isNullOrBlank()) {
+                            callback(link)
+                        } else {
+                            callback(newExtractorLink(name, displayLabel, link.url, link.type) {
+                                referer = link.referer
+                                headers = link.headers
+                                quality = link.quality
+                            })
+                        }
+                    }
                     found = emitted || found
                 }
             } catch (_: Exception) { }
