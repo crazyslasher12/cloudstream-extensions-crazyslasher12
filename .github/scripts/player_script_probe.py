@@ -875,12 +875,18 @@ def inspect(name, page_url):
         if candidate in probed_candidates:
             continue
         probed_candidates.add(candidate)
-        response = get(candidate, page_url)
         direct_media = is_direct_media_url(candidate)
+        media_probe = probe_stream(candidate, page_url) if direct_media else None
+        response = (
+            {"status": media_probe["status"], "type": media_probe["content_type"], "body": ""}
+            if media_probe is not None else get(candidate, page_url)
+        )
         probe_result = {"url": candidate, "host": host(candidate),
                         "kind": "direct_media" if direct_media else "player",
                         "http_status": response["status"], "content_type": response["type"],
                         "dead_player_message": False}
+        if media_probe is not None:
+            probe_result["direct_media_probe"] = media_probe
         probe_result["dead_player_message"] = has_dead_player_message(response["body"])
         video_match = re.search(r"[?&]video=([kx][A-Za-z0-9]+)", candidate, re.I)
         if not video_match:
