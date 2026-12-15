@@ -73,9 +73,9 @@ class DonghiveProvider : MainAPI() {
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
         val url = when (request.data) {
-            "latest" -> if (page == 1) mainUrl + "/" else mainUrl + "/page/" + page + "/"
-            "popular" -> if (page == 1) mainUrl + "/" else mainUrl + "/page/" + page + "/"
-            else -> if (page == 1) mainUrl + "/donghua/" else mainUrl + "/donghua/page/" + page + "/"
+            "latest" -> if (page == 1) mainUrl + "/" else mainUrl + "/anime/?order=update&status=&type=&page=" + page
+            "popular" -> if (page == 1) mainUrl + "/" else mainUrl + "/anime/?order=popular&status=&type=&page=" + page
+            else -> mainUrl + "/anime/?order=update&status=&type=" + if (page > 1) "&page=" + page else ""
         }
         val doc = app.get(url, referer = mainUrl).document
         val heading = doc.select("h1,h2,h3,h4").firstOrNull {
@@ -120,7 +120,7 @@ class DonghiveProvider : MainAPI() {
             val n = epNo(a.attr("title") + " " + a.text() + " " + href) ?: return@mapNotNull null
             newEpisode(href) { name = "Episode " + n; episode = n }
         }.distinctBy { it.data }.sortedBy { it.episode ?: Int.MAX_VALUE }
-        val english = isEnglish(rawTitle) || isEnglish(doc.text())
+        val english = isEnglish(rawTitle)
         val all = if (eps.isNotEmpty()) eps else if (number != null) listOf(newEpisode(page) { name = "Episode " + number; episode = number }) else emptyList()
         return newTvSeriesLoadResponse(title, seriesUrl, TvType.Anime, all) {
             posterUrl = abs(poster.orEmpty(), seriesUrl)
