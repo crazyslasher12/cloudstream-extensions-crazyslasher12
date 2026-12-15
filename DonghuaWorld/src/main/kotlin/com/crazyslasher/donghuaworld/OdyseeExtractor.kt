@@ -134,9 +134,13 @@ class OdyseeExtractor(override val mainUrl: String = "https://odysee.com") : Ext
         val metadata = sdkCall("resolve", JSONObject().put("urls", JSONArray().put(claimUri)))
         val getResult = sdkCall("get", getParams)
         val sdkStream = validUrl(findString(getResult, "streaming_url", "streamingUrl", "media_url", "mediaUrl"))
-        val claimId = findString(metadata, "claim_id", "claimId")
+        // Prefer the stream claim ID in the embed path; resolved metadata may
+        // also contain the channel claim ID in nested channel fields.
+        val pathClaimId = Regex("""[#:]([a-f0-9]{20,40})$""", RegexOption.IGNORE_CASE)
+            .find(claimPath)?.groupValues?.getOrNull(1)
+        val claimId = pathClaimId
+            ?: findString(metadata, "claim_id", "claimId")
             ?: findString(getResult, "claim_id", "claimId")
-            ?: Regex("""[#:]([a-f0-9]{20,40})$""", RegexOption.IGNORE_CASE).find(claimPath)?.groupValues?.getOrNull(1)
         val lastSegment = claimPath.substringAfterLast('/')
         val claimName = lastSegment.substringBefore(':').substringBefore('#').takeIf { it.isNotBlank() }
         val sdHash = findString(metadata, "sd_hash", "sdHash") ?: findString(getResult, "sd_hash", "sdHash")
