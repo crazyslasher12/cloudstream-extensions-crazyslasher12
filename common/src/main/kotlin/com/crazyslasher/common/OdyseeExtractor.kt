@@ -172,39 +172,42 @@ class OdyseeExtractor(
         val getClaimId = findString(getResult, "claim_id", "claimId")
             ?: Regex(""":([a-f0-9]{20,})$""", RegexOption.IGNORE_CASE).find(claimPath)?.groupValues?.getOrNull(1)
         val getSdHash = findString(getResult, "sd_hash", "sdHash")
-        val directStream = embedStream ?: sdkStream
-        if (directStream != null) {
-            val pageReferer = url.takeIf { it.isNotBlank() } ?: "https://odysee.com/"
-            callback(newExtractorLink(name, "Odysee", directStream, if (directStream.contains(".m3u8", true)) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO) {
-                this.referer = pageReferer
-                headers = mapOf("Referer" to pageReferer, "Origin" to "https://odysee.com", "User-Agent" to userAgent, "Accept" to "*/*")
-                quality = Qualities.Unknown.value
-            })
-            return
-        }
+        // Keep every official Odysee delivery route. The legacy signed-embed
+        // contentUrl can be rate-limited while the SDK's signed v6 URL is still
+        // available; returning early on the first URL used to hide that fallback.
+        val streams = linkedMapOf<String, String>()
+        sdkStream?.let { streams["Odysee SDK (signed)"] = it }
+        embedStream?.takeIf { it !in streams.values }?.let { streams["Odysee Site (v3)"] = it }
 
         // The LBRY SDK resolve method accepts a urls array, unlike get which
-        // accepts a single uri. Without this shape, the metadata/CDN fallback
-        // silently receives no claim_id or sd_hash when get omits streaming_url.
-        val metadata = sdkCall("resolve", JSONObject().put("urls", JSONArray().put(claimUri)))
-        val claimId = getClaimId ?: findString(metadata, "claim_id", "claimId")
-        val sdHash = getSdHash ?: findString(metadata, "sd_hash", "sdHash")
-
-        // Keep v6 as a final fallback when neither the signed embed nor SDK
-        // returns a direct content URL.
+        // accepts a single uri. Resolve only when the SDK did not return a
+        // signed stream and the v6 CDN fallback still needs claim metadata.
+        var claimId = getClaimId
+        var sdHash = getSdHash
+        if (sdkStream.isNullOrBlank() && (claimId.isNullOrBlank() || sdHash.isNullOrBlank())) {
+            val metadata = sdkCall("resolve", JSONObject().put("urls", JSONArray().put(claimUri)))
+            claimId = claimId ?: findString(metadata, "claim_id", "claimId")
+            sdHash = sdHash ?: findString(metadata, "sd_hash", "sdHash")
+        }
         val cdnStream = if (!claimId.isNullOrBlank() && !sdHash.isNullOrBlank()) {
             "https://player.odycdn.com/v6/streams/${encodeSegment(claimId)}/${encodeSegment(sdHash)}.mp4"
         } else null
-        val stream = sdkStream ?: validUrl(cdnStream) ?: return
-        val type = if (stream.contains(".m3u8", true)) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
+        validUrl(cdnStream)?.takeIf { it !in streams.values }?.let {
+            streams["Odysee CDN (v6)"] = it
+        }
+
+        if (streams.isEmpty()) return
         val pageReferer = url.takeIf { it.isNotBlank() } ?: "https://odysee.com/"
-        callback(newExtractorLink(name, "Odysee", stream, type) {
-            this.referer = pageReferer
-            headers = mapOf(
-                "Referer" to pageReferer, "Origin" to "https://odysee.com",
-                "User-Agent" to userAgent, "Accept" to "*/*"
-            )
-            quality = Qualities.Unknown.value
-        })
+        streams.forEach { (label, stream) ->
+            val type = if (stream.contains(".m3u8", true)) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
+            callback(newExtractorLink(name, label, stream, type) {
+                this.referer = pageReferer
+                headers = mapOf(
+                    "Referer" to pageReferer, "Origin" to "https://odysee.com",
+                    "User-Agent" to userAgent, "Accept" to "*/*"
+                )
+                quality = Qualities.Unknown.value
+            })
+        }
     }
 }
