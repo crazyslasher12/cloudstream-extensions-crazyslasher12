@@ -771,6 +771,18 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertIn('TvType.AnimeMovie else TvType.Anime', source)
         self.assertIn('numericEpisodePost', source)
 
+    def test_episode_numbers_are_removed_from_series_titles(self):
+        root = pathlib.Path(__file__).parents[2]
+        anime4i = (root / "Anime4i/src/main/kotlin/com/crazyslasher/anime4i/Anime4iProvider.kt").read_text(encoding="utf-8")
+        chinese_tv = (root / "ChineseAnimeTV/src/main/kotlin/com/crazyslasher/chineseanimetv/ChineseAnimeTVProvider.kt").read_text(encoding="utf-8")
+        donghua_nation = (root / "DonghuaNation/src/main/kotlin/com/crazyslasher/donghuanation/DonghuaNationProvider.kt").read_text(encoding="utf-8")
+        chinese = (root / "ChineseAnime/src/main/kotlin/com/crazyslasher/chineseanime/ChineseAnimeProvider.kt").read_text(encoding="utf-8")
+        lmanime = (root / "LMAnime/src/main/kotlin/com/crazyslasher/lmanime/LMANIMEProvider.kt").read_text(encoding="utf-8")
+        for source in (anime4i, chinese_tv, donghua_nation):
+            self.assertIn("Episode|Ep", source)
+        self.assertIn("isEpisodeBadge", chinese)
+        self.assertIn("isEpisodeBadge", lmanime)
+
     def test_xiaobhai_homepage_scrapes_episode_sections_and_movie_rows(self):
         root = pathlib.Path(__file__).parents[2]
         source = (root / "XiaoBhai/src/main/kotlin/com/crazyslasher/xiaobhai/XiaoBhaiProvider.kt").read_text(encoding="utf-8")
