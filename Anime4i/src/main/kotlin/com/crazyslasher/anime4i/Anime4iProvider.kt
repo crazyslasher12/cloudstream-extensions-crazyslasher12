@@ -64,8 +64,8 @@ class Anime4iProvider : MainAPI() {
             .replace(Regex("\\s+"), " ").trim()
         if (title.isBlank() || title.length < 2) return null
         val cleanTitle = title
-            .replace(Regex("""(?i)^\\s*(?:(?:ONA|OVA|Completed)\\s+)?(?:Episode|Ep\\.?)\\s*#?\\s*\\d+(?:\\.\\d+)?\\s*[-|:]?\\s*"""), "")
-            .replace(Regex("""(?i)\\s*[-|:]?\\s*(?:Episode|Ep\\.?)\\s*#?\\s*\\d+(?:\\.\\d+)?(?:\\s+(?:English|Multi|Subtitles?|Sub).*)?$"""), "")
+            .replace(Regex("""(?i)^\s*(?:(?:ONA|OVA|Completed)\s+)?(?:Episode|Ep\.?)\s*#?\s*\d+(?:\.\d+)?\s*[-|:]?\s*"""), "")
+            .replace(Regex("""(?i)\s*[-|:]?\s*(?:Episode|Ep\.?)\s*#?\s*\d+(?:\.\d+)?(?:\s+(?:English|Multi|Subtitles?|Sub).*)?$"""), "")
             .trim()
         if (cleanTitle.isBlank()) return null
         val isMovie = title.contains("Movie", true) ||
