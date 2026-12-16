@@ -3,17 +3,19 @@
 One row is required per provider and per observed player choice. English-language server choices and subtitle/audio tracks must be recorded separately from generic multi-sub labels. Unknown means not tested, not failed and not passed.
 
 | Provider | Home/search | Series vs movie | Episode order | All player options | English choices | Link callbacks | English subtitles | Other subtitles | Audio sync | CloudStream update |
-|---|---|---|---|---|---|---|---|---|
-| Anime4i | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown |
-| ChineseAnime | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown |
-| ChineseAnimeTV | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown |
-| Donghive | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown |\n| DonghuaNation | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown |
-| DonghuaZone | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown |
-| LMAnime | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown |
-| MisterDonghua | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown |
-| MyDonghua | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown |
-| NarulDonghua | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown |
-| XiaoBhai | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Anime4i | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown |
+| ChineseAnime | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown |
+| ChineseAnimeTV | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown |
+| Donghive | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown |
+| DonghuaNation | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown |
+| DonghuaWorld | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown |
+| DonghuaZone | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown |
+| LMAnime | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown |
+| MisterDonghua | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown |
+| MyDonghua | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown |
+| NarulDonghua | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown |
+| XiaoBhai | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown | Unknown |
 
 ## Required fixture cases
 
@@ -22,10 +24,9 @@ One row is required per provider and per observed player choice. English-languag
 - Movie page with no fabricated episode list.
 - Player options represented by iframe, select/option, tabs, buttons, data attributes, onclick handlers, hidden panels, and dynamically populated controls.
 - English-only, English-sub, English-audio, and multi-sub options; record the exact visible label and actual subtitle/audio tracks rather than inferring English from the page title.
-- Every observed server/player option must be probed; diagnostic reports must expose any explicitly unprobed candidate rather than silently truncating the list.
+- Every observed server/player option must be probed; do not silently truncate candidates. If a diagnostic run cannot complete, report the remaining candidates as unverified.
 - A blocked or unavailable first player followed by a second real player.
 - Direct MP4/HLS, standard extractor host, and host-specific extractor cases.
-- English, multi-subtitle, and non-English subtitle labels.
 - Empty, malformed, duplicated, ad-only, and timed-out player responses.
 
 ## Result semantics
