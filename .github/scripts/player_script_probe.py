@@ -897,6 +897,19 @@ def inspect(name, page_url):
         url for url in internal_links if is_content_route(url)
     )[:150]
     result["control_labels"] = [item["label"] for item in probe.controls if item["label"]]
+    # Keep English-language choices explicit in the report; do not assume that a
+    # generic multi-sub label guarantees an English track is actually available.
+    english_label = re.compile(r"(?i)(?:^|[\\s|_/-])(?:english|eng|en)(?:$|[\\s|_/-])")
+    result["english_controls"] = [
+        {"label": item["label"], "tag": item["tag"], "attrs": item["attrs"]}
+        for item in probe.controls
+        if item["label"] and english_label.search(item["label"])
+    ]
+    result["language_controls"] = [
+        {"label": item["label"], "tag": item["tag"]}
+        for item in probe.controls
+        if item["label"] and re.search(r"(?i)(english|\\beng\\b|\\ben\\b|multi.?sub|subtitle|\\bsub\\b|dub|audio|language)", item["label"])
+    ]
     result["control_details"] = [
         {
             "label": item["label"],
@@ -929,7 +942,7 @@ def inspect(name, page_url):
     # provider's own resolution flow without crawling arbitrary site links.
     config_routes = player_config_routes(probe.controls, page_url)
     result["player_config_routes_followed"] = config_routes
-    for config_url in config_routes[:8]:
+    for config_url in config_routes:
         config = get(config_url, page_url)
         config_candidates = player_config_candidates(config["body"], page_url) if config["status"] == 200 else []
         result["player_config_results"].append({
@@ -945,7 +958,7 @@ def inspect(name, page_url):
 
     mirror_pages = mirror_page_routes(probe.controls, page_url)
     result["mirror_pages_followed"] = mirror_pages
-    for mirror_url in mirror_pages[:8]:
+    for mirror_url in mirror_pages:
         mirror = get(mirror_url, page_url)
         route_hosts = []
         if mirror["status"] == 200 and mirror["body"]:
@@ -983,7 +996,7 @@ def inspect(name, page_url):
         parsed = urlsplit(script_url)
         if host(script_url) in allowed_script_hosts and SCRIPT_PATH.search(parsed.path):
             scripts.append(script_url)
-    scripts = list(dict.fromkeys(scripts))[:5]
+    scripts = list(dict.fromkeys(scripts))
     result["external_script_paths"] = [urlsplit(item).path for item in scripts]
 
     ajax_urls = []
@@ -1008,7 +1021,7 @@ def inspect(name, page_url):
             if host(endpoint) in allowed_script_hosts and not re.search(r"[$\{\}]", endpoint):
                 ajax_urls.append(endpoint)
 
-    ajax_urls = list(dict.fromkeys(ajax_urls))[:2]
+    ajax_urls = list(dict.fromkeys(ajax_urls))
     skipped_ajax_urls = [item for item in ajax_urls if not should_probe_ajax_endpoint(item)]
     ajax_urls = [item for item in ajax_urls if should_probe_ajax_endpoint(item)]
     result["static_ajax_urls"] = [urlsplit(item).path for item in ajax_urls]
@@ -1021,10 +1034,10 @@ def inspect(name, page_url):
         else:
             result["warnings"].append(f"Static player endpoint returned HTTP {response['status']}")
 
-    candidate_queue = sorted(candidates)[:8]
+    candidate_queue = sorted(candidates)
     probed_candidates = set()
     nested_candidates = set()
-    while candidate_queue and len(probed_candidates) < 12:
+    while candidate_queue:
         candidate = candidate_queue.pop(0)
         if candidate in probed_candidates:
             continue
@@ -1188,7 +1201,7 @@ def inspect(name, page_url):
                 or candidate_host == "player.abyssplayer.com"
             )
             for script_src in (
-                nested_probe.script_urls[:3] if inspect_player_scripts else []
+                nested_probe.script_urls if inspect_player_scripts else []
             ):
                 script_url = urljoin(candidate, unescape(script_src))
                 script_host = host(script_url)
@@ -1222,7 +1235,7 @@ def inspect(name, page_url):
                     probe_result.setdefault("abyssplayer_payloads", []).extend(abyss_summaries)
                     nested_urls.update(abyss_urls)
                 probe_result.setdefault("nested_script_endpoint_results", [])
-                for endpoint_match in list(ENDPOINT.finditer(script_response["body"]))[:2]:
+                for endpoint_match in ENDPOINT.finditer(script_response["body"]):
                     endpoint_url = urljoin(candidate, unescape(endpoint_match.group(1)))
                     if host(endpoint_url) != host(candidate) or re.search(r"[$\\{\\}]", endpoint_url):
                         continue
