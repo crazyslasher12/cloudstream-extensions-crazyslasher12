@@ -707,7 +707,8 @@ class PlayerScriptProbeTests(unittest.TestCase):
         for value in ('"popular-today"', '"recommendation"', '"new-series"'):
             self.assertIn(value, chinese)
         self.assertIn('private fun Element.homeSectionResults()', chinese)
-        self.assertIn('select(".listupd article.bs, .serieslist li")', chinese)
+        self.assertIn('select(".listupd article.bs, .serieslist li, .ongoingseries li")', chinese)
+        self.assertIn('"ongoing-series"', chinese)
 
     def test_lmanime_homepage_rows_include_completed_and_recommendation(self):
         root = pathlib.Path(__file__).parents[2]
