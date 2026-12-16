@@ -80,10 +80,15 @@ class DonghiveProvider : MainAPI() {
                 }
             }
             (listOf(this@poster) + this@poster.select("*")).forEach { node ->
-                imageAttributes.filter { it.contains("image") || it.contains("poster") ||
-                    it.contains("thumb") || it.contains("background") || it == "data-bg" || it == "data-bg-src"
-                }.forEach { key ->
+                // Some theme builds put lazy poster URLs on the card wrapper
+                // or anchor instead of the nested img element.
+                imageAttributes.forEach { key ->
                     node.attr(key).takeIf { it.isNotBlank() }?.let(::add)
+                }
+                listOf("data-srcset", "data-lazy-srcset", "data-bgset", "srcset").forEach { key ->
+                    node.attr(key).split(",").forEach { entry ->
+                        entry.trim().substringBefore(" ").takeIf { it.isNotBlank() }?.let(::add)
+                    }
                 }
                 Regex("""url\((?:['"])?(.*?)(?:['"])?\)""", RegexOption.IGNORE_CASE)
                     .find(node.attr("style"))?.groupValues?.getOrNull(1)?.let(::add)
@@ -92,9 +97,12 @@ class DonghiveProvider : MainAPI() {
         return candidates.asSequence()
             .mapNotNull { raw ->
                 val value = raw.trim().trim('"', '\'')
-                if (value.startsWith("data:image", true) ||
-                    Regex("(?i)(placeholder|blank\\.gif|loading\\.gif|spacer\\.gif)").containsMatchIn(value)
-                ) null else abs(value, base)
+                val decoded = if (Regex("(?i)^(?:https?%3a|%2f%2f)").containsMatchIn(value)) {
+                    runCatching { java.net.URLDecoder.decode(value.replace("+", "%2B"), "UTF-8") }.getOrDefault(value)
+                } else value
+                if (decoded.startsWith("data:image", true) ||
+                    Regex("(?i)(placeholder|blank\\.gif|loading\\.gif|spacer\\.gif)").containsMatchIn(decoded)
+                ) null else abs(decoded, base)
             }
             .firstOrNull()
     }
