@@ -15,7 +15,7 @@ on:
       - "*/build.gradle.kts"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: provider-scrape-test-${{ github.ref }}
@@ -89,6 +89,19 @@ jobs:
             player-probe-console.txt
           if-no-files-found: ignore
           retention-days: 30
+
+      - name: Publish redacted snapshot on audit branches
+        if: startsWith(github.ref, 'refs/heads/audit/')
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add PLAYER_AUDIT_SNAPSHOT.md
+          if git diff --cached --quiet; then
+            echo "Redacted audit snapshot is unchanged."
+          else
+            git commit -m "Publish redacted player audit snapshot"
+            git push origin "HEAD:\${GITHUB_REF_NAME}"
+          fi
 
       - name: State diagnostic limits
         if: always()
