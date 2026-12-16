@@ -29,8 +29,12 @@ class DonghiveProvider : MainAPI() {
     override val hasQuickSearch = true
     override val supportedTypes = setOf(TvType.Anime, TvType.AnimeMovie, TvType.TvSeries)
     override val mainPage = listOf(
-        MainPageData("Related Episodes", "related"),
-        MainPageData("Recommended Series", "recommended"),
+        // Mirror the live homepage's own sections rather than inventing generic rows.
+        MainPageData("Popular Today", "popular"),
+        MainPageData("Latest Release", "latest"),
+        MainPageData("Recommendation", "recommendation"),
+        MainPageData("Donghua Baru", "new"),
+        MainPageData("Donghua Populer", "trending"),
         MainPageData("Donghua Catalogue", "catalogue")
     )
 
@@ -54,16 +58,18 @@ class DonghiveProvider : MainAPI() {
         val imageAttributes = listOf(
             "data-src", "data-lazy-src", "data-original", "data-original-src",
             "data-lazy", "data-cfsrc", "data-echo", "data-image", "data-image-url",
-            "data-thumb", "data-thumb-url", "data-poster", "data-poster-url",
-            "data-fallback-src", "data-bg", "data-bg-src", "data-background",
-            "data-background-image", "data-lazy-background", "data-image-src", "src"
+            "data-thumb", "data-thumb-url", "data-thumb-src", "data-poster", "data-poster-url",
+            "data-poster-src", "data-cover", "data-cover-url", "data-fallback-src",
+            "data-lazyload", "data-lazy-load", "data-lazy-url", "data-img", "data-img-src",
+            "data-bg", "data-bg-src", "data-bgset", "data-background", "data-background-image",
+            "data-lazy-background", "data-image-src", "data-original-url", "src"
         )
         val candidates = buildList {
             images.forEach { image ->
                 imageAttributes.forEach { key ->
                     image.attr(key).takeIf { it.isNotBlank() }?.let(::add)
                 }
-                listOf("data-lazy-srcset", "data-srcset", "srcset").forEach { key ->
+                listOf("data-lazy-srcset", "data-srcset", "data-lazyload-srcset", "srcset").forEach { key ->
                     image.attr(key).split(",").forEach { entry ->
                         entry.trim().substringBefore(" ").takeIf { it.isNotBlank() }?.let(::add)
                     }
@@ -85,7 +91,7 @@ class DonghiveProvider : MainAPI() {
                 imageAttributes.forEach { key ->
                     node.attr(key).takeIf { it.isNotBlank() }?.let(::add)
                 }
-                listOf("data-srcset", "data-lazy-srcset", "data-bgset", "srcset").forEach { key ->
+                listOf("data-srcset", "data-lazy-srcset", "data-lazyload-srcset", "data-bgset", "srcset").forEach { key ->
                     node.attr(key).split(",").forEach { entry ->
                         entry.trim().substringBefore(" ").takeIf { it.isNotBlank() }?.let(::add)
                     }
@@ -130,14 +136,21 @@ class DonghiveProvider : MainAPI() {
 
     private fun parseItems(doc: Element, selector: String, base: String, episodesOnly: Boolean): List<SearchResponse> {
         val result = linkedMapOf<String, SearchResponse>()
-        val fallbackSelector = when {
-            selector.contains("popularslider") ->
-                ".listupd.popularslider article,.listupd.popularslider .bs,.listupd.popularslider .bsx"
-            selector.contains(".normal") ->
-                ".listupd.normal article,.listupd.normal .bs,.listupd.normal .bsx"
-            else -> ".listupd article,.listupd .bs,.listupd .bsx,.listupd .item,article.bs"
-        }
-        val selected = doc.select(selector).ifEmpty { doc.select(fallbackSelector) }
+        val fallbackSelector =
+            ".listupd article.bs,.listupd article,.listupd .bs,.listupd .bsx,.listupd .item," +
+            ".swiper-wrapper .swiper-slide,article.bs,.bs,.bsx"
+        val roots = doc.select(selector).ifEmpty { doc.select(fallbackSelector) }
+        // Some Donghive sections select a wrapper (for example .stylefiv), not
+        // individual cards. Expand wrappers into their actual cards so each
+        // CloudStream result receives its own title, URL and poster.
+        val selected = roots.flatMap { root ->
+            val isCard = root.tagName() == "article" || root.hasClass("bs") ||
+                root.hasClass("bsx") || root.hasClass("item") || root.hasClass("swiper-slide")
+            if (isCard) listOf(root) else {
+                val nested = root.select("article.bs,article,.bs,.bsx,.item,.swiper-slide")
+                if (nested.isEmpty()) listOf(root) else nested
+            }
+        }.distinct()
         for (item in selected) {
             val anchor = item.selectFirst(".bsx > a[href],a[href]") ?: continue
             val url = abs(anchor.attr("href"), base) ?: continue
@@ -206,10 +219,14 @@ class DonghiveProvider : MainAPI() {
     }
 
     private fun sectionForHeading(doc: Document, headingText: String): Element? {
-        val heading = doc.select("h2,h3,h4").firstOrNull {
+        val heading = doc.select("h1,h2,h3,h4").firstOrNull {
             normalizeTitle(it.text()).equals(headingText, ignoreCase = true)
         } ?: return null
-        return (listOf(heading) + heading.parents()).firstOrNull { it.hasClass("bixbox") }
+        val ancestors = listOf(heading) + heading.parents()
+        return ancestors.firstOrNull { it.hasClass("bixbox") }
+            ?: ancestors.firstOrNull {
+                it.select("article.bs,article,.bs,.bsx,.item,.swiper-slide").isNotEmpty()
+            }
             ?: heading.parent()
     }
 
@@ -222,13 +239,28 @@ class DonghiveProvider : MainAPI() {
         } else if (page > 1) "$mainUrl/page/$page/" else "$mainUrl/"
         val doc = app.get(url, headers = headers, timeout = 15).document
         val items = when (request.data) {
-            "related" -> sectionForHeading(doc, "Related Episodes")?.let {
-                parseItems(it, ".stylefiv", url, episodesOnly = true)
+            "popular" -> sectionForHeading(doc, "Popular Today")?.let {
+                parseItems(it, ".listupd,.stylefiv,.swiper-wrapper", url, episodesOnly = true)
             }.orEmpty()
-            "recommended" -> sectionForHeading(doc, "Recommended Series")?.let {
-                parseItems(it, "article.bs", url, episodesOnly = false)
+            "latest" -> sectionForHeading(doc, "Latest Release")?.let {
+                parseItems(it, ".listupd,.stylefiv,.swiper-wrapper", url, episodesOnly = true)
             }.orEmpty()
-            "catalogue" -> parseItems(doc, "article.bs", url, episodesOnly = false)
+            "recommendation" -> sectionForHeading(doc, "Recommendation")?.let {
+                parseItems(it, ".listupd,.stylefiv,.swiper-wrapper", url, episodesOnly = false)
+            }.orEmpty()
+            "new" -> sectionForHeading(doc, "Donghua Baru")?.let {
+                parseItems(it, ".listupd,.stylefiv,.swiper-wrapper", url, episodesOnly = true)
+            }.orEmpty()
+            "trending" -> sectionForHeading(doc, "Donghua Populer")?.let {
+                parseItems(it, ".listupd,.stylefiv,.swiper-wrapper", url, episodesOnly = false)
+            }.orEmpty()
+            "catalogue" -> {
+                val parsed = parseItems(doc, ".listupd article.bs,.listupd .bs,.listupd .bsx,article.bs", url, episodesOnly = false)
+                if (parsed.isNotEmpty()) parsed else parseListModeItems(
+                    app.get("$mainUrl/anime/list-mode/", headers = headers, timeout = 15).document,
+                    "$mainUrl/anime/list-mode/"
+                )
+            }
             else -> emptyList()
         }
         val hasNext = doc.selectFirst("a.next,a[rel=next],.pagination a.next") != null ||
