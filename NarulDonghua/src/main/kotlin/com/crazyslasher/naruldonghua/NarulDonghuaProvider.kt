@@ -94,9 +94,15 @@ class NarulDonghuaProvider : MainAPI() {
  override var sequentialMainPageScrollDelay = 100L
  override val supportedTypes=setOf(TvType.Anime,TvType.OVA,TvType.Movie)
  override val mainPage=mainPageOf(
-        "" to "Latest Release",
-        "anime/?status=&type=&order=update" to "Latest",
-        "anime/?status=completed&type=&order=update" to "Completed"
+        "popular-today" to "Popular Today",
+        "latest-release" to "Latest Release",
+        "comic" to "Comic",
+        "recommendation" to "Recommendation",
+        "popular-donghua-weekly" to "Popular Donghua Weekly",
+        "popular-donghua-monthly" to "Popular Donghua Monthly",
+        "popular-donghua-alltime" to "Popular Donghua All-Time",
+        "anime/?status=&type=&order=update" to "Latest Catalogue",
+        "anime/?status=completed&type=&order=update" to "Completed Catalogue"
  )
  private fun abs(raw:String,base:String=mainUrl):String? {
   val v=raw.trim().replace("&amp;","&")
@@ -135,9 +141,40 @@ class NarulDonghuaProvider : MainAPI() {
   }
   return out.values.toList()
  }
+ private fun rankingCards(doc:org.jsoup.nodes.Document,base:String,range:String):List<SearchResponse>{
+  val out=linkedMapOf<String,SearchResponse>()
+  for(card in doc.select("#wpop-items .wpop-$range li")){
+   val a=card.selectFirst("a[href*='/anime/'],a[href*='/donghua/'],a[href]")?:continue
+   val u=abs(a.attr("href"),base)?:continue
+   val raw=title(card).ifBlank { a.attr("title").ifBlank { a.text().trim() } }
+   val clean=cleanSeriesTitle(raw)
+   if(clean.isBlank()||clean.length>180)continue
+   out.putIfAbsent(u,newAnimeSearchResponse(clean,u){
+    posterUrl=poster(card,base)
+    addDubStatus(dubExist=false,subExist=true)
+   })
+  }
+  return out.values.toList()
+ }
  override suspend fun getMainPage(page:Int,request:MainPageRequest):HomePageResponse{
   val p=request.data.trim('/')
+  val homeHeading=when(p){
+   "popular-today"->"Popular Today"
+   "latest-release"->"Latest Release"
+   "comic"->"Comic"
+   "recommendation"->"Recommendation"
+   "popular-donghua-weekly","popular-donghua-monthly","popular-donghua-alltime"->"Popular Donghua"
+   else->null
+  }
+  val range=when(p){
+   "popular-donghua-weekly"->"weekly"
+   "popular-donghua-monthly"->"monthly"
+   "popular-donghua-alltime"->"alltime"
+   else->null
+  }
+  if(homeHeading!=null&&page>1)return newHomePageResponse(request.name,emptyList(),false)
   val u=when {
+   homeHeading!=null->"$mainUrl/"
    page<=1&&p.isBlank()->"$mainUrl/"
    page<=1->"$mainUrl/$p"
    p.isBlank()->"$mainUrl/anime/?order=update&status=&type=&page=$page"
@@ -145,13 +182,17 @@ class NarulDonghuaProvider : MainAPI() {
    else->"$mainUrl/$p/page/$page/"
   }
   val d=app.get(u,referer=mainUrl).document
-  // The homepage contains distinct Popular Today and Latest Release blocks.
-  // Keep this CloudStream row scoped to the site's actual Latest Release block.
-  val latestSection=if(p.isBlank()&&page<=1) d.select("div.bixbox").firstOrNull { box ->
-   box.selectFirst("h2,h3")?.text()?.contains("Latest Release",true)==true
-  } else null
-  val items=latestSection?.let { cards(it.toString(),u) } ?: cards(d.toString(),u)
-  return newHomePageResponse(request.name,items,d.selectFirst("a.next,a[rel=next]")!=null)
+  val items=if(homeHeading!=null){
+   if(range!=null) rankingCards(d,u,range)
+   else {
+    val section=d.select("div.bixbox,div.section").firstOrNull { box ->
+     box.selectFirst("h2,h3")?.text()?.contains(homeHeading,true)==true
+    }
+    section?.let { cards(it.toString(),u) }.orEmpty()
+   }
+  } else cards(d.toString(),u)
+  val hasNext=homeHeading==null&&d.selectFirst("a.next,a[rel=next]")!=null
+  return newHomePageResponse(request.name,items,hasNext)
  }
  override suspend fun search(query:String):List<SearchResponse>{
   if(query.isBlank())return emptyList(); val q=URLEncoder.encode(query.trim(),"UTF-8")
