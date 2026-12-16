@@ -528,7 +528,7 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertIn('findString(getResult, "sd_hash", "sdHash")', source)
         self.assertIn("catch (cancelled: CancellationException)", source)
         self.assertIn('val getResult = sdkCall("get", getParams)', source)
-        self.assertIn('val metadata = sdkCall("resolve", JSONObject().put("uri", claimUri))', source)
+        self.assertIn('val metadata = sdkCall("resolve", JSONObject().put("urls", JSONArray().put(claimUri)))', source)
         self.assertNotIn("/api/v4/streams/free/", source)
 
     def test_preserves_signed_odysee_embed_parameters(self):
