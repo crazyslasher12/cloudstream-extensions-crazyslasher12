@@ -678,5 +678,27 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertEqual(found, set())
 
 
+    def test_wordpress_homepage_rows_match_live_anime4i_and_chineseanime_sections(self):
+        root = pathlib.Path(__file__).parents[2]
+        anime4i = (root / "Anime4i/src/main/kotlin/com/crazyslasher/anime4i/Anime4iProvider.kt").read_text(encoding="utf-8")
+        for value in ('"recommendation"', '"new-series"', '"trending-weekly"', '"trending-monthly"', '"trending-alltime"'):
+            self.assertIn(value, anime4i)
+        self.assertIn('#wpop-items .wpop-$range li', anime4i)
+        self.assertIn('MainPageData("Popular Today", "popular", false)', anime4i)
+
+        chinese = (root / "ChineseAnime/src/main/kotlin/com/crazyslasher/chineseanime/ChineseAnimeProvider.kt").read_text(encoding="utf-8")
+        for value in ('"popular-today"', '"recommendation"', '"new-series"'):
+            self.assertIn(value, chinese)
+        self.assertIn('private fun Element.homeSectionResults()', chinese)
+        self.assertIn('select(".listupd > article, .serieslist li")', chinese)
+
+    def test_lmanime_homepage_rows_include_completed_and_recommendation(self):
+        root = pathlib.Path(__file__).parents[2]
+        source = (root / "LMAnime/src/main/kotlin/com/crazyslasher/lmanime/LMANIMEProvider.kt").read_text(encoding="utf-8")
+        self.assertIn('MainPageData("Completed Series", "completed-home", false)', source)
+        self.assertIn('MainPageData("Recommendation", "recommendation", false)', source)
+        self.assertIn('"completed-home" -> "Completed Series"', source)
+
+
 if __name__ == "__main__":
     unittest.main()
