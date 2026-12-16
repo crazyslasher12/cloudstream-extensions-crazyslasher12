@@ -29,8 +29,11 @@ class ChineseAnimeProvider : MainAPI() {
     override val supportedTypes = setOf(TvType.Anime, TvType.AnimeMovie)
 
     override val mainPage = listOf(
+        MainPageData("Popular Today", "popular-today", false),
         MainPageData("Latest Release", "latest", false),
-        MainPageData("Popular", "anime/?status=&type=&order=popular", false),
+        MainPageData("Recommendation", "recommendation", false),
+        MainPageData("New Series", "new-series", false),
+        MainPageData("Popular Catalogue", "anime/?status=&type=&order=popular", false),
         MainPageData("Ongoing", "ongoing/", false),
         MainPageData("Completed Series", "anime/?status=completed&type=&order=update", false),
         MainPageData("Upcoming", "upcoming/", false),
@@ -50,12 +53,14 @@ class ChineseAnimeProvider : MainAPI() {
     private fun Element.toResult(): SearchResponse? {
         if (isCommunityElement()) return null
         val anchor = if (tagName() == "a") this
-            else selectFirst("a.tip, a[itemprop=url], a[href]") ?: return null
-        val href = fixUrlNull(anchor.attr("href")) ?: return null
+            else selectFirst(".leftseries h4 a[href], h4 a[href], a.tip, a[itemprop=url], a[title][href], a[href]") ?: return null
         val titleBlock = anchor.selectFirst("div.tt, div.ttl, .tt")
         val title = titleBlock?.let { block ->
             block.ownText().trim().ifBlank { block.text().trim() }
         } ?: anchor.attr("title").ifBlank { anchor.attr("oldtitle") }
+            .ifBlank { anchor.text().trim() }
+            .ifBlank { selectFirst("img")?.let { it.attr("alt").ifBlank { it.attr("title") } }.orEmpty() }
+        val href = fixUrlNull(anchor.attr("href")) ?: return null
         val cleanTitle = title.replace(Regex("(?i)\\s+Episode\\s+\\d+.*$"), "").trim()
         if (cleanTitle.isBlank()) return null
 
@@ -87,9 +92,22 @@ class ChineseAnimeProvider : MainAPI() {
         return cards.mapNotNull { it.toResult() }.distinctBy { it.url }
     }
 
+    private fun Element.homeSectionResults(): List<SearchResponse> {
+        val cards = select(".listupd > article, .listupd article.bs, .listupd .bsx, .serieslist li")
+        return cards.mapNotNull { it.toResult() }
+    }
+
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
-        val target = when (request.data) {
-            "latest" -> if (page == 1) "$mainUrl/" else "$mainUrl/anime/?order=update&status=&type=&page=$page"
+        val homeHeading = when (request.data) {
+            "latest" -> "Latest Release"
+            "popular-today" -> "Popular Today"
+            "recommendation" -> "Recommendation"
+            "new-series" -> "New Series"
+            else -> null
+        }
+        val target = when {
+            homeHeading != null && page == 1 -> "$mainUrl/"
+            request.data == "latest" -> "$mainUrl/anime/?order=update&status=&type=&page=$page"
             else -> {
                 val path = request.data.trimStart('/')
                 if (path.contains("?")) {
@@ -101,22 +119,12 @@ class ChineseAnimeProvider : MainAPI() {
         }
         val document = app.get(target, referer = mainUrl).document
 
-        if (request.data == "latest" && page == 1) {
-            // The homepage contains separate Popular Today, Latest Release and
-            // Recommendation sections. This row must mirror Latest Release only.
-            val section = document.select("div.bixbox").firstOrNull { box ->
-                box.selectFirst("h2, h3")?.text()?.contains("Latest Release", true) == true
+        if (homeHeading != null && page == 1) {
+            val section = document.select("div.bixbox, div.section").firstOrNull { box ->
+                box.selectFirst("h2, h3")?.text()?.contains(homeHeading, true) == true
             }
-            if (section != null) {
-                val items = section.toResults()
-                if (items.isNotEmpty()) {
-                    return newHomePageResponse(
-                        request.name,
-                        items,
-                        hasNext = document.selectFirst("a.next, a[rel=next]") != null
-                    )
-                }
-            }
+            val items = section?.homeSectionResults().orEmpty()
+            return newHomePageResponse(request.name, items, hasNext = false)
         }
 
         val items = document.toResults()
