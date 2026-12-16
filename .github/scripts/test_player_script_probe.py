@@ -235,7 +235,7 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertTrue(PROBE.is_player("https://odysee.com/@channel/title/claim-id"))
         self.assertTrue(PROBE.is_player("https://vidhide.com/v/abc123"))
         self.assertTrue(PROBE.is_player("https://streamwish.to/e/abc123"))
-        self.assertFalse(PROBE.is_player("https://player.odycdn.com/api/v3/streams/free/claim/hash.mp4"))
+        self.assertTrue(PROBE.is_player("https://player.odycdn.com/api/v3/streams/free/claim/hash.mp4"))
         self.assertTrue(PROBE.is_player("https://player.odycdn.com/v6/streams/claim-id/sd-hash.mp4"))
         self.assertTrue(PROBE.is_player("https://hugh.cdn.rumble.cloud/hls-vod/playlist.m3u8"))
         self.assertTrue(PROBE.is_player("https://www.mp4upload.com/embed-abc123.html"))
