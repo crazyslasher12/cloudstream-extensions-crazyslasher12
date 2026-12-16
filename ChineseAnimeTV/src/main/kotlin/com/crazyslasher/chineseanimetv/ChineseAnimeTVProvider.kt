@@ -40,6 +40,8 @@ class ChineseAnimeTVProvider : MainAPI() {
         "popular-series" to "Popular Series",
         "recently-added" to "Recently Added Donghua",
         "most-watched" to "Most Watched Chinese Anime",
+        "recently-added-hindi-stories" to "Recently Added Hindi Stories",
+        "completed-chinese-drama" to "Completed Chinese Drama",
         "all-donghua" to "All Donghua"
  )
  private fun abs(raw:String,base:String=mainUrl):String? {
@@ -202,6 +204,8 @@ class ChineseAnimeTVProvider : MainAPI() {
    "popular-series" -> sectionCards(homeHtml.ifBlank { getCachedHomeHtml() },homeUrl,"Popular Series")
    "recently-added" -> sectionCards(homeHtml.ifBlank { getCachedHomeHtml() },homeUrl,"Recently Added Donghua")
    "most-watched" -> sectionCards(homeHtml.ifBlank { getCachedHomeHtml() },homeUrl,"Most Watched Chinese Anime")
+   "recently-added-hindi-stories" -> sectionCards(homeHtml.ifBlank { getCachedHomeHtml() },homeUrl,"Recently Added Hindi Stories")
+   "completed-chinese-drama" -> sectionCards(homeHtml.ifBlank { getCachedHomeHtml() },homeUrl,"Completed Chinese Drama")
    "all-donghua" -> {
     val catalogueUrl="$mainUrl/anime-list"
     catalogueSearch(app.get(catalogueUrl,referer=mainUrl).text,catalogueUrl,"")
