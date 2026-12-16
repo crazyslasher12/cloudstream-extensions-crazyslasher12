@@ -808,10 +808,7 @@ class PlayerScriptProbeTests(unittest.TestCase):
             {"label": "中文", "tag": "button",
              "attrs": {"data-src": "https://other-host.example/embed/episode"}},
         ]
-        english = [
-            item for item in controls
-            if PROBE.re.search(r"(?i)(?:^|[\\s|_/-])(?:english|eng|en)(?:$|[\\s|_/-])", item["label"])
-        ]
+        english = [item for item in controls if PROBE.is_english_control_label(item["label"])]
         self.assertEqual([item["label"] for item in english], ["English Subtitles"])
         self.assertFalse(PROBE.is_english_control_label("Entertainment"))
         self.assertIn(
