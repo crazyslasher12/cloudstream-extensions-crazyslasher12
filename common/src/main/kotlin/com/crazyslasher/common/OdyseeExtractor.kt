@@ -108,6 +108,31 @@ class OdyseeExtractor(
         return null
     }
 
+    private suspend fun embedContentUrl(url: String): String? {
+        // Odysee's signed embed publishes the actual progressive MP4 in its
+        // VideoObject JSON-LD. Prefer this exact URL, including claim/stream IDs.
+        val html = try {
+            app.get(url, headers = mapOf(
+                "User-Agent" to userAgent,
+                "Accept" to "text/html,application/xhtml+xml,*/*"
+            ), referer = "https://odysee.com/", timeout = 15).text
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return null
+        }
+        val normalized = html.replace("\\\\/", "/")
+            .replace("\\\\u0026", "&")
+            .replace("&amp;", "&")
+        val raw = Regex("""(?is)["']contentUrl["']\\s*:\\s*["']([^"']+)["']""")
+            .find(normalized)?.groupValues?.getOrNull(1)
+            ?: Regex("""https?://player\\.odycdn\\.com/api/v3/streams/free/[^\\s"'<>]+""", RegexOption.IGNORE_CASE)
+                .find(normalized)?.value
+        return raw?.let { org.jsoup.parser.Parser.unescapeEntities(it, false) }
+            ?.replace("\\\\/", "/")?.replace("\\\\u0026", "&")
+            ?.let(::validUrl)
+    }
+
     private fun validUrl(value: String?): String? {
         if (value.isNullOrBlank() || value == "null") return null
         return value.takeIf {
@@ -137,16 +162,20 @@ class OdyseeExtractor(
             parsed.second[key]?.takeIf { it.isNotBlank() }?.let { getParams.put(key, it) }
         }
 
-        // "get" normally contains the playable URL already; resolve is only
-        // needed as a fallback for claims that omit their CDN identifiers.
+        // Try the exact progressive stream published by Odysee's signed embed.
+        // This is the live site's /api/v3/streams/free/ route; do not discard it.
+        val embedStream = embedContentUrl(url)
         val getResult = sdkCall("get", getParams)
-        val sdkStream = validUrl(findString(getResult, "streaming_url", "streamingUrl", "media_url", "mediaUrl"))
+        val sdkStream = validUrl(findString(
+            getResult, "streaming_url", "streamingUrl", "media_url", "mediaUrl", "content_url", "contentUrl"
+        ))
         val getClaimId = findString(getResult, "claim_id", "claimId")
             ?: Regex(""":([a-f0-9]{20,})$""", RegexOption.IGNORE_CASE).find(claimPath)?.groupValues?.getOrNull(1)
         val getSdHash = findString(getResult, "sd_hash", "sdHash")
-        if (sdkStream != null) {
-            val pageReferer = referer?.takeIf { it.isNotBlank() } ?: "https://odysee.com/"
-            callback(newExtractorLink(name, "Odysee", sdkStream, if (sdkStream.contains(".m3u8", true)) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO) {
+        val directStream = embedStream ?: sdkStream
+        if (directStream != null) {
+            val pageReferer = url.takeIf { it.isNotBlank() } ?: "https://odysee.com/"
+            callback(newExtractorLink(name, "Odysee", directStream, if (directStream.contains(".m3u8", true)) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO) {
                 this.referer = pageReferer
                 headers = mapOf("Referer" to pageReferer, "Origin" to "https://odysee.com", "User-Agent" to userAgent, "Accept" to "*/*")
                 quality = Qualities.Unknown.value
@@ -161,14 +190,14 @@ class OdyseeExtractor(
         val claimId = getClaimId ?: findString(metadata, "claim_id", "claimId")
         val sdHash = getSdHash ?: findString(metadata, "sd_hash", "sdHash")
 
-        // The legacy /api/v3/streams/free URL is a throttled/401 decoy.
-        // The public playable endpoint is /v6/streams/{claim_id}/{sd_hash}.mp4.
+        // Keep v6 as a final fallback when neither the signed embed nor SDK
+        // returns a direct content URL.
         val cdnStream = if (!claimId.isNullOrBlank() && !sdHash.isNullOrBlank()) {
             "https://player.odycdn.com/v6/streams/${encodeSegment(claimId)}/${encodeSegment(sdHash)}.mp4"
         } else null
         val stream = sdkStream ?: validUrl(cdnStream) ?: return
         val type = if (stream.contains(".m3u8", true)) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
-        val pageReferer = referer?.takeIf { it.isNotBlank() } ?: "https://odysee.com/"
+        val pageReferer = url.takeIf { it.isNotBlank() } ?: "https://odysee.com/"
         callback(newExtractorLink(name, "Odysee", stream, type) {
             this.referer = pageReferer
             headers = mapOf(
