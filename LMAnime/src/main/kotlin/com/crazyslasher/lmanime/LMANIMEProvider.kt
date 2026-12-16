@@ -29,9 +29,11 @@ class LMANIMEProvider : MainAPI() {
 
     override val mainPage = listOf(
         MainPageData("Latest Release", "latest", false),
-        MainPageData("Popular", "anime/?status=&type=&order=popular", false),
+        MainPageData("Completed Series", "completed-home", false),
+        MainPageData("Recommendation", "recommendation", false),
+        MainPageData("Popular Catalogue", "anime/?status=&type=&order=popular", false),
         MainPageData("Ongoing", "ongoing/", false),
-        MainPageData("Completed Series", "anime/?status=completed&type=&order=update", false),
+        MainPageData("Completed Catalogue", "anime/?status=completed&type=&order=update", false),
         MainPageData("Upcoming", "upcoming/", false),
         MainPageData("Schedule", "schedule/", false),
         MainPageData("Anime List", "anime-list/", false)
@@ -81,8 +83,15 @@ class LMANIMEProvider : MainAPI() {
     }
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
-        val target = when (request.data) {
-            "latest" -> if (page == 1) "$mainUrl/" else "$mainUrl/anime/?order=update&status=&type=&page=$page"
+        val homeHeading = when (request.data) {
+            "latest" -> "Latest Release"
+            "completed-home" -> "Completed Series"
+            "recommendation" -> "Recommendation"
+            else -> null
+        }
+        val target = when {
+            homeHeading != null && page == 1 -> "$mainUrl/"
+            request.data == "latest" -> "$mainUrl/anime/?order=update&status=&type=&page=$page"
             else -> {
                 val path = request.data.trimStart('/')
                 if (path.contains("?")) {
@@ -94,22 +103,12 @@ class LMANIMEProvider : MainAPI() {
         }
         val document = app.get(target, referer = mainUrl).document
 
-        if (request.data == "latest" && page == 1) {
-            // The homepage contains separate Popular Today, Latest Release and
-            // Recommendation sections. This row must mirror Latest Release only.
+        if (homeHeading != null && page == 1) {
             val section = document.select("div.bixbox").firstOrNull { box ->
-                box.selectFirst("h2, h3")?.text()?.contains("Latest Release", true) == true
+                box.selectFirst("h2, h3")?.text()?.contains(homeHeading, true) == true
             }
-            if (section != null) {
-                val items = section.toResults()
-                if (items.isNotEmpty()) {
-                    return newHomePageResponse(
-                        request.name,
-                        items,
-                        hasNext = document.selectFirst("a.next, a[rel=next]") != null
-                    )
-                }
-            }
+            val items = section?.toResults().orEmpty()
+            return newHomePageResponse(request.name, items, hasNext = false)
         }
 
         val items = document.toResults()
