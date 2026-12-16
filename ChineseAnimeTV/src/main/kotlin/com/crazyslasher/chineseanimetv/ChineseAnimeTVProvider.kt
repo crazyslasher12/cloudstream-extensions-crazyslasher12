@@ -34,6 +34,7 @@ class ChineseAnimeTVProvider : MainAPI() {
  override var sequentialMainPageScrollDelay = 100L
  override val supportedTypes=setOf(TvType.Anime,TvType.OVA,TvType.Movie)
  override val mainPage=mainPageOf(
+        "featured" to "Featured Series",
         "latest-episodes" to "Latest Episodes",
         "popular-week" to "Popular This Week",
         "popular-series" to "Popular Series",
@@ -122,6 +123,21 @@ class ChineseAnimeTVProvider : MainAPI() {
   }
   return null
  }
+ private fun featuredCards(html:String,page:String):List<SearchResponse>{
+  val d=org.jsoup.Jsoup.parse(html,page)
+  val out=linkedMapOf<String,SearchResponse>()
+  for(card in d.select(".hero__content")){
+   val a=card.selectFirst("a[href*='/anime/'],a[href*='/watch/']")?:continue
+   val u=seriesUrl(a.attr("href"),page)?:continue
+   val t=title(card).ifBlank { cleanTitle(a.attr("title").ifBlank { a.text().trim() }) }
+   if(t.isBlank()||t.length>180) continue
+   out.putIfAbsent(u.lowercase(),newAnimeSearchResponse(t,u){
+    posterUrl=poster(card,page)
+    addDubStatus(dubExist=false,subExist=true)
+   })
+  }
+  return out.values.toList()
+ }
  private fun sectionCards(html:String,page:String,sectionTitle:String):List<SearchResponse>{
   val d=org.jsoup.Jsoup.parse(html,page)
   val heading=d.select("h1,h2,h3,h4,.section-title,.widget-title").firstOrNull {
@@ -175,6 +191,7 @@ class ChineseAnimeTVProvider : MainAPI() {
   val homeUrl="$mainUrl/"
   val homeHtml=if(request.data=="all-donghua") "" else getCachedHomeHtml()
   val results=when(request.data){
+   "featured" -> featuredCards(homeHtml,homeUrl)
    "latest-episodes" -> sectionCards(homeHtml,homeUrl,"Latest Episodes")
    // Reuse the same cached homepage response for each row. CloudStream requests
    // each MainPageRequest independently, so fetching the homepage again here caused
