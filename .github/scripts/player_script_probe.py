@@ -91,6 +91,28 @@ def has_dead_player_message(html):
     ))
 
 
+def classify_http_probe(status):
+    """Describe a probe response without confusing access blocks with dead player routes."""
+    if status is None:
+        return "not_checked"
+    if status in (200, 206):
+        return "reachable"
+    if status == 400:
+        return "request_rejected_or_signed_url"
+    if status in (401, 403):
+        return "access_restricted_from_probe"
+    if status == 404:
+        return "not_found_at_probe_url"
+    if status == 429:
+        return "rate_limited"
+    if status == 0:
+        return "network_inconclusive"
+    if 500 <= status <= 599:
+        return "upstream_error"
+    if 300 <= status <= 399:
+        return "redirect"
+    return "http_status_" + str(status)
+
 def should_probe_ajax_endpoint(url):
     parsed = urlsplit(url)
     return not (
@@ -195,11 +217,16 @@ def get(url, referer=None):
                         "type": response.headers.get("Content-Type", ""), "body": body, "error": ""}
         except HTTPError as exc:
             last_error = str(exc)
-            if attempt == 0 and exc.code in (429, 500, 502, 503, 504):
-                retry_after = exc.headers.get("Retry-After", "")
-                wait = min(max(int(retry_after), 1), 3) if retry_after.isdigit() else 1.2
-                time.sleep(wait)
+            if attempt == 0 and exc.code in (500, 502, 503, 504):
+                time.sleep(1.2)
                 continue
+            if attempt == 0 and exc.code == 429:
+                # Respect a short Retry-After only. Do not hammer a rate-limited
+                # source or substitute a different route; retain the observed route.
+                retry_after = exc.headers.get("Retry-After", "")
+                if retry_after.isdigit() and 0 < int(retry_after) <= 8:
+                    time.sleep(int(retry_after))
+                    continue
             body = exc.read(500_000).decode("utf-8", "replace")
             return {"status": exc.code, "url": exc.geturl(),
                     "type": exc.headers.get("Content-Type", ""), "body": body, "error": last_error}
@@ -834,6 +861,7 @@ def inspect(name, page_url):
     page = load_sample_page(name, page_url)
     result = {
         "provider": name, "page_status": page["status"], "page_final_url": page["url"],
+        "page_assessment": classify_http_probe(page["status"]),
         "page_cached": page.get("cached", False),
         "external_scripts_checked": 0, "static_ajax_endpoints_checked": 0,
         "candidate_players": [], "player_probes": [], "nested_player_candidates": [], "xianxia_config_results": [], "warnings": [],
@@ -1040,7 +1068,9 @@ def inspect(name, page_url):
         )
         probe_result = {"url": candidate, "host": host(candidate),
                         "kind": "signed_media" if signed_media else "direct_media" if direct_media else "player",
-                        "http_status": response["status"], "content_type": response["type"],
+                        "http_status": response["status"],
+                        "probe_assessment": classify_http_probe(response["status"]),
+                        "content_type": response["type"],
                         "dead_player_message": False}
         if media_probe is not None:
             probe_result["direct_media_probe"] = media_probe
