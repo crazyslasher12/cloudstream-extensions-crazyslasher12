@@ -66,7 +66,10 @@ class ChineseAnimeProvider : MainAPI() {
         if (cleanTitle.isBlank()) return null
 
         val badge = anchor.selectFirst("span.epx")?.text()?.trim()
+        val isEpisodeBadge = Regex("""(?i)^(?:(?:episode|ep\\.?)\\s*)?#?\\s*\\d+(?:\\.\\d+)?(?:\\s+.*)?$""")
+            .matches(badge.orEmpty())
         val displayTitle = if (!badge.isNullOrBlank() &&
+            !isEpisodeBadge &&
             !badge.equals("Ongoing", true) &&
             !badge.equals("Completed", true) &&
             !cleanTitle.contains(badge, true)
