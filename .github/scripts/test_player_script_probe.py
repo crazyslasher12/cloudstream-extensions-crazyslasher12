@@ -722,6 +722,10 @@ class PlayerScriptProbeTests(unittest.TestCase):
         root = pathlib.Path(__file__).parents[2]
         source = (root / "ChineseAnimeTV/src/main/kotlin/com/crazyslasher/chineseanimetv/ChineseAnimeTVProvider.kt").read_text(encoding="utf-8")
         self.assertIn('"featured" to "Featured Series"', source)
+        self.assertIn('"recently-added-hindi-stories" to "Recently Added Hindi Stories"', source)
+        self.assertIn('"completed-chinese-drama" to "Completed Chinese Drama"', source)
+        self.assertIn('"recently-added-hindi-stories" -> sectionCards', source)
+        self.assertIn('"completed-chinese-drama" -> sectionCards', source)
         self.assertIn('private fun featuredCards(html:String,page:String)', source)
         self.assertIn('d.select(".hero__content")', source)
 
