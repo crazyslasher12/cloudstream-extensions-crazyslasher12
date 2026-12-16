@@ -100,11 +100,12 @@ class DonghuaWorldProvider : MainAPI() {
   (listOf(e)+e.select("[style],[data-bg],[data-bg-src],[data-background-image]")).forEach { node ->
    listOf("data-bg","data-bg-src","data-background-image","data-image","data-image-src","style").forEach { key ->
     val raw=node.attr(key).trim()
-    if(raw.isBlank()) return@forEach
-    val cssUrl=Regex("""(?i)url\(\s*['"]?([^'")]+)['"]?\s*\)""")
-     .find(raw)?.groupValues?.getOrNull(1)
-    if(cssUrl!=null) candidates.add(cssUrl)
-    else if(key!="style") candidates.add(raw)
+    if(raw.isNotBlank()) {
+     val cssUrl=Regex("""(?i)url\(\s*['"]?([^'")]+)['"]?\s*\)""")
+      .find(raw)?.groupValues?.getOrNull(1)
+     if(cssUrl!=null) candidates.add(cssUrl)
+     else if(key!="style") candidates.add(raw)
+    }
    }
   }
   return candidates.firstNotNullOfOrNull { abs(it,b) }
