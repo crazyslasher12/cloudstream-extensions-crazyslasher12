@@ -485,6 +485,8 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertIn("com.crazyslasher.common.OdyseeExtractor(mainUrl).getUrl(", extractor)
         self.assertIn('candidate.contains("odysee.com",true)', provider)
         self.assertIn('candidate.contains("lbry.tv",true)', provider)
+        self.assertIn("val extractorUrl=candidate", provider)
+        self.assertNotIn('candidate.replace(Regex("""(?i)/(?:\\$|%24)/embed/""")', provider)
 
     def test_narul_registers_local_abyssplayer_resolver(self):
         root = pathlib.Path(__file__).parents[2]
@@ -518,13 +520,17 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertIn('Regex("""(?i)\\b(2160|1440|1080|720|480|360|240)p\\b""")', extractor)
         self.assertIn("parsed.userInfo != null || parsed.host.isNullOrBlank()", extractor)
 
-    def test_common_odysee_resolver_uses_sdk_claim_syntax_and_playable_v6_stream(self):
+    def test_common_odysee_resolver_tries_signed_embed_v3_before_sdk_and_v6(self):
         root = pathlib.Path(__file__).parents[2]
         source = (root / "common/src/main/kotlin/com/crazyslasher/common/OdyseeExtractor.kt").read_text(encoding="utf-8")
         self.assertIn("private fun toSdkClaimPath", source)
         self.assertIn("segment.replace(':', '#')", source)
         self.assertIn('val claimUri = "lbry://" + toSdkClaimPath(claimPath)', source)
         self.assertIn("/v6/streams/", source)
+        self.assertIn("private suspend fun embedContentUrl", source)
+        self.assertIn("/api/v3/streams/free/", source)
+        self.assertIn("val embedStream = embedContentUrl(url)", source)
+        self.assertIn("val directStream = embedStream ?: sdkStream", source)
         self.assertIn('findString(getResult, "sd_hash", "sdHash")', source)
         self.assertIn("catch (cancelled: CancellationException)", source)
         self.assertIn('val getResult = sdkCall("get", getParams)', source)
