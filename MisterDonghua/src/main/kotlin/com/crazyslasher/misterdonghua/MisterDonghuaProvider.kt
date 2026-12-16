@@ -31,13 +31,23 @@ class MisterDonghuaProvider : MainAPI() {
     override var sequentialMainPageScrollDelay = 100L
     override val supportedTypes = setOf(TvType.Anime, TvType.AnimeMovie)
 
-    // These are the same catalogue sort modes exposed by Mister Donghua.
+    // Mirror the live homepage first; retain the site's sort routes below it.
     override val mainPage = listOf(
-        MainPageData("Latest Update", "anime/?order=update&status=&type=", false),
-        MainPageData("Latest Added", "anime/?order=added&status=&type=", false),
-        MainPageData("Popular", "anime/?order=popular&status=&type=", false),
-        MainPageData("Highest Rated", "anime/?order=rating&status=&type=", false),
-        MainPageData("Completed", "anime/?status=completed", false)
+        MainPageData("Popular Today", "home-popular", false),
+        MainPageData("Weekly Schedule", "home-schedule", false),
+        MainPageData("Latest Release", "home-latest", false),
+        MainPageData("Completed", "home-completed", false),
+        MainPageData("Recommendation", "home-recommendation", false),
+        MainPageData("Popular Animes Weekly", "home-popular-weekly", false),
+        MainPageData("Popular Animes Monthly", "home-popular-monthly", false),
+        MainPageData("Popular Animes All-Time", "home-popular-alltime", false),
+        MainPageData("New Anime", "home-new", false),
+        MainPageData("Recent Donghua", "home-recent", false),
+        MainPageData("Latest Update Catalogue", "anime/?order=update&status=&type=", false),
+        MainPageData("Latest Added Catalogue", "anime/?order=added&status=&type=", false),
+        MainPageData("Popular Catalogue", "anime/?order=popular&status=&type=", false),
+        MainPageData("Highest Rated Catalogue", "anime/?order=rating&status=&type=", false),
+        MainPageData("Completed Catalogue", "anime/?status=completed", false)
     )
 
     private fun Element.posterUrl(): String? {
@@ -51,34 +61,50 @@ class MisterDonghuaProvider : MainAPI() {
 
     private fun Element.toSearchResult(query: String? = null): SearchResponse? {
         if (isCommunityElement()) return null
-        val anchor = (selectFirst("a[href*='/anime/']") ?: selectFirst("a[href]"))?.takeUnless { it.isCommunityElement() } ?: return null
+        val anchor = (if (tagName() == "a") this else
+            selectFirst(".leftseries h4 a[href],h4 a[href],a[href*='/anime/'],a[href]"))
+            ?.takeUnless { it.isCommunityElement() } ?: return null
         val rawUrl = fixUrlNull(anchor.attr("href")) ?: return null
         val cleanUrl = rawUrl.substringBefore("?").substringBefore("#").trimEnd('/')
         val path = runCatching { java.net.URI(cleanUrl).path.orEmpty() }.getOrDefault("")
+        val rawSlug = path.substringAfterLast("/")
+        val numericEpisodePost = Regex("""(?i)-\d{1,4}-(?:mister-donghua|english-sub|multi-sub).*$""")
+            .containsMatchIn(rawSlug)
         val seriesUrl = when {
             path.contains("/anime/") -> cleanUrl
             Regex("""(?i)-episode-\d+""").containsMatchIn(path) -> {
-                val slug = path.substringAfterLast("/")
-                    .replace(Regex("""(?i)-episode-\d+.*$"""), "")
-                    .trim('/')
+                val slug = rawSlug.replace(Regex("""(?i)-episode-\d+.*$"""), "").trim('/')
+                if (slug.isBlank()) return null
+                "$mainUrl/anime/$slug"
+            }
+            numericEpisodePost -> {
+                val slug = rawSlug.replace(Regex("""(?i)-\d{1,4}-(?:mister-donghua|english-sub|multi-sub).*$"""), "").trim('/')
                 if (slug.isBlank()) return null
                 "$mainUrl/anime/$slug"
             }
             else -> {
-                val slug = path.substringAfterLast("/").trim('/')
+                val slug = rawSlug.trim('/')
                 if (slug.isBlank()) return null
                 "$mainUrl/anime/$slug"
             }
         }
 
-        val title = anchor.attr("title").ifBlank {
-            selectFirst(".tt h2, .tt, h2, h3")?.text().orEmpty()
+        val rawTitle = anchor.attr("title").ifBlank {
+            selectFirst(".tt h2, .tt, .leftseries h4, h2, h3, h4")?.text().orEmpty()
         }.ifBlank {
             selectFirst("img[alt]")?.attr("alt").orEmpty()
-        }.trim()
+        }.ifBlank { anchor.text() }.trim()
+        val title = rawTitle
+            .replace(Regex("""(?i)\s*(?:episode|ep\.?)\s*#?\s*\d+.*$"""), "")
+            .let { value ->
+                if (numericEpisodePost) value.replace(Regex("""(?i)\s+\d{1,4}\s+(?:english|multi|indonesian|sub).*$"""), "")
+                else value
+            }.trim()
         if (title.isBlank()) return null
+        val responseType = if (Regex("""(?i)\bmovie\b""").containsMatchIn(title) || path.contains("/movie/", true))
+            TvType.AnimeMovie else TvType.Anime
 
-        return newAnimeSearchResponse(title, "$seriesUrl/", TvType.Anime) {
+        return newAnimeSearchResponse(title, "$seriesUrl/", responseType) {
             posterUrl = this@toSearchResult.posterUrl()
             addDubStatus(dubExist = false, subExist = true)
         }
@@ -91,16 +117,41 @@ class MisterDonghuaProvider : MainAPI() {
             .mapNotNull { it.toSearchResult() }
             .distinctBy { it.url }
 
+    private fun homeSection(doc: org.jsoup.nodes.Document, heading: String): Element? =
+        doc.select(".bixbox,.section").firstOrNull {
+            it.selectFirst("h2,h3,h4")?.text()?.contains(heading, true) == true
+        }
+
+    private fun homeSectionCards(doc: org.jsoup.nodes.Document, heading: String, selector: String): List<SearchResponse> {
+        val section = homeSection(doc, heading) ?: return emptyList()
+        return section.select(selector).mapNotNull { it.toSearchResult() }.distinctBy { it.url }
+    }
+
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
-        val separator = if (request.data.contains("?")) "&" else "?"
-        val target = "$mainUrl/${request.data}$separator" + "page=$page"
-        val html = app.get(target, referer = mainUrl).text
-        val document = Jsoup.parse(html, target)
-        val results = parseCards(html)
+        val data = request.data
+        val home = data.startsWith("home-")
+        val target = if (home) "$mainUrl/" else {
+            val separator = if (data.contains("?")) "&" else "?"
+            "$mainUrl/$data$separator" + "page=$page"
+        }
+        val document = app.get(target, referer = mainUrl).document
+        val cards = when (data) {
+            "home-popular" -> homeSectionCards(document, "Popular Today", ".listupd .bsx")
+            "home-schedule" -> homeSectionCards(document, "Weekly Schedule", ".lucifer-sched-item")
+            "home-latest" -> homeSectionCards(document, "Latest Release", ".listupd .bsx")
+            "home-completed" -> homeSectionCards(document, "Completed", ".listupd .bsx")
+            "home-recommendation" -> homeSectionCards(document, "Recommendation", ".listupd .bsx")
+            "home-popular-weekly" -> homeSectionCards(document, "Popular Animes", "#wpop-items .wpop-weekly li")
+            "home-popular-monthly" -> homeSectionCards(document, "Popular Animes", "#wpop-items .wpop-monthly li")
+            "home-popular-alltime" -> homeSectionCards(document, "Popular Animes", "#wpop-items .wpop-alltime li")
+            "home-new" -> homeSectionCards(document, "NEW ANIME", ".serieslist li")
+            "home-recent" -> homeSectionCards(document, "Recent Donghua", "ul li")
+            else -> parseCards(document.toString())
+        }
         return newHomePageResponse(
             request.name,
-            results,
-            hasNext = document.selectFirst("a.next, a[rel=next]") != null
+            cards,
+            hasNext = !home && document.selectFirst("a.next, a[rel=next]") != null
         )
     }
 
