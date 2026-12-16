@@ -726,5 +726,42 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertIn('#wpop-items .wpop-alltime li', source)
         self.assertIn('.ongoingseries li', source)
 
+    def test_narul_homepage_sections_and_popular_ranking_tabs(self):
+        root = pathlib.Path(__file__).parents[2]
+        source = (root / "NarulDonghua/src/main/kotlin/com/crazyslasher/naruldonghua/NarulDonghuaProvider.kt").read_text(encoding="utf-8")
+        for key in ("popular-today", "latest-release", "comic", "recommendation",
+                    "popular-donghua-weekly", "popular-donghua-monthly", "popular-donghua-alltime"):
+            self.assertIn(key, source)
+        self.assertIn('#wpop-items .wpop-$range li', source)
+
+    def test_mydonghua_homepage_includes_completed_and_trending_widgets(self):
+        root = pathlib.Path(__file__).parents[2]
+        source = (root / "MyDonghua/src/main/kotlin/com/crazyslasher/mydonghua/MyDonghuaProvider.kt").read_text(encoding="utf-8")
+        for key in ("completed-series", "trending-series-weekly", "trending-series-monthly", "trending-series-alltime"):
+            self.assertIn(key, source)
+        self.assertIn("a[href*='/anime/']", source)
+        self.assertIn('#wpop-items .wpop-$range li', source)
+
+    def test_misterdonghua_homepage_rows_preserve_schedule_rankings_and_movie_type(self):
+        root = pathlib.Path(__file__).parents[2]
+        source = (root / "MisterDonghua/src/main/kotlin/com/crazyslasher/misterdonghua/MisterDonghuaProvider.kt").read_text(encoding="utf-8")
+        for key in ("home-popular", "home-schedule", "home-latest", "home-completed",
+                    "home-recommendation", "home-popular-weekly", "home-popular-monthly",
+                    "home-popular-alltime", "home-new", "home-recent"):
+            self.assertIn(key, source)
+        self.assertIn('TvType.AnimeMovie else TvType.Anime', source)
+        self.assertIn('numericEpisodePost', source)
+
+    def test_xiaobhai_homepage_scrapes_episode_sections_and_movie_rows(self):
+        root = pathlib.Path(__file__).parents[2]
+        source = (root / "XiaoBhai/src/main/kotlin/com/crazyslasher/xiaobhai/XiaoBhaiProvider.kt").read_text(encoding="utf-8")
+        for key in ("latest-release", "recommendation", "ongoing", "new-movie",
+                    "new-series", "trending-weekly", "trending-monthly", "trending-alltime"):
+            self.assertIn(key, source)
+        self.assertIn('headingText: String = "Latest Donghua"', source)
+        self.assertIn('parseLatestEpisodes(doc, pageUrl, "Latest Release")', source)
+        self.assertIn('TvType.AnimeMovie else TvType.Anime', source)
+        self.assertIn('recoverLatestEpisodePosters(doc, pageUrl, results)', source)
+
 if __name__ == "__main__":
     unittest.main()
