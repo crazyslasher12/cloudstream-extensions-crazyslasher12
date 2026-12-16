@@ -1086,15 +1086,28 @@ def inspect(name, page_url):
                 probe_result["odysee_metadata_status"] = metadata["status"]
                 try:
                     parsed = json.loads(metadata["body"])
-                    stream = odysee_embedded_content_url(response["body"]) or odysee_stream_url(parsed)
-                    probe_result["odysee_stream_available"] = bool(stream)
-                    if stream:
-                        probe_result["odysee_stream_host"] = host(stream)
-                        delivery = probe_media_range(stream, candidate)
-                        probe_result["odysee_stream_http_status"] = delivery["status"]
-                        probe_result["odysee_stream_content_type"] = delivery["content_type"]
-                        probe_result["odysee_stream_content_range"] = delivery["content_range"]
-                        probe_result["odysee_stream_accept_ranges"] = delivery["accept_ranges"]
+                    content_stream = odysee_embedded_content_url(response["body"])
+                    api_stream = odysee_stream_url(parsed)
+                    content_delivery = probe_media_range(content_stream, candidate) if content_stream else {}
+                    api_delivery = (
+                        probe_media_range(api_stream, candidate)
+                        if api_stream and api_stream != content_stream
+                        else content_delivery
+                    )
+                    probe_result["odysee_stream_available"] = bool(content_stream or api_stream)
+                    probe_result["odysee_content_url"] = content_stream
+                    probe_result["odysee_content_url_http_status"] = content_delivery.get("status")
+                    probe_result["odysee_api_stream_url"] = api_stream
+                    probe_result["odysee_api_stream_host"] = host(api_stream) if api_stream else ""
+                    probe_result["odysee_api_stream_http_status"] = api_delivery.get("status")
+                    preferred_stream = api_stream or content_stream
+                    preferred_delivery = api_delivery if api_stream else content_delivery
+                    if preferred_stream:
+                        probe_result["odysee_stream_host"] = host(preferred_stream)
+                        probe_result["odysee_stream_http_status"] = preferred_delivery.get("status")
+                        probe_result["odysee_stream_content_type"] = preferred_delivery.get("content_type")
+                        probe_result["odysee_stream_content_range"] = preferred_delivery.get("content_range")
+                        probe_result["odysee_stream_accept_ranges"] = preferred_delivery.get("accept_ranges")
                 except (ValueError, TypeError):
                     probe_result["odysee_stream_available"] = False
         if "rumble.com" in host(candidate):
