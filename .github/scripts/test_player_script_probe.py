@@ -800,5 +800,30 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertIn('TvType.AnimeMovie else TvType.Anime', source)
         self.assertIn('recoverLatestEpisodePosters(doc, pageUrl, results)', source)
 
+
+    def test_english_language_controls_are_reported_and_used_for_player_discovery(self):
+        controls = [
+            {"label": "English Subtitles", "tag": "button",
+             "attrs": {"data-src": "https://english-host.example/embed/episode"}},
+            {"label": "中文", "tag": "button",
+             "attrs": {"data-src": "https://other-host.example/embed/episode"}},
+        ]
+        english = [
+            item for item in controls
+            if PROBE.re.search(r"(?i)(?:^|[\\s|_/-])(?:english|eng|en)(?:$|[\\s|_/-])", item["label"])
+        ]
+        self.assertEqual([item["label"] for item in english], ["English Subtitles"])
+        self.assertIn(
+            "https://english-host.example/embed/episode",
+            PROBE.control_player_candidates(controls, "https://example.invalid/watch"),
+        )
+
+    def test_every_discovered_candidate_is_queued_for_probe_without_small_fixed_cap(self):
+        source = pathlib.Path(PROBE.__file__).read_text(encoding="utf-8")
+        self.assertIn("candidate_queue = sorted(candidates)", source)
+        self.assertIn("while candidate_queue:", source)
+        self.assertNotIn("sorted(candidates)[:8]", source)
+        self.assertNotIn("len(probed_candidates) < 12", source)
+
 if __name__ == "__main__":
     unittest.main()
