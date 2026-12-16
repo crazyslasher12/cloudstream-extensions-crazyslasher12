@@ -498,12 +498,27 @@ class DonghiveProvider : MainAPI() {
                     try {
                         val links = mutableListOf<ExtractorLink>()
                         val subtitles = mutableListOf<SubtitleFile>()
-                        val emitted = com.crazyslasher.common.CloudStreamLinkResolver.loadExtractorWithEmission(
-                            url = candidate,
-                            referer = page,
-                            subtitleCallback = { subtitles.add(it) },
-                            callback = { links.add(it) }
-                        )
+                        val candidateHost = runCatching { URI(candidate).host.orEmpty().lowercase() }.getOrDefault("")
+                        val emitted = if (candidateHost == "odysee.com" || candidateHost == "www.odysee.com" ||
+                            candidateHost == "lbry.tv" || candidateHost == "www.lbry.tv") {
+                            // MegaPlayer's Odysee option is a signed embed, not a
+                            // normal CloudStream-recognised extractor URL. Resolve it
+                            // with the same SDK/CDN path used by DonghuaWorld and keep
+                            // the signature query intact.
+                            com.crazyslasher.common.cancellableRunCatching {
+                                com.crazyslasher.common.OdyseeExtractor(
+                                    if (candidateHost.contains("lbry.tv")) "https://lbry.tv" else "https://odysee.com"
+                                ).getUrl(candidate, page, { subtitles.add(it) }) { links.add(it) }
+                            }
+                            links.isNotEmpty()
+                        } else {
+                            com.crazyslasher.common.CloudStreamLinkResolver.loadExtractorWithEmission(
+                                url = candidate,
+                                referer = page,
+                                subtitleCallback = { subtitles.add(it) },
+                                callback = { links.add(it) }
+                            )
+                        }
                         val labeledLinks = links.map { link ->
                             val displayLabel = if (siteLabel.isNullOrBlank()) null
                                 else if (siteLabel.equals(link.name, ignoreCase = true)) siteLabel
