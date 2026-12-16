@@ -690,14 +690,14 @@ def odysee_stream_url(payload):
 
 def odysee_embedded_content_url(body):
     """Extract the progressive media URL published by Odysee's embed JSON-LD."""
-    text = unescape((body or "").replace(r"\\/", "/").replace(r"\\u0026", "&"))
+    text = unescape((body or "").replace(r"\/", "/").replace(r"\u0026", "&"))
     match = re.search(
-        r"""(?is)["']contentUrl["']\\s*:\\s*["']([^"']+)["']""",
+        r"""(?is)["']contentUrl["']\s*:\s*["']([^"']+)["']""",
         text,
     )
     if not match:
         return ""
-    return unescape(match.group(1)).replace(r"\\/", "/").replace(r"\\u0026", "&")
+    return unescape(match.group(1)).replace(r"\/", "/").replace(r"\u0026", "&")
 
 
 def probe_media_range(url, referer):
