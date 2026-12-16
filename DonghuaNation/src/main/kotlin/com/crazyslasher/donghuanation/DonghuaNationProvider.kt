@@ -163,6 +163,8 @@ class DonghuaNationProvider : MainAPI() {
                 .ifBlank { anchor.text().trim() }
                 .replace(Regex("""(?i)^\s*(?:ONA|TV|Special|Movie)?\s*(?:Ep(?:isode)?\s*\d+)?\s*(?:4K|HD)?\s*"""), "")
                 .replace(Regex("""^\s*\d+\s+"""), "")
+                .replace(Regex("""(?i)\s*[-|:]?\s*(?:Episode|Ep\.?)\s*#?\s*\d+(?:\.\d+)?(?:\s*(?:\[[^]]*]|\([^)]*\)|4K|HD|SUB.*))?$"""), "")
+                .replace(Regex("""(?i)\s+\d{1,4}(?:\.\d+)?\s*(?:\[[^]]*]|\([^)]*\)|4K|HD|SUB.*)$"""), "")
                 .replace(Regex("""\s*[•·]\s*★.*$"""), "")
                 .trim()
             if (title.isBlank()) continue
