@@ -688,6 +688,47 @@ def odysee_stream_url(payload):
                  if isinstance(item, str) and item.startswith(("https://", "http://"))), "")
 
 
+def odysee_embedded_content_url(body):
+    """Extract the progressive media URL published by Odysee's embed JSON-LD."""
+    text = unescape((body or "").replace(r"\\/", "/").replace(r"\\u0026", "&"))
+    match = re.search(
+        r"""(?is)["']contentUrl["']\\s*:\\s*["']([^"']+)["']""",
+        text,
+    )
+    if not match:
+        return ""
+    return unescape(match.group(1)).replace(r"\\/", "/").replace(r"\\u0026", "&")
+
+
+def probe_media_range(url, referer):
+    """Request only the first KiB so the live audit can detect CDN HTTP failures."""
+    headers = {
+        "User-Agent": UA,
+        "Accept": "*/*",
+        "Range": "bytes=0-1023",
+        "Origin": "https://odysee.com",
+        "Referer": referer,
+    }
+    try:
+        with urlopen(Request(url, headers=headers), timeout=15) as response:
+            response.read(1024)
+            return {
+                "status": response.status,
+                "content_type": response.headers.get("Content-Type", ""),
+                "content_range": response.headers.get("Content-Range", ""),
+                "accept_ranges": response.headers.get("Accept-Ranges", ""),
+            }
+    except HTTPError as exc:
+        return {
+            "status": exc.code,
+            "content_type": exc.headers.get("Content-Type", ""),
+            "content_range": exc.headers.get("Content-Range", ""),
+            "accept_ranges": exc.headers.get("Accept-Ranges", ""),
+        }
+    except (URLError, TimeoutError, OSError, HTTPException):
+        return {"status": 0, "content_type": "", "content_range": "", "accept_ranges": ""}
+
+
 def post_json(url, payload, referer):
     headers = {
         "User-Agent": UA,
@@ -1043,10 +1084,15 @@ def inspect(name, page_url):
                 probe_result["odysee_metadata_status"] = metadata["status"]
                 try:
                     parsed = json.loads(metadata["body"])
-                    stream = odysee_stream_url(parsed)
+                    stream = odysee_embedded_content_url(response["body"]) or odysee_stream_url(parsed)
                     probe_result["odysee_stream_available"] = bool(stream)
                     if stream:
                         probe_result["odysee_stream_host"] = host(stream)
+                        delivery = probe_media_range(stream, candidate)
+                        probe_result["odysee_stream_http_status"] = delivery["status"]
+                        probe_result["odysee_stream_content_type"] = delivery["content_type"]
+                        probe_result["odysee_stream_content_range"] = delivery["content_range"]
+                        probe_result["odysee_stream_accept_ranges"] = delivery["accept_ranges"]
                 except (ValueError, TypeError):
                     probe_result["odysee_stream_available"] = False
         if "rumble.com" in host(candidate):
