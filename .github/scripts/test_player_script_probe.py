@@ -578,6 +578,20 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertTrue(signed)
         self.assertIn("signature_ts=123", signed)
 
+    def test_odysee_v6_direct_url_uses_official_player_cdn_route(self):
+        payload = {
+            "result": {
+                "streaming_url": (
+                    "https://secure.odycdn.com/token/1797492209/v6/streams/"
+                    "claim-id/sd-hash.mp4?hash77=signed"
+                )
+            }
+        }
+        self.assertEqual(
+            PROBE.odysee_v6_direct_url(payload),
+            "https://player.odycdn.com/v6/streams/claim-id/sd-hash.mp4",
+        )
+
     def test_normalizes_nested_odysee_stream_responses(self):
         self.assertEqual(
             PROBE.odysee_stream_url({
