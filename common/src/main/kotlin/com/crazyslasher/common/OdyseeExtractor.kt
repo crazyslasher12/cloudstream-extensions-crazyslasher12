@@ -121,15 +121,15 @@ class OdyseeExtractor(
         } catch (_: Exception) {
             return null
         }
-        val normalized = html.replace("\\\\/", "/")
-            .replace("\\\\u0026", "&")
+        val normalized = html.replace("\\/", "/")
+            .replace("\\u0026", "&")
             .replace("&amp;", "&")
-        val raw = Regex("""(?is)["']contentUrl["']\\s*:\\s*["']([^"']+)["']""")
+        val raw = Regex("""(?is)["']contentUrl["']\s*:\s*["']([^"']+)["']""")
             .find(normalized)?.groupValues?.getOrNull(1)
-            ?: Regex("""https?://player\\.odycdn\\.com/api/v3/streams/free/[^\\s"'<>]+""", RegexOption.IGNORE_CASE)
+            ?: Regex("""https?://player\.odycdn\.com/api/v3/streams/free/[^\s"'<>]+""", RegexOption.IGNORE_CASE)
                 .find(normalized)?.value
         return raw?.let { org.jsoup.parser.Parser.unescapeEntities(it, false) }
-            ?.replace("\\\\/", "/")?.replace("\\\\u0026", "&")
+            ?.replace("\\/", "/")?.replace("\\u0026", "&")
             ?.let(::validUrl)
     }
 
