@@ -418,74 +418,19 @@ class Anime4iProvider : MainAPI() {
         candidate: String,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-        val rawPath = runCatching { URI(candidate).rawPath.orEmpty() }.getOrDefault("")
-        val embedPath = rawPath.substringAfter("/embed/", "")
-        if (embedPath.isBlank()) return false
-        val claimPath = runCatching { URLDecoder.decode(embedPath, "UTF-8") }.getOrDefault(embedPath)
-            .trim('/')
-        if (!claimPath.startsWith("@") || !claimPath.contains("/")) return false
-
-        val queryParams = runCatching {
-            URI(candidate).rawQuery.orEmpty().split("&").mapNotNull { part ->
-                val key = part.substringBefore("=")
-                val value = part.substringAfter("=", "")
-                if (key.isBlank()) null else URLDecoder.decode(key, "UTF-8") to
-                    URLDecoder.decode(value, "UTF-8")
-            }.toMap()
-        }.getOrDefault(emptyMap())
-        val apiParams = JSONObject().put("uri", "lbry://$claimPath")
-        listOf("signature", "signature_ts", "r").forEach { key ->
-            queryParams[key]?.takeIf { it.isNotBlank() }?.let { apiParams.put(key, it) }
+        val resolvedLinks = mutableListOf<ExtractorLink>()
+        val extractor = com.crazyslasher.common.OdyseeExtractor("https://odysee.com")
+        com.crazyslasher.common.cancellableRunCatching {
+            extractor.getUrl(candidate, candidate, {}, { resolvedLinks.add(it) })
         }
-        val endpoint = "https://api.na-backend.odysee.com/api/v1/proxy?m=get"
-        val payload = JSONObject().apply {
-            put("jsonrpc", "2.0")
-            put("method", "get")
-            put("params", apiParams)
-            put("id", 1)
-        }.toString()
-        val apiHeaders = mapOf(
-            "Accept" to "application/json",
-            "User-Agent" to "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36",
-            "Origin" to "https://odysee.com",
-            "Referer" to "https://odysee.com/",
-            "X-Requested-With" to "XMLHttpRequest"
-        )
-        var resolved: JSONObject? = null
-        for (attempt in 0 until 2) {
-            val response = com.crazyslasher.common.cancellableRunCatching {
-                app.post(
-                    endpoint,
-                    requestBody = payload.toRequestBody("application/json-rpc".toMediaType()),
-                    headers = apiHeaders,
-                    timeout = 12
-                )
-            }.getOrNull()
-            if (response != null) {
-                val parsed = runCatching { JSONObject(response.text) }.getOrNull()
-                resolved = parsed?.optJSONObject("result") ?: parsed?.optJSONObject("data")
-                if (resolved != null) break
-                val retryable = response.code == 429 || response.code in 500..599
-                if (!retryable) return false
-                if (attempt < 1) {
-                    val retryAfter = response.headers["Retry-After"]?.toLongOrNull()?.times(1000L)
-                    kotlinx.coroutines.delay((retryAfter ?: (750L shl attempt)).coerceIn(500L, 1500L))
-                }
-            } else if (attempt < 1) {
-                kotlinx.coroutines.delay(500L shl attempt)
-            }
+        resolvedLinks.forEach { link ->
+            callback(newExtractorLink(name, link.name, link.url, link.type) {
+                referer = link.referer
+                headers = link.headers
+                quality = link.quality
+            })
         }
-        val stream = resolved?.optString("streaming_url")?.takeIf {
-            (it.startsWith("https://") || it.startsWith("http://")) &&
-                runCatching { URI(it).host.orEmpty().isNotBlank() }.getOrDefault(false)
-        } ?: return false
-        val type = if (stream.contains(".m3u8", true)) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
-        callback(newExtractorLink(name, "Odysee", stream, type) {
-            referer = candidate
-            headers = mapOf("Referer" to candidate, "Origin" to "https://odysee.com")
-            quality = Qualities.Unknown.value
-        })
-        return true
+        return resolvedLinks.isNotEmpty()
     }
 
     override suspend fun loadLinks(
