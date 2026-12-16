@@ -121,21 +121,34 @@ def inspect(source):
         "redirected":(url_host(source["home"]) != url_host(home["final_url"])),
         "home_error":home["error"],"sample_error":sample["error"]
     }
-    if home["status"]==200 and len(home["body"])>=1000:
-        if sample["status"]==200:
-            record["state"]="HEALTHY"
-        elif sample["status"] in (403,429,503,0):
-            record["state"]="DEGRADED"
-        else:
-            record["state"]="BROKEN"
-    elif home["status"] in (403,429,503) or home["status"]==0:
-        record["state"]="DEGRADED"
-    else:
-        record["state"]="BROKEN"
-    if sample["status"] in (403,429,503,0): record["sample_state"]="INCONCLUSIVE"
-    elif sample["status"]==200: record["sample_state"]="RESPONDING"
-    else: record["sample_state"]="ROUTE_CHANGED"
+    record["state"], record["sample_state"] = classify_source_state(
+        home["status"], len(home["body"]), sample["status"]
+    )
     return record
+
+
+def classify_source_state(home_status, home_bytes, sample_status):
+    """Separate confirmed site failures from rate limits and probe-network failures.
+
+    A reachable homepage is positive evidence that the provider is online even
+    when one sample route is blocked by a CDN/WAF. HTTP 0 means the runner could
+    not establish a connection; it is not evidence that the source is offline.
+    """
+    inconclusive_statuses = (0, 403, 429, 503)
+    if home_status == 200 and home_bytes >= 1000:
+        state = "HEALTHY" if sample_status in (200, *inconclusive_statuses) else "BROKEN"
+    elif home_status in inconclusive_statuses:
+        state = "INCONCLUSIVE"
+    else:
+        state = "BROKEN"
+
+    if sample_status in inconclusive_statuses:
+        sample_state = "INCONCLUSIVE"
+    elif sample_status == 200:
+        sample_state = "RESPONDING"
+    else:
+        sample_state = "ROUTE_CHANGED"
+    return state, sample_state
 
 def url_host(url):
     from urllib.parse import urlparse
@@ -184,7 +197,9 @@ def main():
     lines += ["","## Notes","- Direct embed counts cover the sample episode page itself; nested mirror pages are inspected separately by the player scrape."]
     for p in results:
         if p["redirected"]: lines.append(f'- {p["name"]}: redirected to {p["home_final"]}; review before changing provider base URL.')
-        if p["state"]!="HEALTHY": lines.append(f'- {p["name"]}: {p["state"]}; HTTP {p["home_status"]}; {p["home_error"] or "inspect source manually"}.')
+        if p["state"]=="INCONCLUSIVE": lines.append(f'- {p["name"]}: homepage probe inconclusive (HTTP {p["home_status"]}); this does not establish that the source is offline.')
+        elif p["state"]=="BROKEN": lines.append(f'- {p["name"]}: confirmed homepage/route failure; HTTP {p["home_status"]}; {p["home_error"] or "inspect source manually"}.')
+        if p["sample_state"]=="INCONCLUSIVE": lines.append(f'- {p["name"]}: sample route probe inconclusive (HTTP {p["sample_status"]}); possible access restriction, rate limit, or runner network issue; route is preserved.')
         if p["sample_state"]=="ROUTE_CHANGED": lines.append(f'- {p["name"]}: sample route returned HTTP {p["sample_status"]}; sample route may have moved.')
     with open("monitor-output/report.md","w") as f: f.write("\n".join(lines)+"\n")
     print("\n".join(lines))
