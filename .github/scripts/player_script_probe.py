@@ -690,6 +690,26 @@ def odysee_stream_url(payload):
                  if isinstance(item, str) and item.startswith(("https://", "http://"))), "")
 
 
+def odysee_v6_direct_url(value):
+    signed_stream = odysee_stream_url(value)
+    if not signed_stream:
+        return ""
+    parts = [unquote(part) for part in urlsplit(signed_stream).path.split("/") if part]
+    try:
+        streams_index = parts.index("streams")
+    except ValueError:
+        return ""
+    if streams_index < 1 or parts[streams_index - 1].lower() != "v6" or streams_index + 2 >= len(parts):
+        return ""
+    claim_id = parts[streams_index + 1]
+    sd_hash = parts[streams_index + 2]
+    if sd_hash.lower().endswith(".mp4"):
+        sd_hash = sd_hash[:-4]
+    if not claim_id or not sd_hash:
+        return ""
+    return f"https://player.odycdn.com/v6/streams/{claim_id}/{sd_hash}.mp4"
+
+
 def odysee_embedded_content_url(body):
     """Extract the progressive media URL published by Odysee's embed JSON-LD."""
     text = unescape((body or "").replace(r"\/", "/").replace(r"\u0026", "&"))
@@ -1100,6 +1120,10 @@ def inspect(name, page_url):
                     probe_result["odysee_api_stream_url"] = api_stream
                     probe_result["odysee_api_stream_host"] = host(api_stream) if api_stream else ""
                     probe_result["odysee_api_stream_http_status"] = api_delivery.get("status")
+                    v6_direct = odysee_v6_direct_url(parsed)
+                    v6_delivery = probe_media_range(v6_direct, candidate) if v6_direct else {}
+                    probe_result["odysee_v6_direct_url"] = v6_direct
+                    probe_result["odysee_v6_direct_http_status"] = v6_delivery.get("status")
                     preferred_stream = api_stream or content_stream
                     preferred_delivery = api_delivery if api_stream else content_delivery
                     if preferred_stream:
