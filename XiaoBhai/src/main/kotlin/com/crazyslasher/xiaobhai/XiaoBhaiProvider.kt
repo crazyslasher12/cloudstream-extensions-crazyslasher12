@@ -21,10 +21,19 @@ class XiaoBhaiProvider : MainAPI() {
     override val supportedTypes = setOf(TvType.Anime, TvType.AnimeMovie, TvType.Movie)
 
     override val mainPage = listOf(
-        MainPageData("Latest Episodes", "latest", true),
-        MainPageData("Popular Today", "anime/?order=popular&status=&type=", true),
-        MainPageData("New Series", "anime/?order=added&status=&type=", true),
-        MainPageData("Movies", "anime/?order=added&status=&type=movie", true)
+        MainPageData("Latest Donghua", "latest", false),
+        MainPageData("Popular Today", "popular", false),
+        MainPageData("Latest Release", "latest-release", false),
+        MainPageData("Recommendation", "recommendation", false),
+        MainPageData("Ongoing Series", "ongoing", false),
+        MainPageData("New Movie", "new-movie", false),
+        MainPageData("New Series", "new-series", false),
+        MainPageData("Popular Series Weekly", "trending-weekly", false),
+        MainPageData("Popular Series Monthly", "trending-monthly", false),
+        MainPageData("Popular Series All-Time", "trending-alltime", false),
+        MainPageData("Popular Catalogue", "anime/?order=popular&status=&type=", false),
+        MainPageData("New Series Catalogue", "anime/?order=added&status=&type=", false),
+        MainPageData("Movies Catalogue", "anime/?order=added&status=&type=movie", false)
     )
 
     private fun absoluteUrl(raw: String, base: String = mainUrl): String? {
@@ -116,7 +125,7 @@ class XiaoBhaiProvider : MainAPI() {
         })
     }
 
-    private fun parseCards(doc: org.jsoup.nodes.Document, base: String): List<SearchResponse> {
+    private fun parseCards(doc: Element, base: String): List<SearchResponse> {
         val results = linkedMapOf<String, SearchResponse>()
         for (anchor in doc.select("a[href]")) {
             val url = absoluteUrl(anchor.attr("href"), base) ?: continue
@@ -129,7 +138,9 @@ class XiaoBhaiProvider : MainAPI() {
             if (title.isBlank() || title.length > 180) continue
             val key = normalize(title)
             if (key.isBlank() || results.containsKey(key)) continue
-            results[key] = newAnimeSearchResponse(title, url, TvType.Anime) {
+            val responseType = if (Regex("""(?i)\bmovie\b""").containsMatchIn(title) || path.contains("/movie/", true))
+                TvType.AnimeMovie else TvType.Anime
+            results[key] = newAnimeSearchResponse(title, url, responseType) {
                 posterUrl = anchor.posterUrl(base) ?: card.posterUrl(base)
                 addDubStatus(dubExist = false, subExist = true)
             }
@@ -137,13 +148,15 @@ class XiaoBhaiProvider : MainAPI() {
         return results.values.toList()
     }
 
-    private fun parseLatestEpisodes(doc: org.jsoup.nodes.Document, base: String): List<SearchResponse> {
-        // XiaoBhai's real episode feed is headed "Latest Donghua". Prefer it
-        // over "Latest Release", which can contain generic player/text-mode links.
+    private fun parseLatestEpisodes(
+        doc: org.jsoup.nodes.Document,
+        base: String,
+        headingText: String = "Latest Donghua"
+    ): List<SearchResponse> {
         val heading = doc.select("h1, h2, h3, h4").firstOrNull {
-            it.text().trim().equals("Latest Donghua", true)
+            it.text().trim().equals(headingText, true)
         } ?: doc.select("h1, h2, h3, h4").firstOrNull {
-            it.text().contains("Latest Release", true)
+            it.text().contains(headingText, true)
         }
         var section: Element? = null
         var node: Element? = heading
@@ -176,12 +189,40 @@ class XiaoBhaiProvider : MainAPI() {
             }
             if (title.length > 180 || isGenericEpisodeLabel(title)) continue
             val key = "$url|$number"
-            results.putIfAbsent(key, newAnimeSearchResponse("$title - Episode $number", url, TvType.Anime) {
+            results.putIfAbsent(key, newAnimeSearchResponse(title, url, TvType.Anime) {
                 posterUrl = anchor.posterUrl(base) ?: card.posterUrl(base)
                 addDubStatus(dubExist = false, subExist = true)
             })
         }
         return results.values.toList()
+    }
+
+    private fun parseSeriesSection(
+        doc: org.jsoup.nodes.Document,
+        base: String,
+        headingText: String
+    ): List<SearchResponse> {
+        val heading = doc.select("h1,h2,h3,h4").firstOrNull {
+            it.text().trim().equals(headingText, true)
+        } ?: return emptyList()
+        var section: Element? = null
+        var node: Element? = heading
+        repeat(7) {
+            node = node?.parent()
+            if (section == null && node != null &&
+                node!!.select("a[href*='/anime/']").size >= 2
+            ) section = node
+        }
+        return parseCards(section ?: return emptyList(), base)
+    }
+
+    private fun parseSeriesRanking(
+        doc: org.jsoup.nodes.Document,
+        base: String,
+        range: String
+    ): List<SearchResponse> {
+        val section = doc.selectFirst("#wpop-items .wpop-$range") ?: return emptyList()
+        return parseCards(section, base)
     }
 
     private fun posterFromSeriesPage(doc: org.jsoup.nodes.Document, base: String): String? {
@@ -228,54 +269,32 @@ class XiaoBhaiProvider : MainAPI() {
     }
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
-        val pageUrl: String
-        val doc: org.jsoup.nodes.Document
-        val results: List<SearchResponse>
-        if (request.data == "latest" && page == 1) {
-            pageUrl = "$mainUrl/"
-            doc = app.get(pageUrl, referer = mainUrl).document
-            val latest = parseLatestEpisodes(doc, pageUrl).ifEmpty { parseCards(doc, pageUrl) }
-            // First reuse artwork already present on the homepage (zero extra requests).
-            val posterBySeries = linkedMapOf<String, String>()
-            for (image in doc.select("img")) {
-                val poster = image.posterUrl(pageUrl) ?: continue
-                val label = image.attr("alt").ifBlank { image.attr("title") }
-                    .ifBlank { image.parent()?.text().orEmpty() }
-                val key = normalize(label)
-                if (key.length >= 3) posterBySeries.putIfAbsent(key, poster)
-            }
-            val posterLookups = mutableListOf<SearchResponse>()
-            for (entry in latest) {
-                if (!entry.posterUrl.isNullOrBlank()) continue
-                val seriesTitle = seriesTitleFromEpisode(entry.name.orEmpty())
-                val key = normalize(seriesTitle)
-                val matched = posterBySeries.entries.firstOrNull { (candidate, _) ->
-                    candidate == key || candidate.contains(key) || key.contains(candidate)
-                }?.value
-                if (!matched.isNullOrBlank()) {
-                    entry.posterUrl = matched
-                } else if (posterLookups.size < 4) {
-                    // Keep poster recovery bounded: at most four concurrent
-                    // requests, rather than serial 8-second waits per episode.
-                    posterLookups.add(entry)
-                }
-            }
-            coroutineScope {
-                posterLookups.map { entry ->
-                    async {
-                        resolveEpisodePoster(entry.url)?.let { entry.posterUrl = it }
-                    }
-                }.awaitAll()
-            }
-            results = latest
-        } else {
-            val data = if (request.data == "latest") "anime/?order=update&status=&type=" else request.data
+        val data = request.data
+        val homeRows = setOf(
+            "latest", "popular", "latest-release", "recommendation", "ongoing",
+            "new-movie", "new-series", "trending-weekly", "trending-monthly", "trending-alltime"
+        )
+        if (data in homeRows && page > 1) return newHomePageResponse(request.name, emptyList(), false)
+        val pageUrl = if (data in homeRows) "$mainUrl/" else {
             val separator = if (data.contains("?")) "&" else "?"
-            pageUrl = "$mainUrl/$data" + separator + "page=$page"
-            doc = app.get(pageUrl, referer = mainUrl).document
-            results = parseCards(doc, pageUrl)
+            "$mainUrl/$data" + separator + "page=$page"
         }
-        val hasNext = doc.selectFirst("a.next, a[rel=next], .pagination a.next") != null
+        val doc = app.get(pageUrl, referer = mainUrl).document
+        val results = when (data) {
+            "latest" -> parseLatestEpisodes(doc, pageUrl, "Latest Donghua")
+            "popular" -> parseLatestEpisodes(doc, pageUrl, "Popular Today")
+            "latest-release" -> parseLatestEpisodes(doc, pageUrl, "Latest Release")
+            "recommendation" -> parseLatestEpisodes(doc, pageUrl, "Recommendation")
+            "ongoing" -> parseLatestEpisodes(doc, pageUrl, "Ongoing Series")
+            "new-movie" -> parseSeriesSection(doc, pageUrl, "New Movie")
+            "new-series" -> parseSeriesSection(doc, pageUrl, "New Series")
+            "trending-weekly" -> parseSeriesRanking(doc, pageUrl, "weekly")
+            "trending-monthly" -> parseSeriesRanking(doc, pageUrl, "monthly")
+            "trending-alltime" -> parseSeriesRanking(doc, pageUrl, "alltime")
+            else -> parseCards(doc, pageUrl)
+        }
+        val hasNext = data !in homeRows &&
+            doc.selectFirst("a.next, a[rel=next], .pagination a.next") != null
         return newHomePageResponse(request.name, results, hasNext = hasNext)
     }
 
