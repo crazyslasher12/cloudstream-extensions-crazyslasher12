@@ -784,6 +784,8 @@ class PlayerScriptProbeTests(unittest.TestCase):
         lmanime = (root / "LMAnime/src/main/kotlin/com/crazyslasher/lmanime/LMANIMEProvider.kt").read_text(encoding="utf-8")
         for source in (anime4i, chinese_tv, donghua_nation):
             self.assertIn("Episode|Ep", source)
+        self.assertIn("Double.POSITIVE_INFINITY", chinese_tv)
+        self.assertNotIn("Double.NEGATIVE_INFINITY", chinese_tv)
         self.assertIn("isEpisodeBadge", chinese)
         self.assertIn("isEpisodeBadge", lmanime)
 
