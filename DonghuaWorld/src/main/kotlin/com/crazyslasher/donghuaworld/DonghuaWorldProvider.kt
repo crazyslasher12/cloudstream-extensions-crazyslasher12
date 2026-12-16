@@ -370,10 +370,10 @@ class DonghuaWorldProvider : MainAPI() {
   fun collectResolvedLink(link: ExtractorLink) {
    resolvedLinks.add(link)
   }
-  // DonghuaWorld supplies Odysee's signed iframe form (/$/embed/...), while
-  // CloudStream's Odysee extractor expects the canonical claim URL. Strip only
-  // the embed path segment and retain the signed query parameters.
-  val extractorUrl=candidate.replace(Regex("""(?i)/(?:\$|%24)/embed/"""), "/")
+  // Pass the signed embed URL through unchanged. The shared resolver reads
+  // its VideoObject contentUrl (including /api/v3/streams/free/) and keeps
+  // the original signature, timestamp and referral parameters intact.
+  val extractorUrl=candidate
   val extractor=OdyseeExtractor(
    if(extractorUrl.contains("lbry.tv",true)) "https://lbry.tv" else "https://odysee.com"
   )
