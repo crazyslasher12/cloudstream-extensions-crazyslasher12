@@ -197,6 +197,40 @@ class XiaoBhaiProvider : MainAPI() {
         return results.values.toList()
     }
 
+    private suspend fun recoverLatestEpisodePosters(
+        doc: org.jsoup.nodes.Document,
+        base: String,
+        entries: List<SearchResponse>
+    ): List<SearchResponse> {
+        val posterBySeries = linkedMapOf<String, String>()
+        for (image in doc.select("img")) {
+            val poster = image.posterUrl(base) ?: continue
+            val label = image.attr("alt").ifBlank { image.attr("title") }
+                .ifBlank { image.parent()?.text().orEmpty() }
+            val key = normalize(label)
+            if (key.length >= 3) posterBySeries.putIfAbsent(key, poster)
+        }
+        val posterLookups = mutableListOf<SearchResponse>()
+        for (entry in entries) {
+            if (!entry.posterUrl.isNullOrBlank()) continue
+            val key = normalize(seriesTitleFromEpisode(entry.name.orEmpty()))
+            val matched = posterBySeries.entries.firstOrNull { (candidate, _) ->
+                candidate == key || candidate.contains(key) || key.contains(candidate)
+            }?.value
+            if (!matched.isNullOrBlank()) {
+                entry.posterUrl = matched
+            } else if (posterLookups.size < 4) {
+                posterLookups.add(entry)
+            }
+        }
+        coroutineScope {
+            posterLookups.map { entry ->
+                async { resolveEpisodePoster(entry.url)?.let { entry.posterUrl = it } }
+            }.awaitAll()
+        }
+        return entries
+    }
+
     private fun parseSeriesSection(
         doc: org.jsoup.nodes.Document,
         base: String,
@@ -293,9 +327,12 @@ class XiaoBhaiProvider : MainAPI() {
             "trending-alltime" -> parseSeriesRanking(doc, pageUrl, "alltime")
             else -> parseCards(doc, pageUrl)
         }
+        val finalResults = if (data == "latest") {
+            recoverLatestEpisodePosters(doc, pageUrl, results)
+        } else results
         val hasNext = data !in homeRows &&
             doc.selectFirst("a.next, a[rel=next], .pagination a.next") != null
-        return newHomePageResponse(request.name, results, hasNext = hasNext)
+        return newHomePageResponse(request.name, finalResults, hasNext = hasNext)
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
