@@ -29,8 +29,8 @@ class DonghiveProvider : MainAPI() {
     override val hasQuickSearch = true
     override val supportedTypes = setOf(TvType.Anime, TvType.AnimeMovie, TvType.TvSeries)
     override val mainPage = listOf(
-        MainPageData("Popular Today", "popular"),
-        MainPageData("Latest Release", "latest"),
+        MainPageData("Related Episodes", "related"),
+        MainPageData("Recommended Series", "recommended"),
         MainPageData("Donghua Catalogue", "catalogue")
     )
 
@@ -205,19 +205,29 @@ class DonghiveProvider : MainAPI() {
         return result.values.toList()
     }
 
+    private fun sectionForHeading(doc: Document, headingText: String): Element? {
+        val heading = doc.select("h2,h3,h4").firstOrNull {
+            normalizeTitle(it.text()).equals(headingText, ignoreCase = true)
+        } ?: return null
+        return (listOf(heading) + heading.parents()).firstOrNull { it.hasClass("bixbox") }
+            ?: heading.parent()
+    }
+
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
-        // Use the site's real WordPress archive for the series catalogue.
-        // The list-mode index is a different, mixed anchor list and was
-        // producing a noisy/non-series catalogue in CloudStream.
-        val url = when (request.data) {
-            "catalogue" -> "$mainUrl/anime/?status=&type=&order=update" +
-                if (page > 1) "&page=$page" else ""
-            else -> if (page > 1) "$mainUrl/page/$page/" else "$mainUrl/"
-        }
+        // Use the sections actually rendered by Donghive. The former
+        // "popularslider"/"normal" selectors do not exist on the live theme,
+        // so CloudStream received empty rows and therefore no poster cards.
+        val url = if (request.data == "catalogue") {
+            "$mainUrl/anime/?status=&type=&order=update" + if (page > 1) "&page=$page" else ""
+        } else if (page > 1) "$mainUrl/page/$page/" else "$mainUrl/"
         val doc = app.get(url, headers = headers, timeout = 15).document
         val items = when (request.data) {
-            "popular" -> parseItems(doc, ".listupd.popularslider article.bs", url, episodesOnly = true)
-            "latest" -> parseItems(doc, ".listupd.normal article.bs", url, episodesOnly = true)
+            "related" -> sectionForHeading(doc, "Related Episodes")?.let {
+                parseItems(it, ".stylefiv", url, episodesOnly = true)
+            }.orEmpty()
+            "recommended" -> sectionForHeading(doc, "Recommended Series")?.let {
+                parseItems(it, "article.bs", url, episodesOnly = false)
+            }.orEmpty()
             "catalogue" -> parseItems(doc, "article.bs", url, episodesOnly = false)
             else -> emptyList()
         }
