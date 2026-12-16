@@ -707,7 +707,7 @@ class PlayerScriptProbeTests(unittest.TestCase):
         for value in ('"popular-today"', '"recommendation"', '"new-series"'):
             self.assertIn(value, chinese)
         self.assertIn('private fun Element.homeSectionResults()', chinese)
-        self.assertIn('select(".listupd > article, .serieslist li")', chinese)
+        self.assertIn('select(".listupd article.bs, .serieslist li")', chinese)
 
     def test_lmanime_homepage_rows_include_completed_and_recommendation(self):
         root = pathlib.Path(__file__).parents[2]
@@ -754,10 +754,11 @@ class PlayerScriptProbeTests(unittest.TestCase):
     def test_mydonghua_homepage_includes_completed_and_trending_widgets(self):
         root = pathlib.Path(__file__).parents[2]
         source = (root / "MyDonghua/src/main/kotlin/com/crazyslasher/mydonghua/MyDonghuaProvider.kt").read_text(encoding="utf-8")
-        for key in ("completed-series", "trending-series-weekly", "trending-series-monthly", "trending-series-alltime"):
+        for key in ("completed-series", "trending-series"):
             self.assertIn(key, source)
         self.assertIn("a[href*='/anime/']", source)
-        self.assertIn('#wpop-items .wpop-$range li', source)
+        self.assertIn("widget_trending_series_widget", source)
+        self.assertIn("tsw-sidebar-list", source)
 
     def test_misterdonghua_homepage_rows_preserve_schedule_rankings_and_movie_type(self):
         root = pathlib.Path(__file__).parents[2]
