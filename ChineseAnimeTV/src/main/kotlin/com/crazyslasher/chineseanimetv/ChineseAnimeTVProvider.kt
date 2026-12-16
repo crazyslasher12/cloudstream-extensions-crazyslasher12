@@ -189,7 +189,7 @@ class ChineseAnimeTVProvider : MainAPI() {
  private fun episodeSortValue(episode:Episode):Double =
   Regex("""(?i)episode\s+(\d+(?:\.\d+)?)""").find(episode.name.orEmpty())
    ?.groupValues?.getOrNull(1)?.toDoubleOrNull()
-   ?: episode.episode?.toDouble() ?: Double.NEGATIVE_INFINITY
+   ?: episode.episode?.toDouble() ?: Double.POSITIVE_INFINITY
  override suspend fun getMainPage(page:Int,request:MainPageRequest):HomePageResponse{
   if(page>1) return newHomePageResponse(request.name,emptyList(),false)
   val homeUrl="$mainUrl/"
