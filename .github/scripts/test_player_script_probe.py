@@ -384,11 +384,11 @@ class PlayerScriptProbeTests(unittest.TestCase):
             "http_status": None,
         }))
 
-    def test_legacy_odysee_v3_and_okru_command_urls_are_not_direct_media(self):
+    def test_odysee_v3_progressive_stream_is_direct_media_but_okru_command_is_not(self):
         odysee_v3 = "https://player.odycdn.com/api/v3/streams/free/claim/hash.mp4"
         okru_command = "https://ok6-1.vkuser.net/video.m3u8?cmd=videoPlayerCdn"
-        self.assertFalse(PROBE.is_direct_media_url(odysee_v3))
-        self.assertFalse(PROBE.is_player(odysee_v3))
+        self.assertTrue(PROBE.is_direct_media_url(odysee_v3))
+        self.assertTrue(PROBE.is_player(odysee_v3))
         self.assertFalse(PROBE.is_direct_media_url(okru_command))
         self.assertFalse(PROBE.is_player(okru_command))
 
