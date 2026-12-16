@@ -2,11 +2,11 @@
 
 ## Purpose
 
-Rebuild the eleven existing donghua providers around verified CloudStream behavior. This is a new engineering line, not a deletion or replacement of the existing repository history.
+Rebuild the twelve existing donghua providers around verified CloudStream behavior. This is a new engineering line, not a deletion or replacement of the existing repository history.
 
 ## Protected invariants
 
-- Keep the eleven existing Gradle modules and their internal plugin identities.
+- Keep the twelve existing Gradle modules and their internal plugin identities.
 - Keep the umbrella repository name and the existing repository URL stable.
 - Do not publish experimental builds from this branch to the production `builds` branch.
 - Do not fabricate player URLs, subtitles, audio tracks, episode numbers, posters, or homepage rows.
@@ -16,12 +16,12 @@ Rebuild the eleven existing donghua providers around verified CloudStream behavi
 ## Engineering sequence
 
 1. **API baseline:** pin the CloudStream API and Gradle/plugin-template assumptions used by the build; audit every call against upstream source and stable compatibility.
-2. **Provider baseline:** document each site's current page structure, catalog routes, episode routes, player controls, iframe/payload sources, subtitle tracks, and expected metadata.
-3. **Extractor model:** discover every real player option independently of the website's selected/default player; resolve each through CloudStream's supported extractor APIs or a provider-owned extractor where required.
+2. **Provider baseline:** document each site's current page structure, catalog routes, episode routes, player controls, iframe/payload sources, subtitle tracks, and expected metadata. Include dedicated English-subtitle/English-audio sample episodes wherever the site advertises them, plus multi-subtitle pages where English is one of the selectable tracks.
+3. **Extractor model:** discover every real player option independently of the website's selected/default player; resolve each through CloudStream's supported extractor APIs or a provider-owned extractor where required. Do not cap the discovered player list at an arbitrary small number; if a safety limit is ever necessary, report every omitted candidate and leave the provider unverified.
 4. **Playback correctness:** verify callback emission, not just resolver return values; preserve referer/headers, stream type, quality, audio variants and subtitle metadata where the host exposes them.
 5. **Site fidelity:** keep each provider's homepage sections and detail/episode structure faithful to the live site; filter ads/comments/profile widgets without dropping legitimate site content.
 6. **Regression tests:** add fixture-driven tests for episode ordering, title/type classification, player option discovery, language filtering, subtitles, and link callback behavior.
-7. **CI/release integrity:** build all eleven .cs3 packages; validate manifest identities, versions, hashes, sizes and URLs; compare the candidate index with the currently published index; publish only after all checks pass.
+7. **CI/release integrity:** build all twelve .cs3 packages; validate manifest identities, versions, hashes, sizes and URLs; compare the candidate index with the currently published index; publish only after all checks pass.
 8. **Device verification:** test install/update recognition and actual playback in CloudStream. Device playback and audio synchronization remain a separate acceptance gate from CI.
 
 ## Research sources
