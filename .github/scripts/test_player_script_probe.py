@@ -20,14 +20,14 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertEqual(len({name for name, _ in PROBE.SOURCES}), 12)
         self.assertIn("DonghuaWorld", {name for name, _ in PROBE.SOURCES})
 
-    def test_anime4i_has_signed_odysee_resolution_with_generic_fallback(self):
+    def test_anime4i_uses_shared_signed_odysee_resolution_with_generic_fallback(self):
         root = pathlib.Path(__file__).parents[2]
         source = (
             root / "Anime4i/src/main/kotlin/com/crazyslasher/anime4i/Anime4iProvider.kt"
         ).read_text(encoding="utf-8")
         self.assertIn("private suspend fun loadOdyseeLinks", source)
-        self.assertIn("api.na-backend.odysee.com/api/v1/proxy?m=get", source)
-        self.assertIn('queryParams[key]', source)
+        self.assertIn('com.crazyslasher.common.OdyseeExtractor("https://odysee.com")', source)
+        self.assertIn("extractor.getUrl(candidate, candidate, {}, { resolvedLinks.add(it) })", source)
         self.assertIn('lowerEmbed.contains("odysee.com")', source)
         self.assertIn("loadExtractorWithEmission(", source)
 
@@ -531,7 +531,7 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertIn('Regex("""(?i)\\b(2160|1440|1080|720|480|360|240)p\\b""")', extractor)
         self.assertIn("parsed.userInfo != null || parsed.host.isNullOrBlank()", extractor)
 
-    def test_common_odysee_resolver_tries_signed_embed_v3_before_sdk_and_v6(self):
+    def test_common_odysee_resolver_emits_signed_embed_sdk_and_v6_routes(self):
         root = pathlib.Path(__file__).parents[2]
         source = (root / "common/src/main/kotlin/com/crazyslasher/common/OdyseeExtractor.kt").read_text(encoding="utf-8")
         self.assertIn("private fun toSdkClaimPath", source)
@@ -541,7 +541,10 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertIn("private suspend fun embedContentUrl", source)
         self.assertIn("/api/v3/streams/free/", source)
         self.assertIn("val embedStream = embedContentUrl(url)", source)
-        self.assertIn("val directStream = embedStream ?: sdkStream", source)
+        self.assertIn('streams["Odysee SDK (signed)"] = it', source)
+        self.assertIn('streams["Odysee Site (v3)"] = it', source)
+        self.assertIn('streams["Odysee CDN (v6)"] = it', source)
+        self.assertIn("streams.forEach { (label, stream) ->", source)
         self.assertIn('findString(getResult, "sd_hash", "sdHash")', source)
         self.assertIn("catch (cancelled: CancellationException)", source)
         self.assertIn('val getResult = sdkCall("get", getParams)', source)
