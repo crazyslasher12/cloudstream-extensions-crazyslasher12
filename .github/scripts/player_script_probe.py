@@ -299,8 +299,6 @@ def is_direct_media_url(url):
     parsed_host = (parsed.hostname or "").lower()
     if parsed_host.endswith(".vkuser.net") and parse_qs(parsed.query).get("cmd") == ["videoPlayerCdn"]:
         return False
-    if parsed_host.endswith(".odycdn.com") and parsed.path.startswith("/api/v3/streams/free/"):
-        return False
     return bool(re.search(r"(?i)\.(?:m3u8|pmp4|mp4|mkv|webm|m4v)(?:$|[?#])", str(url or "")))
 
 
