@@ -41,9 +41,7 @@ class MyDonghuaProvider : MainAPI() {
         "latest-release" to "Latest Release",
         "new-series" to "New Series",
         "completed-series" to "Completed Series",
-        "trending-series-weekly" to "Trending Series Weekly",
-        "trending-series-monthly" to "Trending Series Monthly",
-        "trending-series-alltime" to "Trending Series All-Time",
+        "trending-series" to "Trending Series",
         "ongoing-anime" to "Ongoing Anime",
         "completed-anime" to "Completed Catalogue",
         "az-list" to "All Donghua"
@@ -120,29 +118,10 @@ class MyDonghuaProvider : MainAPI() {
  }
  override suspend fun getMainPage(page:Int,request:MainPageRequest):HomePageResponse{
   val data=request.data.trim('/')
-  val homeSections=setOf("hot-anime","latest-release","new-series","completed-series","trending-series-weekly","trending-series-monthly","trending-series-alltime")
+  val homeSections=setOf("hot-anime","latest-release","new-series","completed-series","trending-series")
   if(data in homeSections){
    if(page>1)return newHomePageResponse(request.name,emptyList(),false)
    val html=getCachedHomeHtml()
-   val range=when(data){
-    "trending-series-weekly"->"weekly"
-    "trending-series-monthly"->"monthly"
-    "trending-series-alltime"->"alltime"
-    else->null
-   }
-   if(range!=null){
-    val doc=org.jsoup.Jsoup.parse(html,"$mainUrl/")
-    val items=doc.select("#wpop-items .wpop-$range li").mapNotNull { card ->
-     val a=card.selectFirst("a[href*='/anime/'],a[href*='/donghua/'],a[href]")?:return@mapNotNull null
-     val u=abs(a.attr("href"),"$mainUrl/")?:return@mapNotNull null
-     val raw=a.text().trim().ifBlank { card.selectFirst(".leftseries h4")?.text().orEmpty() }
-      .ifBlank { card.selectFirst("img")?.let { it.attr("alt").ifBlank { it.attr("title") } }.orEmpty() }
-     val t=cleanSeriesTitle(raw)
-     if(t.isBlank()) return@mapNotNull null
-     newAnimeSearchResponse(t,u){ posterUrl=poster(card,"$mainUrl/"); addDubStatus(dubExist=false,subExist=true) }
-    }.distinctBy { it.url }
-    return newHomePageResponse(request.name,items,false)
-   }
    val heading=when(data){
     "hot-anime"->"Hot Anime"
     "latest-release"->"Latest Release"
