@@ -700,5 +700,31 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertIn('"completed-home" -> "Completed Series"', source)
 
 
+    def test_chineseanimetv_featured_carousel_is_scraped(self):
+        root = pathlib.Path(__file__).parents[2]
+        source = (root / "ChineseAnimeTV/src/main/kotlin/com/crazyslasher/chineseanimetv/ChineseAnimeTVProvider.kt").read_text(encoding="utf-8")
+        self.assertIn('"featured" to "Featured Series"', source)
+        self.assertIn('private fun featuredCards(html:String,page:String)', source)
+        self.assertIn('d.select(".hero__content")', source)
+
+    def test_donghuanation_spotlight_and_weekly_schedule_are_scraped(self):
+        root = pathlib.Path(__file__).parents[2]
+        source = (root / "DonghuaNation/src/main/kotlin/com/crazyslasher/donghuanation/DonghuaNationProvider.kt").read_text(encoding="utf-8")
+        self.assertIn('MainPageData("Featured Series", "spotlight", false)', source)
+        self.assertIn('MainPageData("Weekly Schedule", "weekly-schedule", false)', source)
+        self.assertIn('.dn-spotlight__content a[href*=', source)
+        self.assertIn('.wsch-mode-panel.is-active a[href*=', source)
+
+    def test_donghive_scrapes_hero_and_all_popular_ranking_tabs(self):
+        root = pathlib.Path(__file__).parents[2]
+        source = (root / "Donghive/src/main/kotlin/com/crazyslasher/donghive/DonghiveProvider.kt").read_text(encoding="utf-8")
+        self.assertIn('MainPageData("Featured Series", "featured")', source)
+        for key in ("trending-weekly", "trending-monthly", "trending-alltime"):
+            self.assertIn(key, source)
+        self.assertIn('#wpop-items .wpop-weekly li', source)
+        self.assertIn('#wpop-items .wpop-monthly li', source)
+        self.assertIn('#wpop-items .wpop-alltime li', source)
+        self.assertIn('.ongoingseries li', source)
+
 if __name__ == "__main__":
     unittest.main()
