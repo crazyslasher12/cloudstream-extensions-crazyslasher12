@@ -28,23 +28,34 @@ CATALOGUE = re.compile(r"/(?:anime|watch|category|series|donghua)/|episode[-_/]?
 
 class Probe(HTMLParser):
     def __init__(self):
-        super().__init__(); self.hrefs=[]; self.embeds=[]; self.payloads=[]; self.title=False; self.title_text=[]; self.script=False; self.script_text=[]
+        super().__init__(); self.hrefs=[]; self.embeds=[]; self.payloads=[]; self.images=[]; self.headings=[]
+        self.title=False; self.title_text=[]; self.script=False; self.script_text=[]
+        self.heading_tag=None; self.heading_text=[]
     def handle_starttag(self, tag, attrs):
         a=dict(attrs)
         if a.get("href"): self.hrefs.append(a["href"])
+        if tag=="img" and any(a.get(k) for k in ("src","data-src","data-lazy-src","data-original","srcset")):
+            self.images.append(next((a[k] for k in ("data-src","data-lazy-src","data-original","src") if a.get(k)), a.get("srcset","")))
         for key, value in a.items():
             if value and (key.startswith("data-") or key in ("value", "onclick")):
                 self.payloads.append(value)
         if tag in ("iframe","video","source") or any(k in a for k in ("data-src","data-url","data-embed")):
             for k in ("src","data-src","data-url","data-embed"):
                 if a.get(k): self.embeds.append(a[k])
+        if tag in ("h1","h2","h3","h4","h5"):
+            self.heading_tag=tag; self.heading_text=[]
         if tag=="title": self.title=True
         if tag=="script": self.script=True
     def handle_endtag(self, tag):
         if tag=="title": self.title=False
         if tag=="script": self.script=False
+        if self.heading_tag==tag:
+            heading=" ".join(part for part in self.heading_text if part).strip()
+            if heading: self.headings.append(heading)
+            self.heading_tag=None; self.heading_text=[]
     def handle_data(self, data):
         if self.title: self.title_text.append(data.strip())
+        if self.heading_tag and data.strip(): self.heading_text.append(data.strip())
         if self.script and data.strip(): self.script_text.append(data)
 
 def request(url, referer=None):
@@ -79,8 +90,11 @@ def inspect(source):
     hp=Probe(); sp=Probe()
     if home["body"]: hp.feed(home["body"])
     if sample["body"]: sp.feed(sample["body"])
+    cache_name = re.sub(r"[^a-z0-9]+", "_", source["name"].lower()).strip("_")
+    if home["status"] == 200 and home["body"]:
+        with open(os.path.join("monitor-output", "pages", cache_name + "_home.html"), "w", encoding="utf-8") as cached:
+            cached.write(home["body"])
     if sample["status"] == 200 and sample["body"]:
-        cache_name = re.sub(r"[^a-z0-9]+", "_", source["name"].lower()).strip("_")
         with open(os.path.join("monitor-output", "pages", cache_name + ".html"), "w", encoding="utf-8") as cached:
             cached.write(sample["body"])
     links=[x for x in hp.hrefs if CATALOGUE.search(x)]
@@ -101,6 +115,8 @@ def inspect(source):
         "name":source["name"],"home_status":home["status"],"home_final":home["final_url"],
         "sample_status":sample["status"],"sample_final":sample["final_url"],
         "title":title,"catalogue_link_count":len(links),"player_embed_count":len(embeds),
+        "home_html_bytes":len(home["body"].encode("utf-8")),"home_image_count":len(hp.images),
+        "home_headings":hp.headings[:20],
         "home_fingerprint":hashlib.sha256((title+"|"+str(len(links))).encode()).hexdigest()[:16],
         "redirected":(url_host(source["home"]) != url_host(home["final_url"])),
         "home_error":home["error"],"sample_error":sample["error"]
@@ -157,6 +173,12 @@ def main():
            "|---|---:|---:|---:|---:|---|"]
     for p in results:
         lines.append(f'| {p["name"]} | {p["home_status"]} | {p["sample_status"]} ({p["sample_state"]}) | {p["catalogue_link_count"]} | {p["player_embed_count"]} | {p["state"]} |')
+    lines += ["","## Homepage structure snapshots",
+               "| Provider | HTML bytes | Images | Headings |",
+               "|---|---:|---:|---|"]
+    for p in results:
+        headings=" · ".join(p.get("home_headings",[])[:6]).replace("|","/")
+        lines.append(f'| {p["name"]} | {p.get("home_html_bytes",0)} | {p.get("home_image_count",0)} | {headings} |')
     lines += ["","## Redirect / baseline changes"]
     lines += [f"- {x}" for x in changes] if changes else ["- None detected."]
     lines += ["","## Notes","- Direct embed counts cover the sample episode page itself; nested mirror pages are inspected separately by the player scrape."]
