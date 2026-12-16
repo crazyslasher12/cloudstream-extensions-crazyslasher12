@@ -1,4 +1,4 @@
-name: Provider scrape and player diagnostics
+name: Provider scrape, English coverage and player diagnostics
 
 on:
   workflow_dispatch:
