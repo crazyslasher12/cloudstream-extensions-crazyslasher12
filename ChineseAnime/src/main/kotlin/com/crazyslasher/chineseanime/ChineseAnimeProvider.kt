@@ -33,6 +33,7 @@ class ChineseAnimeProvider : MainAPI() {
         MainPageData("Latest Release", "latest", false),
         MainPageData("Recommendation", "recommendation", false),
         MainPageData("New Series", "new-series", false),
+        MainPageData("Ongoing Series", "ongoing-series", false),
         MainPageData("Popular Catalogue", "anime/?status=&type=&order=popular", false),
         MainPageData("Ongoing", "ongoing/", false),
         MainPageData("Completed Series", "anime/?status=completed&type=&order=update", false),
@@ -93,7 +94,7 @@ class ChineseAnimeProvider : MainAPI() {
     }
 
     private fun Element.homeSectionResults(): List<SearchResponse> {
-        val cards = select(".listupd article.bs, .serieslist li")
+        val cards = select(".listupd article.bs, .serieslist li, .ongoingseries li")
         return cards.mapNotNull { it.toResult() }
     }
 
@@ -103,6 +104,7 @@ class ChineseAnimeProvider : MainAPI() {
             "popular-today" -> "Popular Today"
             "recommendation" -> "Recommendation"
             "new-series" -> "New Series"
+            "ongoing-series" -> "Ongoing Series"
             else -> null
         }
         val target = when {
