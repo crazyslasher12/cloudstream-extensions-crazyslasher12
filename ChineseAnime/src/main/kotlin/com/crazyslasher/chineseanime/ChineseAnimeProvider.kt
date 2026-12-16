@@ -93,7 +93,7 @@ class ChineseAnimeProvider : MainAPI() {
     }
 
     private fun Element.homeSectionResults(): List<SearchResponse> {
-        val cards = select(".listupd > article, .serieslist li")
+        val cards = select(".listupd article.bs, .serieslist li")
         return cards.mapNotNull { it.toResult() }
     }
 
