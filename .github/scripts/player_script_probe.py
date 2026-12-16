@@ -1279,10 +1279,48 @@ def inspect(name, page_url):
     return result
 
 
+
+
+def render_redacted_audit_summary(results):
+    """Return a reviewable summary without signed URLs, query tokens, or raw embed paths."""
+    lines = [
+        "# Redacted player and English-language audit snapshot",
+        "",
+        "This is a diagnostic snapshot of the configured sample episode page for each provider.",
+        "It does not establish that every episode on a site uses the same players, nor does it prove Android playback.",
+        "",
+        "| Provider | Page HTTP | Discovered player candidates | Probed players | English controls | Language controls | Warnings |",
+        "|---|---:|---:|---|---|---|---:|",
+    ]
+    for item in results:
+        english = ", ".join(sorted({x.get("label", "") for x in item.get("english_controls", []) if x.get("label")})) or "None observed"
+        languages = ", ".join(sorted({x.get("label", "") for x in item.get("language_controls", []) if x.get("label")})) or "None observed"
+        lines.append(
+            f"| {item.get('provider', 'Unknown')} | {item.get('page_status', 0)} | "
+            f"{len(item.get('candidate_players', []))} | {len(item.get('player_probes', []))} | "
+            f"{english.replace('|', '/')} | {languages.replace('|', '/')} | {len(item.get('warnings', []))} |"
+        )
+        hosts = sorted({str(x.get("host", "")).lower() for x in item.get("player_probes", []) if x.get("host")})
+        lines.append("")
+        lines.append(f"### {item.get('provider', 'Unknown')}")
+        lines.append(f"- Discovered player hosts: {', '.join(hosts) if hosts else 'None observed'}")
+        lines.append(f"- English-labelled controls: {english}")
+        lines.append(f"- Other language/subtitle/audio controls: {languages}")
+        lines.append(f"- Mirror pages followed: {len(item.get('mirror_pages_followed', []))}")
+        lines.append(f"- Player-config routes followed: {len(item.get('player_config_routes_followed', []))}")
+        if item.get("warnings"):
+            lines.extend(f"- Diagnostic warning: {str(warning).replace('|', '/')}" for warning in item["warnings"])
+        else:
+            lines.append("- Diagnostic warnings: None recorded.")
+        lines.append("")
+    return "\n".join(lines).rstrip() + "\n"
+
+
 def main():
     with ThreadPoolExecutor(max_workers=6) as pool:
         results = list(pool.map(lambda item: inspect(*item), SOURCES))
     report = json.dumps(results, indent=2)
+    Path("PLAYER_AUDIT_SNAPSHOT.md").write_text(render_redacted_audit_summary(results), encoding="utf-8")
     with open("player-probe-output.json", "w", encoding="utf-8") as output:
         output.write(report + "\n")
     print(report)
