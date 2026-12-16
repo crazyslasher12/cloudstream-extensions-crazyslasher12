@@ -181,12 +181,12 @@ class XiaoBhaiProvider : MainAPI() {
             val number = episodeNumber(rawTitle) ?: episodeNumber(url) ?: continue
             val imageTitle = anchor.selectFirst("img[alt]")?.attr("alt")?.trim().orEmpty()
             val cardSeriesTitle = seriesTitleFromEpisode(rawTitle)
-            val title = when {
+            val title = seriesTitleFromEpisode(when {
                 imageTitle.isNotBlank() && !isGenericEpisodeLabel(imageTitle) -> cleanTitle(imageTitle)
                 rawTitle.isNotBlank() && !isGenericEpisodeLabel(rawTitle) &&
                     !isGenericEpisodeLabel(cardSeriesTitle) -> cardSeriesTitle
                 else -> seriesTitleFromEpisodeUrl(url).ifBlank { "Episode $number" }
-            }
+            })
             if (title.length > 180 || isGenericEpisodeLabel(title)) continue
             val key = "$url|$number"
             results.putIfAbsent(key, newAnimeSearchResponse(title, url, TvType.Anime) {
