@@ -41,7 +41,10 @@ class DonghuaWorldProvider : MainAPI() {
         "__home_hot" to "Hot Series Update",
         "__home_latest" to "Latest Release",
         "__home_recommendation" to "Recommendation",
-        "anime/?order=popular" to "Popular"
+        "__home_weekly" to "Weekly Top Series",
+        "__home_monthly" to "Monthly Top Series",
+        "__home_alltime" to "All-Time Top Series",
+        "anime/?order=popular" to "Popular Catalogue"
  )
  private fun abs(raw:String,base:String=mainUrl):String? {
   val v=org.jsoup.parser.Parser.unescapeEntities(raw.trim(), false).replace("&amp;","&")
@@ -79,8 +82,32 @@ class DonghuaWorldProvider : MainAPI() {
   return cleanSeriesTitle(raw)
  }
  private fun poster(e:Element,b:String):String? {
-  val i=e.select("img").firstOrNull { !it.isCommunityElement() }?:return null
-  return abs(listOf("data-src","data-lazy-src","data-original","src").map { i.attr(it) }.firstOrNull { it.isNotBlank() }.orEmpty(),b)
+  val candidates=linkedSetOf<String>()
+  val image=e.select("img").firstOrNull { !it.isCommunityElement() }
+  if(image!=null) {
+   listOf(
+    "data-src","data-lazy-src","data-original","data-original-src","data-lazy",
+    "data-cfsrc","data-echo","data-image","data-image-url","data-thumb",
+    "data-thumb-url","data-poster","data-poster-url","data-cover","data-cover-url",
+    "data-img","data-img-src","src"
+   ).forEach { key -> image.attr(key).takeIf { it.isNotBlank() }?.let(candidates::add) }
+   listOf("data-srcset","data-lazy-srcset","srcset").forEach { key ->
+    image.attr(key).split(",").forEach { entry ->
+     entry.trim().substringBefore(" ").takeIf { it.isNotBlank() }?.let(candidates::add)
+    }
+   }
+  }
+  (listOf(e)+e.select("[style],[data-bg],[data-bg-src],[data-background-image]")).forEach { node ->
+   listOf("data-bg","data-bg-src","data-background-image","data-image","data-image-src","style").forEach { key ->
+    val raw=node.attr(key).trim()
+    if(raw.isBlank()) return@forEach
+    val cssUrl=Regex("""(?i)url\(\s*['"]?([^'")]+)['"]?\s*\)""")
+     .find(raw)?.groupValues?.getOrNull(1)
+    if(cssUrl!=null) candidates.add(cssUrl)
+    else if(key!="style") candidates.add(raw)
+   }
+  }
+  return candidates.firstNotNullOfOrNull { abs(it,b) }
  }
  private fun cards(html:String,page:String):List<SearchResponse>{
   val d=org.jsoup.Jsoup.parse(html,page); val out=linkedMapOf<String,SearchResponse>()
@@ -116,7 +143,11 @@ class DonghuaWorldProvider : MainAPI() {
     }==1
   } ?: heading.parent() ?: heading
   val anchors=wrapper.select("a[href*='-episode-'],a[href*='/series/']")
-  val out=linkedMapOf<String,SearchResponse>()
+  val out=mutableListOf<SearchResponse>()
+  // A site may intentionally repeat a recommendation in different cards.
+  // Deduplicate the poster/title anchors inside each card, not separate cards
+  // that happen to point to the same series.
+  val seenCards=java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Element,Boolean>())
   for(a in anchors){
    // Exclude heading and "view all" anchors from catalogue cards.
    if(a.closest("h1,h2,h3,h4,h5,.section-title,.widget-title,.title")!=null) continue
@@ -127,8 +158,8 @@ class DonghuaWorldProvider : MainAPI() {
    val card=a.parents().firstOrNull { parent ->
     (parent.tagName()=="article" || listOf("bs","bsx","item","anime-card","anime-list-item").any { parent.hasClass(it) }) &&
      parent.select("a[href*='-episode-'],a[href*='/series/']").isNotEmpty()
-   } ?: a.parent() ?: a
-   if(card.isCommunityElement()) continue
+   } ?: a
+   if(card.isCommunityElement() || !seenCards.add(card)) continue
    val raw=card.selectFirst(".tt,.entry-title,.post-title,h2,h3")?.text()?.trim()
     ?.takeIf { it.isNotBlank() }
     ?: card.selectFirst("img")?.let { it.attr("alt").ifBlank { it.attr("title") } }
@@ -144,6 +175,25 @@ class DonghuaWorldProvider : MainAPI() {
       clean.equals("Latest Release",true) ||
       clean.equals("Hot Series Update",true) ||
       clean.equals("Recommendation",true)) continue
+   out.add(newAnimeSearchResponse(clean,u){
+    posterUrl=poster(card,pageUrl)
+    addDubStatus(dubExist=false,subExist=true)
+   })
+  }
+  return out
+ }
+ private fun homepageRankingCards(d:org.jsoup.nodes.Document,range:String,pageUrl:String):List<SearchResponse>{
+  // The site's real Weekly / Monthly / All tabs are server-rendered in
+  // #wpop-items; keep each tab as its own CloudStream homepage row.
+  val out=linkedMapOf<String,SearchResponse>()
+  for(card in d.select("#wpop-items .wpop-$range li")){
+   val titleAnchor=card.selectFirst(".leftseries h4 a.series[href],h4 a[href],a.series[href]")?:continue
+   val u=abs(titleAnchor.attr("href"),pageUrl)?:continue
+   val raw=titleAnchor.text().trim().ifBlank {
+    card.selectFirst("img")?.let { it.attr("alt").ifBlank { it.attr("title") } }.orEmpty()
+   }
+   val clean=cleanSeriesTitle(raw)
+   if(clean.isBlank()||clean.length>180) continue
    out.putIfAbsent(u,newAnimeSearchResponse(clean,u){
     posterUrl=poster(card,pageUrl)
     addDubStatus(dubExist=false,subExist=true)
@@ -171,6 +221,9 @@ class DonghuaWorldProvider : MainAPI() {
    "__home_hot"->homepageSectionCards(d,"Hot Series Update",u)
    "__home_latest"->homepageSectionCards(d,"Latest Release",u)
    "__home_recommendation"->homepageSectionCards(d,"Recommendation",u)
+   "__home_weekly"->homepageRankingCards(d,"weekly",u)
+   "__home_monthly"->homepageRankingCards(d,"monthly",u)
+   "__home_alltime"->homepageRankingCards(d,"alltime",u)
    else->cards(d.toString(),u)
   }
   val hasNext=if(section) false else d.selectFirst("a.next,a[rel=next],.pagination a")!=null||items.size>=12
@@ -756,7 +809,7 @@ private suspend fun collectNestedPlayerMirrors(
      val resolved=when {
       isDailymotion -> loadDailymotionLinks(m,u,subtitles,links)
       isDarkPlayer -> darkResolved
-      isOdysee -> loadOdyseeLinks(m,u,"Odysee",subtitles,links)
+      isOdysee -> loadOdyseeLinks(m,u,mirrorLabels[m] ?: "Odysee",subtitles,links)
       else -> false
      }
      resolved || (!resolved && !isDarkPlayer &&
