@@ -800,5 +800,26 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertIn('TvType.AnimeMovie else TvType.Anime', source)
         self.assertIn('recoverLatestEpisodePosters(doc, pageUrl, results)', source)
 
+    def test_http_probe_statuses_distinguish_rate_limits_from_dead_routes(self):
+        classify = PROBE.classify_http_probe
+        self.assertEqual(classify(200), "reachable")
+        self.assertEqual(classify(206), "reachable")
+        self.assertEqual(classify(400), "request_rejected_or_signed_url")
+        self.assertEqual(classify(401), "access_restricted_from_probe")
+        self.assertEqual(classify(403), "access_restricted_from_probe")
+        self.assertEqual(classify(429), "rate_limited")
+        self.assertEqual(classify(0), "network_inconclusive")
+
+    def test_donghuazone_rate_limit_does_not_remove_or_rewrite_source_route(self):
+        self.assertIn((
+            "DonghuaZone",
+            "https://www.donghuazone.com/2026/12/beyond-times-gaze-episode-52-4k-indo.html",
+        ), PROBE.SOURCES)
+        source = PROBE.SOURCES
+        self.assertEqual(
+            next(url for name, url in source if name == "DonghuaZone"),
+            "https://www.donghuazone.com/2026/12/beyond-times-gaze-episode-52-4k-indo.html",
+        )
+
 if __name__ == "__main__":
     unittest.main()
