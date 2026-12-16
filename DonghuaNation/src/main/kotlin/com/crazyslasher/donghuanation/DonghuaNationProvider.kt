@@ -31,6 +31,8 @@ class DonghuaNationProvider : MainAPI() {
 
     // Mirror DonghuaNation's own homepage sections and their source ordering.
     override val mainPage = listOf(
+        MainPageData("Featured Series", "spotlight", false),
+        MainPageData("Weekly Schedule", "weekly-schedule", false),
         MainPageData("Recently Updated", "recent", false),
         MainPageData("Popular Episodes", "popular-episodes", false),
         MainPageData("New Donghua", "new-donghua", false),
@@ -91,6 +93,7 @@ class DonghuaNationProvider : MainAPI() {
         // Keep the site's known tab panels as the first choice for the two existing rows.
         val tabCards = when (panel) {
             "recent" -> doc.select("#recentSection .home-tab-panel[data-tab='all'] .anime-card").toList()
+            "completed" -> doc.select("#recentSection .home-tab-panel[data-tab='completed'] .anime-card").toList()
             "popular-episodes" -> {
                 var cards = doc.select("#recentSection .home-tab-panel[data-tab='popular'] .anime-card").toList()
                 if (cards.isEmpty()) {
@@ -122,6 +125,8 @@ class DonghuaNationProvider : MainAPI() {
             tabCards.isNotEmpty() -> tabCards.mapNotNull {
                 it.selectFirst("a[href*='/watch/'], a[href*='/anime/']")
             }
+            panel == "spotlight" -> doc.select(".dn-spotlight__content a[href*='/watch/'], .dn-spotlight__content a[href*='/anime/']").toList()
+            panel == "weekly-schedule" -> doc.select(".wsch-mode-panel.is-active a[href*='/watch/'], .wsch-mode-panel.is-active a[href*='/anime/']").toList()
             panel == "schedule" -> doc.select("a[href*='/watch/'], a[href*='/anime/']").toList()
             else -> {
                 val heading = doc.select("h1, h2, h3, h4").firstOrNull {
