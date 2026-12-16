@@ -674,6 +674,8 @@ def odysee_stream_url(payload):
         output = {}
     candidates = (
         root.get("streaming_url"),
+        root.get("content_url"),
+        root.get("contentUrl"),
         (root.get("value") or {}).get("streaming_url")
             if isinstance(root.get("value"), dict) else None,
         output.get("streaming_url"),
