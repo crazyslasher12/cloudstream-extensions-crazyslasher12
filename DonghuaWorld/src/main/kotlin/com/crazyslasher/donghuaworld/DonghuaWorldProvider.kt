@@ -373,7 +373,7 @@ class DonghuaWorldProvider : MainAPI() {
   // DonghuaWorld supplies Odysee's signed iframe form (/$/embed/...), while
   // CloudStream's Odysee extractor expects the canonical claim URL. Strip only
   // the embed path segment and retain the signed query parameters.
-  val extractorUrl=candidate.replace(Regex("""(?i)/\$/embed/"""), "/")
+  val extractorUrl=candidate.replace(Regex("""(?i)/(?:\$|%24)/embed/"""), "/")
   val extractor=OdyseeExtractor(
    if(extractorUrl.contains("lbry.tv",true)) "https://lbry.tv" else "https://odysee.com"
   )
