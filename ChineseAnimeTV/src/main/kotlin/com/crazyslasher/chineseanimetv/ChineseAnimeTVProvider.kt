@@ -56,6 +56,8 @@ class ChineseAnimeTVProvider : MainAPI() {
   .replace(Regex("""(?i)\s*(?:[-|:–—]\s*)?(?:\d\s*)?3D\s+d[o]nghua\s+poster.*$"""),"")
   .replace(Regex("""(?i)\s*(?:[-|:–—]\s*)?donghua\s+poster.*$"""),"")
   .replace(Regex("""(?i)\s+\d+\s*•\s*(?:ongoing|completed).*$"""),"")
+  .replace(Regex("""(?i)\s*[-|:–—]?\s*(?:Episode|Ep\.?)\s*#?\s*\d+(?:\.\d+)?(?:\s+(?:English|Multi|Subtitles?|Sub).*)?$"""),"")
+  .replace(Regex("""(?i)^\s*(?:Episode|Ep\.?)\s*#?\s*\d+\s*[-|:]?\s*"""),"")
   .replace(Regex("""\s+""")," ").trim()
  private fun canonicalSeriesUrl(raw:String,base:String):String? {
   val resolved=seriesUrl(raw,base) ?: abs(raw,base) ?: return null
