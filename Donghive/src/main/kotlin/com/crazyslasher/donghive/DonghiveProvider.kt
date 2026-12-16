@@ -128,7 +128,7 @@ class DonghiveProvider : MainAPI() {
         return number ?: Regex("^\\s*0*(\\d{1,4})\\s*$").find(raw)?.groupValues?.getOrNull(1)?.toIntOrNull()
     }
 
-    private fun parseItems(doc: Document, selector: String, base: String, episodesOnly: Boolean): List<SearchResponse> {
+    private fun parseItems(doc: Element, selector: String, base: String, episodesOnly: Boolean): List<SearchResponse> {
         val result = linkedMapOf<String, SearchResponse>()
         val fallbackSelector = when {
             selector.contains("popularslider") ->
