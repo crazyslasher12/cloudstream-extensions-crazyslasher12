@@ -154,8 +154,15 @@ class PageProbe(HTMLParser):
                 if key in ("src", "href", "onclick", "value", "data-src", "data-url",
                            "data-embed", "data-player", "data-server", "data-id") and value:
                     self.payloads.append(value)
-        if tag in ("button", "option") or values.get("role") in ("button", "tab") or (tag == "a" and values.get("onclick")):
-            self._control_stack.append({"tag": tag, "attrs": values, "parts": []})
+        class_id = (values.get("class", "") + " " + values.get("id", "")).lower()
+        has_player_data = any(key in values for key in ("data-player", "data-server", "data-src", "data-url", "data-embed", "data-player-config-url"))
+        is_control = (tag in ("button", "option", "select", "input") or values.get("role") in ("button", "tab") or bool(values.get("onclick") or values.get("aria-controls")) or has_player_data or bool(re.search(r"(player|server|mirror|tab|source)", class_id)))
+        if is_control:
+            if tag == "input":
+                label = values.get("aria-label") or values.get("title") or values.get("value") or values.get("name", "")
+                self.controls.append({"label": label.strip(), "tag": tag, "attrs": values})
+            else:
+                self._control_stack.append({"tag": tag, "attrs": values, "parts": []})
         for key, value in values.items():
             if key.startswith("data-") and value:
                 self.payloads.append(value)
@@ -441,12 +448,19 @@ def extract_urls(payload, base, allow_unknown=False):
                 found.append(absolute)
     return found
 
+ENGLISH_CONTROL_LABEL = re.compile(r"(?i)(?:^|[\\s|_/-])(?:english|eng|en)(?:$|[\\s|_/-])")
+
+
+def is_english_control_label(label):
+    return bool(ENGLISH_CONTROL_LABEL.search(str(label or "")))
+
+
 def control_player_candidates(controls, base):
     """Allow unknown hosts only when an explicit server/player control advertises them."""
     found = set()
     player_label = re.compile(
-        r"(dailymotion|ok\.?ru|okru|rumble|odysee|lplaygo|morencius|abyss|byse|d\.tube|multi|dark|av player|server|player|mirror|"
-        r"vid.?hide|mp4upload|myplayer|xianxia|magaplay|ab-ads|\bdm\b)",
+        r"(dailymotion|ok\\.?ru|okru|rumble|odysee|lplaygo|morencius|abyss|byse|d\\.tube|multi|english|eng(?:lish)?\\s*(?:sub|audio)|\\bsubtitles?\\b|dark|av player|server|player|mirror|"
+        r"vid.?hide|mp4upload|myplayer|xianxia|magaplay|ab-ads|\\bdm\\b)",
         re.I,
     )
     for control in controls:
@@ -899,11 +913,10 @@ def inspect(name, page_url):
     result["control_labels"] = [item["label"] for item in probe.controls if item["label"]]
     # Keep English-language choices explicit in the report; do not assume that a
     # generic multi-sub label guarantees an English track is actually available.
-    english_label = re.compile(r"(?i)(?:^|[\\s|_/-])(?:english|eng|en)(?:$|[\\s|_/-])")
     result["english_controls"] = [
         {"label": item["label"], "tag": item["tag"], "attrs": item["attrs"]}
         for item in probe.controls
-        if item["label"] and english_label.search(item["label"])
+        if item["label"] and is_english_control_label(item["label"])
     ]
     result["language_controls"] = [
         {"label": item["label"], "tag": item["tag"]}
