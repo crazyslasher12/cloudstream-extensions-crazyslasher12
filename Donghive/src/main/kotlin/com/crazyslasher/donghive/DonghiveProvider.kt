@@ -30,11 +30,14 @@ class DonghiveProvider : MainAPI() {
     override val supportedTypes = setOf(TvType.Anime, TvType.AnimeMovie, TvType.TvSeries)
     override val mainPage = listOf(
         // Mirror the live homepage's own sections rather than inventing generic rows.
+        MainPageData("Featured Series", "featured"),
         MainPageData("Popular Today", "popular"),
         MainPageData("Latest Release", "latest"),
         MainPageData("Recommendation", "recommendation"),
         MainPageData("Donghua Baru", "new"),
-        MainPageData("Donghua Populer", "trending"),
+        MainPageData("Donghua Populer Weekly", "trending-weekly"),
+        MainPageData("Donghua Populer Monthly", "trending-monthly"),
+        MainPageData("Donghua Populer All-Time", "trending-alltime"),
         MainPageData("Donghua Catalogue", "catalogue")
     )
 
@@ -138,7 +141,7 @@ class DonghiveProvider : MainAPI() {
         val result = linkedMapOf<String, SearchResponse>()
         val fallbackSelector =
             ".listupd article.bs,.listupd article,.listupd .bs,.listupd .bsx,.listupd .item," +
-            ".swiper-wrapper .swiper-slide,article.bs,.bs,.bsx"
+            ".swiper-wrapper .swiper-slide,.serieslist li,.ongoingseries li,article.bs,.bs,.bsx"
         val roots = doc.select(selector).ifEmpty { doc.select(fallbackSelector) }
         // Some Donghive sections select a wrapper (for example .stylefiv), not
         // individual cards. Expand wrappers into their actual cards so each
@@ -152,13 +155,12 @@ class DonghiveProvider : MainAPI() {
             }
         }.distinct()
         for (item in selected) {
-            val anchor = item.selectFirst(".bsx > a[href],a[href]") ?: continue
+            val anchor = item.selectFirst(".info h2 a[href],.leftseries h4 a[href],h4 a[href],.bsx > a[href],a[href]") ?: continue
             val url = abs(anchor.attr("href"), base) ?: continue
             if (URI(url).host != URI(mainUrl).host) continue
             val path = URI(url).path.orEmpty()
             if (path.contains("/category/") || path.contains("/tag/") || path.contains("/page/") || path.contains("/author/")) continue
-            val rawTitle = item.selectFirst(".eggtitle")?.text()?.trim().orEmpty()
-                .ifBlank { item.selectFirst(".tt h2,.tt")?.text()?.trim().orEmpty() }
+            val rawTitle = item.selectFirst(".info h2,.leftseries h4,.eggtitle,.tt h2,.tt,h2,h3,h4")?.text()?.trim().orEmpty()
                 .ifBlank { anchor.attr("title") }
                 .ifBlank { anchor.selectFirst("img")?.attr("alt").orEmpty() }
                 .ifBlank { anchor.text() }
@@ -225,7 +227,7 @@ class DonghiveProvider : MainAPI() {
         val ancestors = listOf(heading) + heading.parents()
         return ancestors.firstOrNull { it.hasClass("bixbox") }
             ?: ancestors.firstOrNull {
-                it.select("article.bs,article,.bs,.bsx,.item,.swiper-slide").isNotEmpty()
+                it.select("article.bs,article,.bs,.bsx,.item,.swiper-slide,.serieslist li,.ongoingseries li").isNotEmpty()
             }
             ?: heading.parent()
     }
@@ -239,6 +241,10 @@ class DonghiveProvider : MainAPI() {
         } else if (page > 1) "$mainUrl/page/$page/" else "$mainUrl/"
         val doc = app.get(url, headers = headers, timeout = 15).document
         val items = when (request.data) {
+            "featured" -> {
+                val hero = doc.selectFirst(".postbody .swiper-container") ?: doc.selectFirst(".swiper-container")
+                hero?.let { parseItems(it, ".swiper-slide", url, episodesOnly = false) }.orEmpty()
+            }
             "popular" -> sectionForHeading(doc, "Popular Today")?.let {
                 parseItems(it, ".listupd,.stylefiv,.swiper-wrapper", url, episodesOnly = true)
             }.orEmpty()
@@ -249,10 +255,16 @@ class DonghiveProvider : MainAPI() {
                 parseItems(it, ".listupd,.stylefiv,.swiper-wrapper", url, episodesOnly = false)
             }.orEmpty()
             "new" -> sectionForHeading(doc, "Donghua Baru")?.let {
-                parseItems(it, ".listupd,.stylefiv,.swiper-wrapper", url, episodesOnly = true)
+                parseItems(it, ".ongoingseries li", url, episodesOnly = true)
             }.orEmpty()
-            "trending" -> sectionForHeading(doc, "Donghua Populer")?.let {
-                parseItems(it, ".listupd,.stylefiv,.swiper-wrapper", url, episodesOnly = false)
+            "trending-weekly" -> sectionForHeading(doc, "Donghua Populer")?.let {
+                parseItems(it, "#wpop-items .wpop-weekly li", url, episodesOnly = false)
+            }.orEmpty()
+            "trending-monthly" -> sectionForHeading(doc, "Donghua Populer")?.let {
+                parseItems(it, "#wpop-items .wpop-monthly li", url, episodesOnly = false)
+            }.orEmpty()
+            "trending-alltime" -> sectionForHeading(doc, "Donghua Populer")?.let {
+                parseItems(it, "#wpop-items .wpop-alltime li", url, episodesOnly = false)
             }.orEmpty()
             "catalogue" -> {
                 val parsed = parseItems(doc, ".listupd article.bs,.listupd .bs,.listupd .bsx,article.bs", url, episodesOnly = false)
@@ -263,8 +275,10 @@ class DonghiveProvider : MainAPI() {
             }
             else -> emptyList()
         }
-        val hasNext = doc.selectFirst("a.next,a[rel=next],.pagination a.next") != null ||
-            doc.select("a[href*='/page/']").any { it.text().trim().equals("Next", true) }
+        val hasNext = request.data == "catalogue" && (
+            doc.selectFirst("a.next,a[rel=next],.pagination a.next") != null ||
+                doc.select("a[href*='/page/']").any { it.text().trim().equals("Next", true) }
+        )
         return newHomePageResponse(request.name, items, hasNext = hasNext)
     }
 
