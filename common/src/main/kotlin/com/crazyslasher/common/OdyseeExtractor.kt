@@ -154,7 +154,10 @@ class OdyseeExtractor(
             return
         }
 
-        val metadata = sdkCall("resolve", JSONObject().put("uri", claimUri))
+        // The LBRY SDK resolve method accepts a urls array, unlike get which
+        // accepts a single uri. Without this shape, the metadata/CDN fallback
+        // silently receives no claim_id or sd_hash when get omits streaming_url.
+        val metadata = sdkCall("resolve", JSONObject().put("urls", JSONArray().put(claimUri)))
         val claimId = getClaimId ?: findString(metadata, "claim_id", "claimId")
         val sdHash = getSdHash ?: findString(metadata, "sd_hash", "sdHash")
 
