@@ -448,7 +448,7 @@ def extract_urls(payload, base, allow_unknown=False):
                 found.append(absolute)
     return found
 
-ENGLISH_CONTROL_LABEL = re.compile(r"(?i)(?:^|[\\s|_/-])(?:english|eng|en)(?:$|[\\s|_/-])")
+ENGLISH_CONTROL_LABEL = re.compile(r"(?i)(?:^|[\s|_/-])(?:english|eng|en)(?:$|[\s|_/-])")
 
 
 def is_english_control_label(label):
@@ -456,11 +456,11 @@ def is_english_control_label(label):
 
 
 def control_player_candidates(controls, base):
-    """Allow unknown hosts only when an explicit server/player control advertises them."""
+    """Allow unknown hosts only when an explicit player/language control advertises them."""
     found = set()
     player_label = re.compile(
-        r"(dailymotion|ok\\.?ru|okru|rumble|odysee|lplaygo|morencius|abyss|byse|d\\.tube|multi|english|eng(?:lish)?\\s*(?:sub|audio)|\\bsubtitles?\\b|dark|av player|server|player|mirror|"
-        r"vid.?hide|mp4upload|myplayer|xianxia|magaplay|ab-ads|\\bdm\\b)",
+        r"(dailymotion|ok\.?ru|okru|rumble|odysee|lplaygo|morencius|abyss|byse|d\.tube|multi|english|eng(?:lish)?\s*(?:sub|audio)|\bsubtitles?\b|dark|av player|server|player|mirror|"
+        r"vid.?hide|mp4upload|myplayer|xianxia|magaplay|ab-ads|\bdm\b)",
         re.I,
     )
     for control in controls:
@@ -921,7 +921,7 @@ def inspect(name, page_url):
     result["language_controls"] = [
         {"label": item["label"], "tag": item["tag"]}
         for item in probe.controls
-        if item["label"] and re.search(r"(?i)(english|\\beng\\b|\\ben\\b|multi.?sub|subtitle|\\bsub\\b|dub|audio|language)", item["label"])
+        if item["label"] and re.search(r"(?i)(english|\beng\b|\ben\b|multi.?sub|subtitle|\bsub\b|dub|audio|language)", item["label"])
     ]
     result["control_details"] = [
         {
