@@ -823,5 +823,24 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertNotIn("sorted(candidates)[:8]", source)
         self.assertNotIn("len(probed_candidates) < 12", source)
 
+
+    def test_redacted_summary_reports_english_controls_without_exposing_player_urls(self):
+        summary = PROBE.render_redacted_audit_summary([{
+            "provider": "Example",
+            "page_status": 200,
+            "candidate_players": [{"host": "example-player.test", "url": "https://example-player.test/embed/token"}],
+            "player_probes": [{"host": "example-player.test", "kind": "player", "http_status": 200}],
+            "english_controls": [{"label": "English Subtitles", "attrs": {"data-src": "https://private.test/embed/signed-token"}}],
+            "language_controls": [{"label": "English Subtitles"}, {"label": "Multi Sub"}],
+            "warnings": [],
+            "mirror_pages_followed": [],
+            "player_config_routes_followed": [],
+        }])
+        self.assertIn("English Subtitles", summary)
+        self.assertIn("example-player.test", summary)
+        self.assertNotIn("signed-token", summary)
+        self.assertNotIn("private.test", summary)
+        self.assertNotIn("https://", summary)
+
 if __name__ == "__main__":
     unittest.main()
