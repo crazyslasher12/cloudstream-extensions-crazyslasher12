@@ -758,8 +758,8 @@ class PlayerScriptProbeTests(unittest.TestCase):
         for key in ("completed-series", "trending-series"):
             self.assertIn(key, source)
         self.assertIn("a[href*='/anime/']", source)
-        self.assertIn("widget_trending_series_widget", source)
-        self.assertIn("tsw-sidebar-list", source)
+        self.assertIn('sectionCards(html,"$mainUrl/",heading)', source)
+        self.assertIn('else->"Trending Series"', source)
 
     def test_misterdonghua_homepage_rows_preserve_schedule_rankings_and_movie_type(self):
         root = pathlib.Path(__file__).parents[2]
