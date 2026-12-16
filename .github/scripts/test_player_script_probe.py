@@ -813,6 +813,7 @@ class PlayerScriptProbeTests(unittest.TestCase):
             if PROBE.re.search(r"(?i)(?:^|[\\s|_/-])(?:english|eng|en)(?:$|[\\s|_/-])", item["label"])
         ]
         self.assertEqual([item["label"] for item in english], ["English Subtitles"])
+        self.assertFalse(PROBE.is_english_control_label("Entertainment"))
         self.assertIn(
             "https://english-host.example/embed/episode",
             PROBE.control_player_candidates(controls, "https://example.invalid/watch"),
