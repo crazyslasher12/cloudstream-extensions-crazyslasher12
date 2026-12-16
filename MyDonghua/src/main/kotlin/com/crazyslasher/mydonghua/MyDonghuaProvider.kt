@@ -40,9 +40,12 @@ class MyDonghuaProvider : MainAPI() {
         "hot-anime" to "Hot Anime",
         "latest-release" to "Latest Release",
         "new-series" to "New Series",
-        "trending-series" to "Trending Series",
+        "completed-series" to "Completed Series",
+        "trending-series-weekly" to "Trending Series Weekly",
+        "trending-series-monthly" to "Trending Series Monthly",
+        "trending-series-alltime" to "Trending Series All-Time",
         "ongoing-anime" to "Ongoing Anime",
-        "completed-anime" to "Completed Series",
+        "completed-anime" to "Completed Catalogue",
         "az-list" to "All Donghua"
  )
  private fun abs(raw:String,base:String=mainUrl):String? {
@@ -70,12 +73,12 @@ class MyDonghuaProvider : MainAPI() {
   // can turn comment authors, avatars, and sidebar links into fake anime results.
   val selectors=listOf(".listupd > article",".listupd article.bs",".listupd .bs",".listupd .bsx",".listupd .item",".anime-list article",".anime-card")
   val primary=selectors.firstNotNullOfOrNull { selector -> d.select(selector).takeIf { it.isNotEmpty() } }
-  val cards=primary?:d.select("a[href*='/category/'],a[href*='/donghua/']").filterNot { it.isCommunityElement() }
+  val cards=primary?:d.select("a[href*='/anime/'],a[href*='/category/'],a[href*='/donghua/']").filterNot { it.isCommunityElement() }
    .map { it.closest("article")?:it.parent()?.parent()?:it.parent()?:it }.distinctBy { it.outerHtml() }
   for(e in cards){
    if(e.isCommunityElement()) continue
-   val a=if(e.tagName()=="a" && e.attr("href").contains("/category/")) e
-    else e.selectFirst("a[href*='/category/']") ?: e.selectFirst("a.tip[href],a.bsx[href],a[href]") ?: continue
+   val a=if(e.tagName()=="a") e
+    else e.selectFirst("a[href*='/anime/']") ?: e.selectFirst("a[href*='/donghua/']") ?: e.selectFirst("a[href*='/category/']") ?: e.selectFirst("a.tip[href],a.bsx[href],a[href]") ?: continue
    if(a.isCommunityElement()) continue
    val u=abs(a.attr("href"),page)?:continue
    if(u==mainUrl||u.contains("/genre")||u.contains("/page/")||u.contains("/tag/")||u.contains("/author/")) continue
@@ -93,7 +96,7 @@ class MyDonghuaProvider : MainAPI() {
   var node:Element?=h
   var links:List<Element> = emptyList()
   while(node!=null){
-   val candidates=node.select("a[href*='/category/'],a[href*='/donghua/']").filterNot { it.isCommunityElement() }
+   val candidates=node.select("a[href*='/category/'],a[href*='/donghua/'],a[href*='/anime/']").filterNot { it.isCommunityElement() }
    val headings=node.select("h1,h2,h3,h4,.section-title,.widget-title").size
    if(candidates.isNotEmpty()&&candidates.size<=100&&headings<=1){links=candidates;break}
    node=node.parent()
@@ -102,7 +105,7 @@ class MyDonghuaProvider : MainAPI() {
   for(a in links){
    val u=abs(a.attr("href"),page)?:continue
    val path=runCatching { URI(u).path.orEmpty().trimEnd('/') }.getOrDefault("")
-   if(!path.contains("/category/")&&!path.contains("/donghua/"))continue
+   if(!path.contains("/category/")&&!path.contains("/donghua/")&&!path.contains("/anime/"))continue
    val canonical=u.substringBefore("?").substringBefore("#").trimEnd('/').lowercase()
    if(canonical.isBlank())continue
    val card=a.closest("article")?:a.parent()?.parent()?:a.parent()?:a
@@ -117,14 +120,34 @@ class MyDonghuaProvider : MainAPI() {
  }
  override suspend fun getMainPage(page:Int,request:MainPageRequest):HomePageResponse{
   val data=request.data.trim('/')
-  val homeSections=setOf("hot-anime","latest-release","new-series","trending-series")
+  val homeSections=setOf("hot-anime","latest-release","new-series","completed-series","trending-series-weekly","trending-series-monthly","trending-series-alltime")
   if(data in homeSections){
    if(page>1)return newHomePageResponse(request.name,emptyList(),false)
    val html=getCachedHomeHtml()
+   val range=when(data){
+    "trending-series-weekly"->"weekly"
+    "trending-series-monthly"->"monthly"
+    "trending-series-alltime"->"alltime"
+    else->null
+   }
+   if(range!=null){
+    val doc=org.jsoup.Jsoup.parse(html,"$mainUrl/")
+    val items=doc.select("#wpop-items .wpop-$range li").mapNotNull { card ->
+     val a=card.selectFirst("a[href*='/anime/'],a[href*='/donghua/'],a[href]")?:return@mapNotNull null
+     val u=abs(a.attr("href"),"$mainUrl/")?:return@mapNotNull null
+     val raw=a.text().trim().ifBlank { card.selectFirst(".leftseries h4")?.text().orEmpty() }
+      .ifBlank { card.selectFirst("img")?.let { it.attr("alt").ifBlank { it.attr("title") } }.orEmpty() }
+     val t=cleanSeriesTitle(raw)
+     if(t.isBlank()) return@mapNotNull null
+     newAnimeSearchResponse(t,u){ posterUrl=poster(card,"$mainUrl/"); addDubStatus(dubExist=false,subExist=true) }
+    }.distinctBy { it.url }
+    return newHomePageResponse(request.name,items,false)
+   }
    val heading=when(data){
     "hot-anime"->"Hot Anime"
     "latest-release"->"Latest Release"
     "new-series"->"New Series"
+    "completed-series"->"Completed Series"
     else->"Trending Series"
    }
    return newHomePageResponse(request.name,sectionCards(html,"$mainUrl/",heading),false)
