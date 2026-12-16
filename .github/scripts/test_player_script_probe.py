@@ -487,6 +487,17 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertIn('candidate.contains("lbry.tv",true)', provider)
         self.assertIn("val extractorUrl=candidate", provider)
         self.assertNotIn('candidate.replace(Regex("""(?i)/(?:\\$|%24)/embed/""")', provider)
+        self.assertIn('loadOdyseeLinks(m,u,mirrorLabels[m] ?: "Odysee"', provider)
+
+    def test_donghuaworld_homepage_preserves_site_sections_and_ranking_tabs(self):
+        root = pathlib.Path(__file__).parents[2]
+        provider = (root / "DonghuaWorld/src/main/kotlin/com/crazyslasher/donghuaworld/DonghuaWorldProvider.kt").read_text(encoding="utf-8")
+        for key in ("__home_hot", "__home_latest", "__home_recommendation",
+                    "__home_weekly", "__home_monthly", "__home_alltime"):
+            self.assertIn(key, provider)
+        self.assertIn('#wpop-items .wpop-$range li', provider)
+        self.assertIn('java.util.IdentityHashMap<Element,Boolean>()', provider)
+        self.assertIn('data-srcset', provider)
 
     def test_narul_registers_local_abyssplayer_resolver(self):
         root = pathlib.Path(__file__).parents[2]
