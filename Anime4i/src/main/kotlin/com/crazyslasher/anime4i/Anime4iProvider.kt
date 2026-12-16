@@ -33,8 +33,14 @@ class Anime4iProvider : MainAPI() {
     override var sequentialMainPageScrollDelay = 100L
     override val supportedTypes = setOf(TvType.Anime, TvType.AnimeMovie)
     override val mainPage = listOf(
-        MainPageData("Latest Episodes", "latest", false),
+        MainPageData("Latest Release", "latest", false),
         MainPageData("Popular Today", "popular", false),
+        MainPageData("Recommendation", "recommendation", false),
+        MainPageData("New Series", "new-series", false),
+        MainPageData("Trending Weekly", "trending-weekly", false),
+        MainPageData("Trending Monthly", "trending-monthly", false),
+        MainPageData("Trending All-Time", "trending-alltime", false),
+        MainPageData("Popular Catalogue", "popular-catalogue", false),
         MainPageData("Full Catalogue (A–Z)", "catalogue", false)
     )
 
@@ -49,10 +55,13 @@ class Anime4iProvider : MainAPI() {
 
     private fun Element.toAnimeResult(): SearchResponse? {
         if (isCommunityElement()) return null
-        val anchor = if (tagName() == "a") this else selectFirst("a[href]") ?: return null
+        val anchor = if (tagName() == "a") this else
+            selectFirst(".leftseries h4 a[href], h4 a[href], a[title][href], a[href]") ?: return null
         val href = fixUrlNull(anchor.attr("href")) ?: return null
         if (!href.startsWith(mainUrl, true) || href.contains("/genre/") || href.contains("/tag/")) return null
-        val title = anchor.attr("title").ifBlank { anchor.text() }.replace(Regex("\\s+"), " ").trim()
+        val title = anchor.text().ifBlank { anchor.attr("title").ifBlank { anchor.attr("oldtitle") } }
+            .ifBlank { selectFirst("img")?.let { it.attr("alt").ifBlank { it.attr("title") } }.orEmpty() }
+            .replace(Regex("\\s+"), " ").trim()
         if (title.isBlank() || title.length < 2) return null
         val cleanTitle = title
             .replace(Regex("(?i)^((ONA|OVA|Completed)\\s+)?Ep\\s+\\d+\\s+"), "")
@@ -67,24 +76,45 @@ class Anime4iProvider : MainAPI() {
     }
 
     private fun Element.catalogueCards(): List<SearchResponse> {
-        val selectors = listOf(".listupd article", ".listupd .bs", ".listupd .bsx", ".anime-list article")
+        val selectors = listOf(".listupd article", ".listupd .bs", ".listupd .bsx", ".serieslist li", ".anime-list article")
         val cards = selectors.firstNotNullOfOrNull { select(it).takeIf { found -> found.isNotEmpty() } } ?: emptyList()
         return cards.mapNotNull { it.toAnimeResult() }.distinctBy { it.url }
     }
 
+    private fun Element.rankingCards(range: String): List<SearchResponse> =
+        select("#wpop-items .wpop-$range li").mapNotNull { it.toAnimeResult() }
+
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
-        val target = when (request.data) {
-            "latest" -> if (page == 1) "$mainUrl/" else "$mainUrl/anime?order=update&page=$page&status=&type="
-            "popular" -> "$mainUrl/anime?order=popular" + if (page > 1) "&page=$page" else ""
+        val homeHeading = when (request.data) {
+            "latest" -> "Latest Release"
+            "popular" -> "Popular Today"
+            "recommendation" -> "Recommendation"
+            "new-series" -> "New Series"
+            "trending-weekly", "trending-monthly", "trending-alltime" -> "Trending"
+            else -> null
+        }
+        val range = when (request.data) {
+            "trending-weekly" -> "weekly"
+            "trending-monthly" -> "monthly"
+            "trending-alltime" -> "alltime"
+            else -> null
+        }
+        val target = when {
+            homeHeading != null && page == 1 -> "$mainUrl/"
+            request.data == "latest" -> "$mainUrl/anime?order=update&page=$page&status=&type="
+            request.data == "popular-catalogue" -> "$mainUrl/anime?order=popular" + if (page > 1) "&page=$page" else ""
             else -> if (page == 1) "$mainUrl/az-lists" else "$mainUrl/az-lists/page/$page"
         }
         val document = app.get(target, referer = mainUrl).document
-        if (request.data == "latest" || request.data == "popular") {
-            val needle = if (request.data == "latest") "Latest Release" else "Popular Today"
-            val section = document.select("section, .bixbox, .widget, .home-section")
-                .firstOrNull { it.selectFirst("h2,h3,h4")?.text()?.contains(needle, true) == true }
-            val items = (section ?: document).catalogueCards()
-            if (items.isNotEmpty()) return newHomePageResponse(request.name, items, hasNext = (section ?: document).selectFirst("a.next, a[rel=next]") != null)
+        if (homeHeading != null && page == 1) {
+            val section = document.select("section, .bixbox, .widget, .home-section, .section")
+                .firstOrNull { it.selectFirst("h2,h3,h4")?.text()?.contains(homeHeading, true) == true }
+            val items = when {
+                section == null -> emptyList()
+                range != null -> section.rankingCards(range)
+                else -> section.catalogueCards()
+            }
+            return newHomePageResponse(request.name, items, hasNext = false)
         }
         val items = document.catalogueCards()
         return newHomePageResponse(request.name, items, hasNext = document.selectFirst("a.next, a[rel=next]") != null)
