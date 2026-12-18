@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""Focused live AnimeCube route, catalogue, and player-API diagnostic."""
+from __future__ import annotations
+import base64, hashlib, json, os, re, secrets, sys
+from concurrent.futures import ThreadPoolExecutor
+from html import unescape
+from html.parser import HTMLParser
+from urllib.error import HTTPError, URLError
+from urllib.parse import urljoin, urlsplit
+from urllib.request import Request, urlopen
+
+BASE = "https://animecube.live"
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
+ROUTES = {
+    "home": BASE + "/",
+    "catalog": BASE + "/catalog",
+    "sitemap": BASE + "/sitemap.xml",
+    "series_guess": BASE + "/anime/swallowed-star",
+    "watch_sample": BASE + "/watch/ku4bd3t",
+}
+
+class Links(HTMLParser):
+    def __init__(self):
+        super().__init__(); self.hrefs=[]; self.scripts=[]
+    def handle_starttag(self, tag, attrs):
+        a=dict(attrs)
+        if tag=="a" and a.get("href"): self.hrefs.append(a["href"])
+        if tag=="script" and a.get("src"): self.scripts.append(a["src"])
+
+def get(url, extra=None, limit=3_000_000):
+    headers={"User-Agent":UA,"Accept":"text/html,application/xhtml+xml,application/xml,application/json,*/*",
+             "Accept-Language":"en-US,en;q=0.9","Cache-Control":"no-cache","Referer":BASE+"/"}
+    headers.update(extra or {})
+    try:
+        with urlopen(Request(url,headers=headers),timeout=22) as r:
+            body=r.read(limit).decode("utf-8","replace")
+            return {"status":r.status,"url":r.geturl(),"headers":dict(r.headers.items()),"body":body,"error":""}
+    except HTTPError as e:
+        return {"status":e.code,"url":e.geturl(),"headers":dict(e.headers.items()),
+                "body":e.read(500_000).decode("utf-8","replace"),"error":str(e)}
+    except (URLError,TimeoutError,OSError) as e:
+        return {"status":0,"url":url,"headers":{},"body":"","error":str(e)}
+
+def rsc_decode(html):
+    out=[]
+    for m in re.finditer(r'self\\.__next_f\\.push\\(\\[1,"(.*?)"\\]\\)',html,re.S):
+        try: out.append(json.loads('"'+m.group(1)+'"'))
+        except (ValueError,TypeError): pass
+    return "\\n".join(out)
+
+def object_after(text, marker):
+    i=text.find(marker)
+    if i<0: return None
+    start=i+len(marker)-1
+    depth=0; quoted=False; escaped=False
+    for pos in range(start,len(text)):
+        c=text[pos]
+        if escaped: escaped=False; continue
+        if c=="\\\\": escaped=True; continue
+        if c=='"': quoted=not quoted; continue
+        if not quoted:
+            if c=="{": depth+=1
+            elif c=="}":
+                depth-=1
+                if depth==0:
+                    try: return json.loads(text[start:pos+1])
+                    except ValueError: return None
+    return None
+
+def summarize_page(name, result):
+    html=result["body"]; parser=Links(); parser.feed(html)
+    decoded=rsc_decode(html)
+    dto=object_after(decoded,'"dto":{')
+    if dto is None: dto=object_after(decoded,'"data":{')
+    anime=dto.get("anime",{}) if isinstance(dto,dict) else {}
+    groups=dto.get("episodeGroups",[]) if isinstance(dto,dict) else []
+    eps=[]
+    for group in groups if isinstance(groups,list) else []:
+        for ep in group.get("episodes",[]) if isinstance(group,dict) else []:
+            eps.append({"episodeCode":ep.get("episodeCode"),"number":ep.get("number"),"title":ep.get("title")})
+    routes=sorted({urljoin(result["url"],h) for h in parser.hrefs
+                   if any(x in urlsplit(urljoin(result["url"],h)).path.lower()
+                          for x in ("/watch/","/anime/","/series/","/title/","/catalog"))})
+    slugs=sorted({m.group(1) for u in routes
+                  if (m:=re.search(r"/(?:anime|series|title)/([^/?#]+)",urlsplit(u).path,re.I))})
+    return {
+        "status":result["status"],"final_url":result["url"],"bytes":len(html),
+        "error":result["error"],"page_title":(re.search(r"<title[^>]*>(.*?)</title>",html,re.I|re.S).group(1).strip() if re.search(r"<title[^>]*>(.*?)</title>",html,re.I|re.S) else ""),
+        "anchor_count":len(parser.hrefs),"script_paths":parser.scripts,
+        "content_routes":routes[:120],"candidate_series_slugs":slugs,
+        "rsc_bytes":len(decoded),"dto_keys":sorted(dto.keys()) if isinstance(dto,dict) else [],
+        "anime_title":anime.get("title"),"anime_code":anime.get("animeCode"),
+        "episode_count_in_dto":len(eps),"current_episode_code":dto.get("currentEpisodeCode") if isinstance(dto,dict) else None,
+        "episodes_sample":eps[:5],"episodes_last":eps[-3:],
+        "rsc_route_hints":sorted(set(re.findall(r'["\\'](?:href|url|slug|path)["\\']\\s*:\\s*["\\']([^"\\']+)["\\']',decoded,re.I)))[:100],
+    }
+
+def main():
+    os.makedirs("animecube-diagnostic",exist_ok=True)
+    results={}
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        futures={pool.submit(get,url):name for name,url in ROUTES.items()}
+        raw={name:f.result() for f,name in [(f,n) for f,n in futures.items()]}
+    for name,res in raw.items():
+        if name in ("sitemap",):
+            locs=re.findall(r"<loc>\\s*(https?://[^<]+)\\s*</loc>",res["body"],re.I)
+            results[name]={"status":res["status"],"bytes":len(res["body"]),"error":res["error"],
+                           "loc_count":len(locs),"locations":locs[:100]}
+        else:
+            results[name]=summarize_page(name,res)
+            if res["status"]==200:
+                with open(f"animecube-diagnostic/{name}.html","w",encoding="utf-8") as f: f.write(res["body"])
+
+    obf=secrets.token_hex(16)
+    versions=get(BASE+"/api/anime-sources-versions",{"X-Obf":obf,"Accept":"application/json"})
+    version_info={"status":versions["status"],"error":versions["error"],
+                  "etag":versions["headers"].get("X-Registry-ETag") or versions["headers"].get("x-registry-etag"),
+                  "content_type":versions["headers"].get("Content-Type"),
+                  "body_prefix":versions["body"][:1200]}
+    try:
+        envelope=json.loads(versions["body"])
+        version_info["envelope_keys"]=sorted(envelope) if isinstance(envelope,dict) else []
+        encrypted=envelope.get("d") if isinstance(envelope,dict) else None
+        etag=version_info["etag"]
+        if encrypted and etag:
+            try:
+                from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+                rawbytes=base64.b64decode(encrypted)
+                key=hashlib.sha256((obf+"|"+etag).encode()).digest()
+                decoded=AESGCM(key).decrypt(rawbytes[:12],rawbytes[12:],None).decode()
+                data=json.loads(decoded)
+                version_info["decrypted"]=True
+                version_info["version_root_keys"]=sorted(data) if isinstance(data,dict) else []
+                version_info["bySeason_keys"]=sorted(data.get("bySeason",{}))[:100] if isinstance(data,dict) else []
+                with open("animecube-diagnostic/source-versions.json","w") as f: json.dump(data,f,indent=2)
+            except Exception as e:
+                version_info["decrypt_error"]=str(e)
+    except Exception as e:
+        version_info["json_error"]=str(e)
+    results["source_versions_api"]=version_info
+
+    # Search all fetched page markup for actual player/API hints without treating
+    # translated labels such as "Dailymotion quality" as a player URL.
+    hints=[]
+    for name in ("watch_sample","series_guess","catalog"):
+        body=raw[name]["body"]
+        decoded=rsc_decode(body)
+        for term in ("dailymotion","videoId","primaryTabId","episodeId","/api/","sources","player"):
+            for m in list(re.finditer(re.escape(term),decoded,re.I))[:8]:
+                hints.append({"page":name,"term":term,"context":decoded[max(0,m.start()-180):m.start()+520]})
+    results["client_data_hints"]=hints[:100]
+    with open("animecube-diagnostic/report.json","w",encoding="utf-8") as f: json.dump(results,f,indent=2)
+    print(json.dumps(results,indent=2))
+    statuses=[v.get("status",0) for k,v in results.items() if isinstance(v,dict) and "status" in v]
+    if not statuses or all(s==0 for s in statuses): return 1
+    return 0
+
+if __name__=="__main__":
+    sys.exit(main())
