@@ -95,7 +95,7 @@ class AnimeCubeProvider : MainAPI() {
  }
  override suspend fun quickSearch(query:String)=search(query)
 
- private data class RscEpisode(val code:String,val number:Int,val title:String,val season:Int?)
+ private data class RscEpisode(val code:String,val number:Int,val title:String,val season:Int?,val tabId:String="primary-1",val seasonId:String="tab-1")
  private fun decodeRsc(html:String):String =
   html.replace("\\\"", "\"").replace("\\n", "\n").replace("\\/", "/")
  private fun rscAnimeTitle(html:String):String? {
@@ -108,23 +108,31 @@ class AnimeCubeProvider : MainAPI() {
  }
  private fun rscEpisodes(html:String):List<RscEpisode> {
   val decoded=decodeRsc(html)
-  val episodePattern=Regex("\"episodeCode\":\"([A-Za-z0-9_-]+)\",\"number\":(\\d+),\"title\":\"([^\"]*)\"")
+  val episodePattern=Regex("\"id\":\"([^\"]+)\"[^{}]*?\"episodeCode\":\"([A-Za-z0-9_-]+)\",\"number\":(\\d+),\"title\":\"([^\"]*)\"")
+  val fallbackPattern=Regex("\"episodeCode\":\"([A-Za-z0-9_-]+)\",\"number\":(\\d+),\"title\":\"([^\"]*)\"")
   val out=linkedMapOf<String,RscEpisode>()
-  val groupPattern=Regex("\"officialSeasonNumber\":\"([^\"]*)\".*?\"episodes\":\\[(.*?)\\]",setOf(RegexOption.DOT_MATCHES_ALL))
+  val groupPattern=Regex("\"id\":\"([^\"]+)\"(?:(?!\"id\":).)*?\"officialSeasonNumber\":\"([^\"]*)\".*?\"episodes\":\\[(.*?)\\]",setOf(RegexOption.DOT_MATCHES_ALL))
   for(group in groupPattern.findAll(decoded)) {
-   val season=group.groupValues[1].toIntOrNull()
-   for(match in episodePattern.findAll(group.groupValues[2])) {
-    val code=match.groupValues[1]
+   val seasonId=group.groupValues[1].ifBlank{"tab-1"}
+   val season=group.groupValues[2].toIntOrNull()
+   val block=group.groupValues[3]
+   val matches=episodePattern.findAll(block).toList()
+   if(matches.isNotEmpty()) for(match in matches) {
+    val id=match.groupValues[1]
+    val number=match.groupValues[3].toIntOrNull()?:continue
+    val title=match.groupValues[4].replace("\\u0026","&")
+    out.putIfAbsent(id,RscEpisode(id,number,title,season,"primary-1",seasonId))
+   } else for(match in fallbackPattern.findAll(block)) {
+    val id=match.groupValues[1]
     val number=match.groupValues[2].toIntOrNull()?:continue
-    val title=match.groupValues[3].replace("\\u0026","&")
-    out.putIfAbsent(code,RscEpisode(code,number,title,season))
+    out.putIfAbsent(id,RscEpisode(id,number,match.groupValues[3].replace("\\u0026","&"),season,"primary-1",seasonId))
    }
   }
   if(out.isEmpty()) {
-   for(match in episodePattern.findAll(decoded)) {
-    val code=match.groupValues[1]
+   for(match in fallbackPattern.findAll(decoded)) {
+    val id=match.groupValues[1]
     val number=match.groupValues[2].toIntOrNull()?:continue
-    out.putIfAbsent(code,RscEpisode(code,number,match.groupValues[3],null))
+    out.putIfAbsent(id,RscEpisode(id,number,match.groupValues[3].replace("\\u0026","&"),null))
    }
   }
   return out.values.sortedWith(compareBy<RscEpisode>({it.season?:0},{it.number},{it.code}))
@@ -173,12 +181,18 @@ class AnimeCubeProvider : MainAPI() {
   val structured=rscEpisodes(html)
   val anchors=episodeAnchors(doc,url)
   if(structured.isNotEmpty()) {
-   val episodes=structured.map{ep->newEpisode("$mainUrl/watch/"+ep.code) {
-    name=ep.title.ifBlank{"Episode "+ep.number}
-    episode=ep.number
-    season=ep.season
-    posterUrl=poster
-   }}
+   val slug=runCatching{URI(url).path.substringAfterLast("/")}.getOrDefault("")
+   val episodes=structured.map{ep->
+    val epUrl="$mainUrl/anime/"+slug+"?primaryTabId="+URLEncoder.encode(ep.tabId,"UTF-8")+
+     "&seasonId="+URLEncoder.encode(ep.seasonId,"UTF-8")+
+     "&episodeId="+URLEncoder.encode(ep.code,"UTF-8")
+    newEpisode(epUrl) {
+     name=ep.title.ifBlank{"Episode "+ep.number}
+     episode=ep.number
+     season=ep.season
+     posterUrl=poster
+    }
+   }
    return newTvSeriesLoadResponse(title,url,TvType.Anime,episodes){posterUrl=poster;this.plot=plot}
   }
   if(anchors.isNotEmpty()) {
