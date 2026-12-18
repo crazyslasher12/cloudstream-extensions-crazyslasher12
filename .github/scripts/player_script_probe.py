@@ -39,7 +39,7 @@ SCRIPT_PATH = re.compile(r"(player|video|embed|server|theme|custom|widget|main|a
 ENDPOINT = re.compile(
     r"""(?i)(?:(?:ajaxurl|playerUrl|embedUrl)\s*[:=]\s*|["'](?:url|endpoint)["']\s*:\s*)["']([^"']*(?:admin-ajax\.php|wp-json/|/ajax/|/player/|/embed/)[^"']*)["']"""
 )
-URL_PATTERN = re.compile(r"""(?i)(?:https?:)?//[^\s"'<>\]+""")
+URL_PATTERN = re.compile(r"""(?i)(?:https?:)?//[^\s"'<>\\]+""")
 SOURCES = (
     ("AnimeCube", "https://animecube.live/watch/ku4bd3t"),
     ("DonghuaFun", "https://donghuafun.com/index.php/vod/detail/id/25.html"),
