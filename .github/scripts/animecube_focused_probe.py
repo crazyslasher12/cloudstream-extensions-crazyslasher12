@@ -194,6 +194,33 @@ def main():
     results["catalog_api"]=api_summary(catalog_api)
     results["watch_context_api"]=api_summary(context_api)
     results["watch_sources_api"]=api_summary(sources_api)
+    try:
+        ctx=json.loads(context_api["body"]).get("data",{})
+        results["watch_context_api"]["anime_title"]=ctx.get("anime",{}).get("title")
+        results["watch_context_api"]["anime_code"]=ctx.get("anime",{}).get("animeCode")
+        results["watch_context_api"]["episode_groups"]=[
+            {"label":g.get("label"),"season":g.get("officialSeasonNumber"),
+             "count":len(g.get("episodes",[])),
+             "first":g.get("episodes",[])[:2],"last":g.get("episodes",[])[-2:]}
+            for g in ctx.get("episodeGroups",[]) if isinstance(g,dict)
+        ]
+        results["watch_context_api"]["current_episode_code"]=ctx.get("currentEpisodeCode")
+    except Exception as e:
+        results["watch_context_api"]["dto_error"]=str(e)
+    try:
+        envelope=json.loads(sources_api["body"])
+        encrypted=envelope.get("data",{}).get("d")
+        if encrypted:
+            from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+            rawbytes=base64.b64decode(encrypted)
+            key=hashlib.sha256(obf_watch.encode()).digest()
+            decoded=AESGCM(key).decrypt(rawbytes[:12],rawbytes[12:],None).decode()
+            payload=json.loads(decoded)
+            results["watch_sources_api"]["decrypted"]=True
+            results["watch_sources_api"]["payload_keys"]=sorted(payload) if isinstance(payload,dict) else []
+            results["watch_sources_api"]["payload"]=payload
+    except Exception as e:
+        results["watch_sources_api"]["decrypt_error"]=str(e)
 
     # Search all fetched page markup for actual player/API hints without treating
     # translated labels such as "Dailymotion quality" as a player URL.
