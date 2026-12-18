@@ -86,9 +86,10 @@ class AnimeCubeDirectoryTests(unittest.TestCase):
         self.assertIn('entry.primaryWatchCode', SOURCE)
 
     def test_homepage_rows_only_include_real_site_sections(self):
-        self.assertIn('MainPageData("Recently Updated", "latest")', SOURCE)
-        self.assertIn('MainPageData("Schedule", "schedule")', SOURCE)
-        self.assertIn('MainPageData("All Donghua", "catalogue")', SOURCE)
+        # CloudStream's optional horizontal-layout flag may be explicit.
+        self.assertRegex(SOURCE, r'MainPageData\("Recently Updated", "latest"(?:, false)?\)')
+        self.assertRegex(SOURCE, r'MainPageData\("Schedule", "schedule"(?:, false)?\)')
+        self.assertRegex(SOURCE, r'MainPageData\("All Donghua", "catalogue"(?:, false)?\)')
         self.assertNotIn('MainPageData("Hot This Week"', SOURCE)
         self.assertNotIn('MainPageData("Top Rated"', SOURCE)
 
