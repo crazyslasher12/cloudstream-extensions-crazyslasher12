@@ -68,11 +68,13 @@ class AnimeCubeProvider : MainAPI() {
    }
    d.select("button,[role=button]").forEach{button->
     val label=button.text().trim()
-    val number=episodeNo(label)?:label.toIntOrNull()
+    val number=episodeNo(label)?:label.toIntOrNull()?:Regex("^\\\\s*(\\\\d+)\\\\s*[-–]\\\\s*\\\\d+\\\\s*$").find(label)?.groupValues?.get(1)?.toIntOrNull()
     if(number==null)return@forEach
     val raw=listOf("data-watch-url","data-episode-url","data-href","data-url","href").firstNotNullOfOrNull{button.attr(it).takeIf(String::isNotBlank)}
-    val id=listOf("data-watch-id","data-episode-id","data-id").firstNotNullOfOrNull{button.attr(it).takeIf(String::isNotBlank)}
-    val h=raw?.let{abs(it,b)}?:id?.takeIf{it.matches(Regex("[A-Za-z0-9_-]{4,}"))}?.let{"$mainUrl/watch/$it"}?:return@forEach
+    val id=listOf("data-watch-id","data-episode-id","data-episode","data-episode-code","data-id").firstNotNullOfOrNull{button.attr(it).takeIf(String::isNotBlank)}
+    val click=button.attr("onclick")
+    val clickUrl=Regex("""[\'"]([^\'"]*/watch/[^\'"]+)[\'"]""").find(click)?.groupValues?.get(1)
+    val h=raw?.let{abs(it,b)}?:clickUrl?.let{abs(it,b)}?:id?.takeIf{it.matches(Regex("[A-Za-z0-9_-]{4,}"))}?.let{"$mainUrl/watch/$it"}?:return@forEach
     if(h.contains("/watch/"))found.add(Triple(h,label,number))
    }
    val scripts=d.select("script").joinToString("\n"){it.data().ifBlank{it.html()}}
