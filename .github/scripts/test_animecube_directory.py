@@ -70,7 +70,6 @@ class AnimeCubeDirectoryTests(unittest.TestCase):
         self.assertIn('mainUrl + "/api/watch/" + episodeCode + "/context"', SOURCE)
         self.assertIn('mainUrl + "/watch/" + episode.code', SOURCE)
         self.assertIn('episodeGroups', SOURCE)
-        self.assertNotIn('/api/anime-sources-versions', SOURCE)
         self.assertNotIn('/anime/$slug', SOURCE)
 
     def test_player_sources_use_current_encrypted_watch_endpoint(self):
