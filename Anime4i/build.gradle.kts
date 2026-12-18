@@ -1,4 +1,4 @@
-version = 70
+version = 71
 cloudstream {
     description = "Anime4i English-subbed donghua catalogue and episode players."
     authors = listOf("crazyslasher12")
