@@ -1,0 +1,45 @@
+name: DonghuaWorld Odysee focused live diagnostic
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/odysee-focused.yml"
+      - ".github/scripts/odysee_focused_probe.py"
+      - "DonghuaWorld/src/main/kotlin/**"
+      - "common/src/main/kotlin/com/crazyslasher/common/OdyseeExtractor.kt"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: odysee-focused-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  odysee:
+    name: Trace DonghuaWorld episode 52 Odysee player and media
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install browser probe
+        run: |
+          python -m pip install --disable-pip-version-check playwright
+          python -m playwright install --with-deps chromium
+      - name: Inspect signed Odysee embed and live media requests
+        run: python .github/scripts/odysee_focused_probe.py | tee odysee-focused-console.txt
+      - name: Upload Odysee extraction evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: odysee-focused-report-${{ github.run_number }}
+          path: |
+            odysee-diagnostic/
+            odysee-focused-console.txt
+          if-no-files-found: ignore
+          retention-days: 30
