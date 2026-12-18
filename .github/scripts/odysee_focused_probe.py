@@ -160,6 +160,46 @@ async def main():
         report["claim_resolution"]={"claim_uri":claim_uri,"claim_id":claim_id,
                                      "sd_hash":sd_hash,"v3_url":safe_url(content_url),
                                      "jsonld_url":safe_url(jsonld_url),"v6_url":safe_url(v6_url)}
+        # Also probe every unsigned MP4 URL actually exposed by the site's
+        # iframe/network/player DOM, rather than relying only on reconstructed paths.
+        discovered_mp4 = []
+        for req in report["requests"]:
+          candidate = req.get("url", "")
+          if ".mp4" in candidate.lower() and "secure.odycdn.com" not in candidate.lower():
+            discovered_mp4.append(candidate)
+        for frame_data in report["frames"]:
+          for media_item in frame_data.get("media", []):
+            candidate = media_item.get("src", "")
+            if ".mp4" in candidate.lower() and "secure.odycdn.com" not in candidate.lower():
+              discovered_mp4.append(candidate)
+            candidate = media_item.get("currentSrc", "")
+            if ".mp4" in candidate.lower() and "secure.odycdn.com" not in candidate.lower():
+              discovered_mp4.append(candidate)
+        known = {safe_url(x) for x in (jsonld_url, content_url, v6_url) if x}
+        for index, media_url in enumerate(dict.fromkeys(discovered_mp4)):
+          if safe_url(media_url) in known: continue
+          try:
+            response = await context.request.get(media_url, headers={
+              "User-Agent": sdk_headers["User-Agent"],
+              "Referer": report["episode_iframe"],
+              "Origin": "https://odysee.com",
+              "Range": "bytes=0-1023",
+              "Accept": "*/*"
+            }, timeout=30000)
+            data = await response.body()
+            report.setdefault("media_tests", []).append({
+              "route": "observed_unsigned_mp4_" + str(index + 1),
+              "url": safe_url(media_url), "status": response.status,
+              "headers": {k:v for k,v in response.headers.items() if k.lower() in
+                          ("content-type","content-length","content-range","accept-ranges","location")},
+              "bytes_received": len(data), "first_bytes_hex": data[:24].hex()
+            })
+          except Exception as e:
+            report.setdefault("media_tests", []).append({
+              "route": "observed_unsigned_mp4_" + str(index + 1),
+              "url": safe_url(media_url), "error": str(e)[:1000]
+            })
+        report["unsigned_mp4_discovery_count"] = len(set(discovered_mp4))
         for label,media_url in (("jsonld_v3",jsonld_url),("resolved_v3",content_url),("v6",v6_url)):
           if not media_url: continue
           try:
