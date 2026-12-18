@@ -600,7 +600,7 @@ private suspend fun collectNestedPlayerMirrors(
   val discovered=linkedSetOf<String>()
   val visited=linkedSetOf<String>()
   suspend fun visit(current:String,referer:String,depth:Int){
-   if(depth>maxDepth || visited.size>=16 || !visited.add(current)) return
+   if(depth>maxDepth || visited.size>=24 || !visited.add(current)) return
    val response=com.crazyslasher.common.cancellableRunCatching { app.get(current,referer=referer,timeout=8) }.getOrNull() ?: return
    val html=response.text
    val doc=runCatching { org.jsoup.Jsoup.parse(html,current) }.getOrNull() ?: return
@@ -626,7 +626,7 @@ private suspend fun collectNestedPlayerMirrors(
      }
     }
    }
-   childFrames.take(4).forEach { child ->
+   childFrames.take(6).forEach { child ->
     if(child.contains("odysee.com",true)||child.contains("lbry.tv",true)){
      discovered.add(child)
     } else if(depth<maxDepth) {
@@ -719,7 +719,7 @@ private suspend fun collectNestedPlayerMirrors(
   ).filterNot { it.isPlayerNoise() }
   val nonce=Regex("""(?i)(?:nonce|_wpnonce)\s*[:=]\s*['"]([^'"]+)""")
    .find(d.html())?.groupValues?.getOrNull(1).orEmpty()
-  for(node in playerNodes.take(40)){
+  for(node in playerNodes.take(60)){
    val label=(node.text()+" "+node.attr("title")+" "+node.attr("class")+" "+node.attr("onclick")).lowercase()
    val ancestors=listOf(node)+node.parents()
    // Some themes keep the post ID on SELECT and the server ID only on OPTION.
@@ -765,7 +765,7 @@ private suspend fun collectNestedPlayerMirrors(
    !candidate.contains("odysee.com",true) && !candidate.contains("lbry.tv",true) &&
     !candidate.contains("dailymotion.com",true) && !candidate.contains("dai.ly",true) &&
     !candidate.contains("rumble.com",true) && !candidate.contains("ok.ru",true)
-  }.take(4)
+  }.take(6)
   for(wrapper in wrapperCandidates){
    runCatching {
     mirrors.addAll(collectNestedPlayerMirrors(wrapper,u))
