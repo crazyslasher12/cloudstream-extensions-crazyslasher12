@@ -57,21 +57,51 @@ async def main():
       except Exception as e2: report["fallback_navigation_error"]=str(e2)
     await page.wait_for_timeout(6000)
     await snapshot(page,"player_elements_before")
-    # Click visible controls whose rendered label indicates the DM/Dailymotion source.
-    candidates = page.locator("button,a,[role=tab], [role=button]").filter(has_text=re.compile(r"(dm player|dailymotion|\\bdm\\b)",re.I))
-    count = min(await candidates.count(), 20)
+    # The visible player control is a generic "Source" button. Open it first;
+    # the Dailymotion/DM choice is nested in that source panel on this build.
+    try:
+      source_button = page.get_by_role("button", name=re.compile(r"^Source$", re.I)).first
+      if await source_button.is_visible():
+        await source_button.click(timeout=8000)
+        report["click_attempts"].append({"target":"Source menu","clicked":True})
+        await page.wait_for_timeout(2500)
+        await snapshot(page,"source_menu_open")
+    except Exception as e:
+      report["click_attempts"].append({"target":"Source menu","error":str(e)[:500]})
+    # Search every interactive element and visible text after opening the menu.
+    candidates = page.locator("button,a,[role=tab],[role=button],[role=menuitem],label")
+    count = min(await candidates.count(), 100)
     for i in range(count):
       el=candidates.nth(i)
       try:
         if await el.is_visible():
           label=(await el.inner_text())[:180]
-          await el.click(timeout=5000)
-          report["click_attempts"].append({"index":i,"label":label,"clicked":True})
-          await page.wait_for_timeout(3500)
-          break
+          if re.search(r"(dm player|dailymotion|third.party|anex player)",label,re.I):
+            await el.click(timeout=5000)
+            report["click_attempts"].append({"target":"player option","index":i,"label":label,"clicked":True})
+            await page.wait_for_timeout(5000)
+            break
       except Exception as e:
-        report["click_attempts"].append({"index":i,"error":str(e)[:500]})
+        report["click_attempts"].append({"target":"player option","index":i,"error":str(e)[:300]})
     await snapshot(page,"player_elements_after")
+    # Independently test the public videoId and privateId embed interpretations.
+    # These are probes only; record status/redirects, do not treat them as interchangeable.
+    for label, url in [
+      ("public_video_id", "https://www.dailymotion.com/video/xbsxfda"),
+      ("geo_public_video_id", "https://geo.dailymotion.com/player/x1h6z6.html?video=xbsxfda"),
+      ("geo_private_id", "https://geo.dailymotion.com/player/x1h6z6.html?video=k4e5YxgxKM2pHKMiGku")
+    ]:
+      try:
+        tab=await context.new_page()
+        response=await tab.goto(url,wait_until="domcontentloaded",timeout=30000)
+        await tab.wait_for_timeout(2000)
+        report.setdefault("dailymotion_probe_results",[]).append({
+          "label":label,"requested_url":url,"status":response.status if response else None,
+          "final_url":tab.url,"title":await tab.title(),
+          "iframes":await tab.locator("iframe").evaluate_all("(es)=>es.map(e=>e.src).slice(0,20)")})
+        await tab.close()
+      except Exception as e:
+        report.setdefault("dailymotion_probe_results",[]).append({"label":label,"error":str(e)[:500]})
     # Probe all current frames for nested iframe/video URLs after the player tab is selected.
     for frame in page.frames:
       try:
