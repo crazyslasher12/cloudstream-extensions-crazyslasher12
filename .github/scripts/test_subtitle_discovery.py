@@ -55,5 +55,22 @@ class SiteSubtitleDiscoveryRegressionTests(unittest.TestCase):
                 self.assertIn("SiteSubtitleDiscovery.emitFromHtml", source)
 
 
+class ProviderSubtitleCompletenessTests(unittest.TestCase):
+    def test_dailymotion_providers_emit_every_metadata_subtitle_url(self):
+        providers = {
+            "Anime4i": ROOT / "Anime4i/src/main/kotlin/com/crazyslasher/anime4i/Anime4iProvider.kt",
+            "DonghuaNation": ROOT / "DonghuaNation/src/main/kotlin/com/crazyslasher/donghuanation/DonghuaNationProvider.kt",
+        }
+        for name, path in providers.items():
+            source = path.read_text(encoding="utf-8")
+            with self.subTest(provider=name):
+                self.assertRegex(source, r"for \\(index in 0 until urls\\.length\\(\\)\\)")
+                self.assertNotRegex(source, r"val subtitleUrl = urls\\.optString\\(0\\)")
+
+    def test_narul_does_not_truncate_discovered_player_candidates(self):
+        source = (ROOT / "NarulDonghua/src/main/kotlin/com/crazyslasher/naruldonghua/NarulDonghuaProvider.kt").read_text(encoding="utf-8")
+        self.assertNotIn("}).take(12)", source)
+
+
 if __name__ == "__main__":
     unittest.main()
