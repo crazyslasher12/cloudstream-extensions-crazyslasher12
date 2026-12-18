@@ -9,15 +9,46 @@ class AnimeCubeProvider : MainAPI() {
  override var mainUrl="https://animecube.live"; override var name="AnimeCube"; override var lang="en"
  override val hasMainPage=true; override val hasQuickSearch=true
  override val supportedTypes=setOf(TvType.Anime,TvType.AnimeMovie)
- override val mainPage=listOf(MainPageData("Latest Episodes","latest"),MainPageData("Popular Donghua","popular"),MainPageData("All Donghua","catalogue"))
+ override val mainPage=listOf(MainPageData("Recently Updated","latest"),MainPageData("Weekly Schedule","schedule"),MainPageData("Hot This Week","hot"),MainPageData("Top Rated","top"),MainPageData("All Donghua","catalogue"))
  private val headers get()=mapOf("User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36","Referer" to "$mainUrl/")
  private fun abs(s:String,b:String=mainUrl):String?{val v=s.trim().replace("&amp;","&").replace("\\/","/");if(v.isBlank()||v.startsWith("#")||v.startsWith("javascript:",true)||v.startsWith("data:",true))return null;return runCatching{URI(b).resolve(v).toString()}.getOrNull()?.takeIf{it.startsWith("http")}}
  private fun Element.img(b:String):String?{val i=if(tagName()=="img")this else selectFirst("img")?:return null;val v=listOf("data-src","data-lazy-src","data-original","src","srcset").firstNotNullOfOrNull{i.attr(it).takeIf(String::isNotBlank)}?:return null;return abs(v.substringBefore(",").substringBefore(" "),b)}
  private fun Element.cardTitle():String=selectFirst("h2,h3,h4,.title,[class*=title]")?.text()?.trim().orEmpty().ifBlank{selectFirst("img[alt]")?.attr("alt").orEmpty()}.ifBlank{selectFirst("a[title]")?.attr("title").orEmpty()}.ifBlank{selectFirst("a")?.text()?.trim().orEmpty()}.replace(Regex("\\s+")," ").trim()
  private fun cards(root:Element,b:String):List<SearchResponse>{val out=linkedMapOf<String,SearchResponse>();for(a in root.select("a[href]")){val u=abs(a.attr("href"),b)?:continue;val path=runCatching{URI(u).path.orEmpty()}.getOrDefault("");if(!(path.contains("/anime/")||path.contains("/watch/")))continue;val card=a.closest("article,li,.card,.anime-card,.group,.grid-item,[class*=card]")?:a.parent()?:a;val t=card.cardTitle().ifBlank{a.attr("title")}.ifBlank{a.text().trim()};if(t.isBlank()||t.length>160)continue;val canonical=u;val key=canonical.substringBefore("?");out.putIfAbsent(key,newAnimeSearchResponse(t,canonical,TvType.Anime){posterUrl=card.img(b)?:a.img(b);addDubStatus(dubExist=false,subExist=true)})};return out.values.toList()}
- private fun route(d:String,p:Int)=when(d){"latest"->if(p==1)"$mainUrl/" else "$mainUrl/?page=$p";"popular"->"$mainUrl/?sort=popular&page=$p";else->"$mainUrl/anime?page=$p"}
- override suspend fun getMainPage(page:Int,request:MainPageRequest):HomePageResponse{val u=route(request.data,page);val d=app.get(u,headers=headers,timeout=25).document;val root=when(request.data){"latest"->d.selectFirst("section:has(h2),section:has(h3),main")?:d;"popular"->d.selectFirst("section:has(h2),section:has(h3),main")?:d;else->d};val items=cards(root,u);return newHomePageResponse(request.name,items,hasNext=d.selectFirst("a[rel=next],button[aria-label*=Next],a[aria-label*=Next]")!=null)}
- override suspend fun search(query:String):List<SearchResponse>{if(query.isBlank())return emptyList();val q=URLEncoder.encode(query.trim(),"UTF-8");val candidates=listOf("$mainUrl/search?q=$q","$mainUrl/?s=$q","$mainUrl/anime?search=$q");for(u in candidates){val d=runCatching{app.get(u,headers=headers,timeout=20).document}.getOrNull()?:continue;val result=cards(d,u);if(result.isNotEmpty())return result};return emptyList()}
+ private fun route(d:String,p:Int)=when(d){"latest","schedule","hot","top"->if(p==1)"$mainUrl/" else "$mainUrl/?page=$p";else->"$mainUrl/anime"+if(p>1)"?page=$p" else ""}
+ private fun section(doc:org.jsoup.nodes.Document,labels:List<String>):org.jsoup.nodes.Element {
+  val heading=doc.select("h1,h2,h3,h4").firstOrNull{h->labels.any{h.text().contains(it,true)}}?:return doc
+  var node:org.jsoup.nodes.Element?=heading
+  var found:org.jsoup.nodes.Element?=null
+  repeat(6){node=node?.parent();if(found==null&&node!=null&&node!!.select("a[href*='/anime/']").size>=2)found=node}
+  return found?:doc
+ }
+ override suspend fun getMainPage(page:Int,request:MainPageRequest):HomePageResponse {
+  val u=route(request.data,page)
+  val d=app.get(u,headers=headers,timeout=25).document
+  val root=when(request.data) {
+   "latest"->section(d,listOf("Recently Updated"))
+   "schedule"->section(d,listOf("Schedule"))
+   "hot"->section(d,listOf("Hot this week","Hot This Week"))
+   "top"->section(d,listOf("Top rated","Top Rated"))
+   else->d
+  }
+  val items=cards(root,u)
+  return newHomePageResponse(request.name,items,hasNext=d.selectFirst("a[rel=next],button[aria-label*=Next],a[aria-label*=Next]")!=null)
+ }
+ override suspend fun search(query:String):List<SearchResponse> {
+  if(query.isBlank())return emptyList()
+  val q=URLEncoder.encode(query.trim(),"UTF-8")
+  val candidates=listOf("$mainUrl/search?q=$q","$mainUrl/?s=$q","$mainUrl/anime?search=$q")
+  for(u in candidates){val d=runCatching{app.get(u,headers=headers,timeout=20).document}.getOrNull()?:continue;val result=cards(d,u);if(result.isNotEmpty())return result}
+  val sitemap=runCatching{app.get("$mainUrl/sitemap.xml",headers=headers,timeout=20).text}.getOrNull().orEmpty()
+  val tokens=query.lowercase().split(Regex("\\s+")).filter{it.length>1}
+  return Regex("""<loc>(https?://[^<]+/anime/[^<]+)</loc>""").findAll(sitemap).mapNotNull{m->
+   val link=m.groupValues[1]
+   val slug=link.substringAfterLast("/").replace("-"," ").lowercase()
+   if(tokens.all{slug.contains(it)})newAnimeSearchResponse(slug.split(" ").joinToString(" "){it.replaceFirstChar(Char::uppercase)},link,TvType.Anime) else null
+  }.take(30).toList()
+ }
  override suspend fun quickSearch(query:String)=search(query)
  private fun episodeNo(s:String):Int?=Regex("(?i)(?:episode|ep)\\s*#?\\s*(\\d{1,4})").find(s)?.groupValues?.get(1)?.toIntOrNull()
  override suspend fun load(url:String):LoadResponse? {
