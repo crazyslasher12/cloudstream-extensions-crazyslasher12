@@ -59,11 +59,30 @@ class AnimeCubeProvider : MainAPI() {
    val raw=d.selectFirst("meta[property=og:image]")?.attr("content")?:d.selectFirst("img[alt]")?.let{it.attr("src").ifBlank{it.attr("data-src")}}
    return raw?.let{abs(it,b)}
   }
-  fun episodeAnchors(d:org.jsoup.nodes.Document,b:String)=d.select("a[href*='/watch/']").mapNotNull{a->
-   val h=abs(a.attr("href"),b)?:return@mapNotNull null
-   val label=a.text().trim().ifBlank{a.attr("aria-label")}.ifBlank{a.attr("title")}
-   Triple(h,label,episodeNo(label+" "+h))
-  }.distinctBy{it.first}.sortedWith(compareBy({it.third?:Int.MAX_VALUE},{it.first}))
+  fun episodeAnchors(d:org.jsoup.nodes.Document,b:String):List<Triple<String,String,Int?>> {
+   val found=mutableListOf<Triple<String,String,Int?>>()
+   d.select("a[href*='/watch/']").forEach{a->
+    val h=abs(a.attr("href"),b)?:return@forEach
+    val label=a.text().trim().ifBlank{a.attr("aria-label")}.ifBlank{a.attr("title")}
+    found.add(Triple(h,label,episodeNo(label+" "+h)))
+   }
+   d.select("button,[role=button]").forEach{button->
+    val label=button.text().trim()
+    val number=episodeNo(label)?:label.toIntOrNull()
+    if(number==null)return@forEach
+    val raw=listOf("data-watch-url","data-episode-url","data-href","data-url","href").firstNotNullOfOrNull{button.attr(it).takeIf(String::isNotBlank)}
+    val id=listOf("data-watch-id","data-episode-id","data-id").firstNotNullOfOrNull{button.attr(it).takeIf(String::isNotBlank)}
+    val h=raw?.let{abs(it,b)}?:id?.takeIf{it.matches(Regex("[A-Za-z0-9_-]{4,}"))}?.let{"$mainUrl/watch/$it"}?:return@forEach
+    if(h.contains("/watch/"))found.add(Triple(h,label,number))
+   }
+   val scripts=d.select("script").joinToString("\n"){it.data().ifBlank{it.html()}}
+   Regex("""(?i)["'](?:href|url|watchUrl|episodeUrl)["']\s*:\s*["']([^"']*/watch/[^"']+)["']""").findAll(scripts).forEach{m->
+    val h=abs(m.groupValues[1],b)?:return@forEach
+    val n=episodeNo(m.groupValues[1])
+    found.add(Triple(h,n?.let{"Episode "+it}?: "Episode",n))
+   }
+   return found.distinctBy{it.first}.sortedWith(compareBy({it.third?:Int.MAX_VALUE},{it.first}))
+  }
   var seriesDoc=doc
   var seriesUrl=url
   var title=titleOf(doc)
