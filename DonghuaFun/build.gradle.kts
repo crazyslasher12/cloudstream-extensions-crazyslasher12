@@ -1,4 +1,4 @@
-version = 8
+version = 9
 cloudstream {
     description = "DonghuaFun catalogue, series archives and English resource/player routes."
     authors = listOf("crazyslasher12")
