@@ -106,33 +106,69 @@ class AnimeCubeProvider : MainAPI() {
   val decoded=decodeRsc(html)
   return Regex("\"animeCode\":\"[^\"]+\",\"title\":\"[^\"]+\",\"coverImage\":\"([^\"]+)\"").find(decoded)?.groupValues?.get(1)
  }
- private fun rscEpisodes(html:String):List<RscEpisode> {
-  val decoded=decodeRsc(html)
-  val episodePattern=Regex("\"id\":\"([^\"]+)\"[^{}]*?\"episodeCode\":\"([A-Za-z0-9_-]+)\",\"number\":(\\d+),\"title\":\"([^\"]*)\"")
-  val fallbackPattern=Regex("\"episodeCode\":\"([A-Za-z0-9_-]+)\",\"number\":(\\d+),\"title\":\"([^\"]*)\"")
-  val out=linkedMapOf<String,RscEpisode>()
-  val groupPattern=Regex("\"id\":\"([^\"]+)\"(?:(?!\"id\":).)*?\"officialSeasonNumber\":\"([^\"]*)\".*?\"episodes\":\\[(.*?)\\]",setOf(RegexOption.DOT_MATCHES_ALL))
-  for(group in groupPattern.findAll(decoded)) {
-   val seasonId=group.groupValues[1].ifBlank{"tab-1"}
-   val season=group.groupValues[2].toIntOrNull()
-   val block=group.groupValues[3]
-   val matches=episodePattern.findAll(block).toList()
-   if(matches.isNotEmpty()) for(match in matches) {
-    val id=match.groupValues[1]
-    val number=match.groupValues[3].toIntOrNull()?:continue
-    val title=match.groupValues[4].replace("\\u0026","&")
-    out.putIfAbsent(id,RscEpisode(id,number,title,season,"primary-1",seasonId))
-   } else for(match in fallbackPattern.findAll(block)) {
-    val id=match.groupValues[1]
-    val number=match.groupValues[2].toIntOrNull()?:continue
-    out.putIfAbsent(id,RscEpisode(id,number,match.groupValues[3].replace("\\u0026","&"),season,"primary-1",seasonId))
-   }
+ private val rscPushRegex=Regex("""self\.__next_f\.push\(\[(\d+),\s*"((?:[^"\\]|\\.)*)"\]\)""")
+ private fun unescapeRscString(value:String):String {
+  val out=StringBuilder(value.length);var i=0
+  while(i<value.length) {
+   val c=value[i]
+   if(c=='\\'&&i+1<value.length) {
+    when(val n=value[i+1]) {
+     '"'->{out.append('"');i+=2}
+     '\\'->{out.append('\\');i+=2}
+     '/'->{out.append('/');i+=2}
+     'b'->{out.append('\b');i+=2}
+     'f'->{out.append('\u000C');i+=2}
+     'n'->{out.append('\n');i+=2}
+     'r'->{out.append('\r');i+=2}
+     't'->{out.append('\t');i+=2}
+     'u'->{if(i+5<value.length){val code=value.substring(i+2,i+6).toIntOrNull(16);if(code!=null){out.append(code.toChar());i+=6}else{out.append(c);i++}}else{out.append(c);i++}}
+     else->{out.append(n);i+=2}
+    }
+   } else {out.append(c);i++}
   }
-  if(out.isEmpty()) {
-   for(match in fallbackPattern.findAll(decoded)) {
-    val id=match.groupValues[1]
-    val number=match.groupValues[2].toIntOrNull()?:continue
-    out.putIfAbsent(id,RscEpisode(id,number,match.groupValues[3].replace("\\u0026","&"),null))
+  return out.toString()
+ }
+ private fun rscAnimeNode(html:String):JsonNode? {
+  val joined=buildString { rscPushRegex.findAll(html).forEach{append(unescapeRscString(it.groupValues[2]))} }
+  val marker="\"anime\":{"
+  var cursor=0
+  while(cursor<joined.length) {
+   val idx=joined.indexOf(marker,cursor);if(idx<0)break
+   val begin=idx+marker.length-1
+   var depth=0;var quoted=false;var escaped=false;var finish=-1
+   for(i in begin until joined.length) {
+    val c=joined[i]
+    if(escaped){escaped=false;continue}
+    if(c=='\\'){escaped=true;continue}
+    if(c=='"'){quoted=!quoted;continue}
+    if(!quoted){if(c=='{')depth++ else if(c=='}'){depth--;if(depth==0){finish=i+1;break}}}
+   }
+   if(finish>begin) {
+    val node=runCatching{animeCubeJson.readTree(joined.substring(begin,finish))}.getOrNull()
+    if(node!=null&&node.isObject)return node
+    cursor=finish
+   } else cursor=idx+marker.length
+  }
+  return null
+ }
+ private fun rscEpisodes(html:String):List<RscEpisode> {
+  val anime=rscAnimeNode(html)?:return emptyList()
+  val out=linkedMapOf<String,RscEpisode>()
+  val tabs=anime.path("primaryTabs")
+  if(tabs.isArray) for(tab in tabs) {
+   val tabId=tab.path("id").asText("primary-1").ifBlank{"primary-1"}
+   val seasons=tab.path("seasons")
+   if(seasons.isArray) for(seasonNode in seasons) {
+    val seasonId=seasonNode.path("id").asText("tab-1").ifBlank{"tab-1"}
+    val season=seasonNode.path("officialSeasonNumber").asText().toIntOrNull()
+    val episodes=seasonNode.path("episodes")
+    if(episodes.isArray) for(ep in episodes) {
+     val id=ep.path("id").asText().ifBlank{ep.path("episodeCode").asText()}
+     val number=ep.path("number").asDouble(-1.0).toInt()
+     if(id.isBlank()||number<0)continue
+     val title=ep.path("title").asText().replace("\\u0026","&")
+     out.putIfAbsent(id,RscEpisode(id,number,title,season,tabId,seasonId))
+    }
    }
   }
   return out.values.sortedWith(compareBy<RscEpisode>({it.season?:0},{it.number},{it.code}))
