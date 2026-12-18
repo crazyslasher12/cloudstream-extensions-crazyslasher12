@@ -92,7 +92,7 @@ def summarize_page(name, result):
         "anime_title":anime.get("title"),"anime_code":anime.get("animeCode"),
         "episode_count_in_dto":len(eps),"current_episode_code":dto.get("currentEpisodeCode") if isinstance(dto,dict) else None,
         "episodes_sample":eps[:5],"episodes_last":eps[-3:],
-        "rsc_route_hints":sorted(set(re.findall(r'["\\'](?:href|url|slug|path)["\\']\\s*:\\s*["\\']([^"\\']+)["\\']',decoded,re.I)))[:100],
+        "rsc_route_hints": sorted(set(re.findall(r"""["'](?:href|url|slug|path)["']\s*:\s*["']([^"']+)["']""", decoded, re.I)))[:100],
     }
 
 def main():
