@@ -94,7 +94,7 @@ class AnimeCubeDirectoryTests(unittest.TestCase):
 
     def test_schedule_rows_are_built_from_real_upcoming_rsc_records(self):
         self.assertIn('private fun upcomingCards(html: String', SOURCE)
-        self.assertIn('Regex("\"upcoming\":\\\\{")', SOURCE)
+        self.assertIn('marker.range.first - 25000', SOURCE)
         self.assertIn('upcomingCards(document.html(), entries)', SOURCE)
         self.assertNotIn('section(document, listOf("Schedule"))', SOURCE)
 
