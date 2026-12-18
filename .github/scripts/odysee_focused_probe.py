@@ -2,7 +2,7 @@
 """Focused live Odysee diagnostic: signed, v3, v4/v6 HLS and MP4 routes."""
 import asyncio, json, re
 from pathlib import Path
-from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode, quote
+from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode, quote, urljoin
 from playwright.async_api import async_playwright
 
 EPISODE = "https://donghuaworld.live/beyond-times-gaze-episode-52/"
@@ -270,11 +270,39 @@ async def main():
             if not label.endswith("_hls"): media_headers["Range"]="bytes=0-1023"
             response=await context.request.get(media_url,headers=media_headers,timeout=30000)
             data=await response.body()
-            report.setdefault("media_tests",[]).append({
+            item={
               "route":label,"url":safe_url(media_url),"status":response.status,
               "headers":{k:v for k,v in response.headers.items() if k.lower() in
                          ("content-type","content-length","content-range","accept-ranges","location")},
-              "bytes_received":len(data),"first_bytes_hex":data[:24].hex()})
+              "bytes_received":len(data),"first_bytes_hex":data[:24].hex()}
+            if label.endswith("_hls") and response.status == 200:
+              playlist=data.decode("utf-8",errors="replace")
+              lines=[line.strip() for line in playlist.splitlines() if line.strip()]
+              item["playlist_header"]=lines[:8]
+              uri_line=next((line for line in lines if not line.startswith("#")),None)
+              base_url=str(response.url)
+              if uri_line:
+                child_url=urljoin(base_url,uri_line)
+                if ".m3u8" in urlsplit(child_url).path.lower():
+                  child=await context.request.get(child_url,headers=media_headers,timeout=30000)
+                  child_data=await child.body()
+                  item["variant_playlist"]={
+                    "url":safe_url(str(child.url)),"status":child.status,
+                    "content_type":child.headers.get("content-type",""),
+                    "bytes_received":len(child_data),"first_bytes_hex":child_data[:24].hex()}
+                  child_lines=[line.strip() for line in child_data.decode("utf-8",errors="replace").splitlines() if line.strip()]
+                  uri_line=next((line for line in child_lines if not line.startswith("#")),None)
+                  base_url=str(child.url)
+                if uri_line and ".m3u8" not in urlsplit(urljoin(base_url,uri_line)).path.lower():
+                  segment_url=urljoin(base_url,uri_line)
+                  segment=await context.request.get(segment_url,headers={**media_headers,"Range":"bytes=0-1023"},timeout=30000)
+                  segment_data=await segment.body()
+                  item["first_segment"]={
+                    "url":safe_url(str(segment.url)),"status":segment.status,
+                    "headers":{k:v for k,v in segment.headers.items() if k.lower() in
+                               ("content-type","content-length","content-range","accept-ranges")},
+                    "bytes_received":len(segment_data),"first_bytes_hex":segment_data[:32].hex()}
+            report.setdefault("media_tests",[]).append(item)
           except Exception as e:
             report.setdefault("media_tests",[]).append({"route":label,"url":safe_url(media_url),"error":str(e)[:1000]})
       else:
