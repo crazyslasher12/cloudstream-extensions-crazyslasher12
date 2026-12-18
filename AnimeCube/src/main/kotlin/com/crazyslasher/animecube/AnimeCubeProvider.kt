@@ -461,6 +461,79 @@ class AnimeCubeProvider : MainAPI() {
         })
     }
 
+    /** Collect real player URLs exposed directly by the watch HTML and its inline scripts. */
+    private fun animeCubePageCandidates(html: String, page: String): Pair<Set<String>, Set<String>> {
+        val direct = linkedSetOf<String>()
+        val embeds = linkedSetOf<String>()
+        fun add(raw: String?) {
+            val url = raw?.trim()?.replace("\\\\/", "/")?.replace("&amp;", "&") ?: return
+            val absolute = abs(url, page) ?: return
+            val lower = absolute.lowercase()
+            when {
+                Regex("""(?i)\\.(?:m3u8|mp4|m4v|webm)(?:[?#].*)?$""").containsMatchIn(absolute) -> direct.add(absolute)
+                listOf("dailymotion.com", "geo.dailymotion.com", "rumble.com", "youtube.com", "youtu.be",
+                    "anex", "streamtape", "mixdrop", "mp4upload", "ok.ru", "streamwish", "vidhide",
+                    "/embed/", "/player/").any { lower.contains(it) } -> embeds.add(absolute)
+            }
+        }
+        val document = runCatching { org.jsoup.Jsoup.parse(html, page) }.getOrNull()
+        document?.select("iframe[src], video[src], video source[src], source[src], embed[src], object[data], [data-embed-url], [data-video-url], [data-player-url], [data-src]")
+            ?.forEach { element ->
+                listOf("src", "data", "data-embed-url", "data-video-url", "data-player-url", "data-src")
+                    .forEach { key -> element.attr(key).takeIf(String::isNotBlank)?.let(::add) }
+            }
+        val decoded = html.replace("\\\\/", "/").replace("\\u0026", "&").replace("&amp;", "&")
+        val urlPattern = Regex("""(?i)https?://[^\\s"'<>\\\\]+""")
+        urlPattern.findAll(decoded).forEach { match ->
+            add(match.value.trimEnd(')', ']', '}', ',', ';'))
+        }
+        val dailymotionIds = Regex("""(?i)(?:dailymotion\\.com/video/|[?&]video=)([a-z0-9]+)""")
+        dailymotionIds.findAll(decoded).forEach { match ->
+            embeds.add("https://www.dailymotion.com/video/" + match.groupValues[1])
+        }
+        return direct to embeds
+    }
+
+    /** Recursively inspect source DTO variants; only known URL fields are accepted. */
+    private fun animeCubeSourceCandidates(payload: JsonNode): Pair<Set<String>, Set<String>> {
+        val direct = linkedSetOf<String>()
+        val embeds = linkedSetOf<String>()
+        val urlKeys = setOf("url", "embedurl", "embed_url", "file", "src", "videourl", "video_url",
+            "playurl", "play_url", "iframe", "iframeurl", "iframe_url", "link")
+        fun visit(node: JsonNode) {
+            if (node.isArray) {
+                node.forEach(::visit)
+                return
+            }
+            if (!node.isObject) return
+            val platform = node.path("platform").asText().lowercase()
+            val videoId = node.path("videoId").asText().ifBlank { node.path("video_id").asText() }
+            val privateId = node.path("privateId").asText().ifBlank { node.path("private_id").asText() }
+            val id = videoId.ifBlank { privateId }
+            when (platform) {
+                "dailymotion", "dm" -> if (id.isNotBlank()) embeds.add("https://www.dailymotion.com/video/" + id)
+                "rumble" -> if (id.isNotBlank()) embeds.add("https://rumble.com/embed/" + if (id.startsWith("v", true)) id else "v$id")
+                "youtube", "yt" -> if (id.isNotBlank()) embeds.add("https://www.youtube.com/watch?v=" + id)
+            }
+            val fields = node.fields()
+            while (fields.hasNext()) {
+                val field = fields.next()
+                val key = field.key.lowercase()
+                val value = field.value
+                if (key in urlKeys && value.isTextual) {
+                    val raw = value.asText()
+                    if (raw.startsWith("http", true) || raw.startsWith("//") || raw.startsWith("/")) {
+                        val absolute = abs(raw, mainUrl) ?: continue
+                        if (Regex("""(?i)\\.(?:m3u8|mp4|m4v|webm)(?:[?#].*)?$""").containsMatchIn(absolute)) direct.add(absolute)
+                        else embeds.add(absolute)
+                    }
+                } else if (value.isContainerNode) visit(value)
+            }
+        }
+        visit(payload)
+        return direct to embeds
+    }
+
     override suspend fun loadLinks(
         data: String,
         isCasting: Boolean,
@@ -474,57 +547,26 @@ class AnimeCubeProvider : MainAPI() {
         val pageResponse = app.get(page, headers = headers, timeout = 25)
         com.crazyslasher.common.SiteSubtitleDiscovery.emitFromHtml(pageResponse.text, page, subtitleCallback)
 
-        val payload = animeCubeSources(episodeCode)
-        val sources = payload?.path("sources")?.takeIf { it.isArray } ?: return false
         val direct = linkedSetOf<String>()
         val embeds = linkedSetOf<String>()
 
-        for (source in sources) {
-            val platform = source.path("platform").asText().lowercase()
-            val videoId = source.path("videoId").asText().trim()
-            val privateId = source.path("privateId").asText().trim()
-            val quality = source.path("quality").asText()
-            when (platform) {
-                "dailymotion" -> {
-                    val id = videoId.ifBlank { privateId }
-                    if (id.isNotBlank()) {
-                        embeds.add("https://www.dailymotion.com/video/" + URLEncoder.encode(id, "UTF-8"))
-                    }
-                }
-                "rumble" -> {
-                    if (videoId.isNotBlank()) {
-                        embeds.add("https://rumble.com/embed/" + if (videoId.startsWith("v", true)) videoId else "v" + videoId)
-                    }
-                }
-                "youtube" -> {
-                    if (videoId.isNotBlank()) {
-                        embeds.add("https://www.youtube.com/watch?v=" + URLEncoder.encode(videoId, "UTF-8"))
-                    }
-                }
-                "anex", "internal" -> {
-                    listOf("embedUrl", "url", "file", "src").forEach { key ->
-                        source.path(key).asText().takeIf { it.startsWith("http") }?.let { embeds.add(it) }
-                    }
-                }
-                else -> {
-                    listOf("embedUrl", "url", "file", "src").forEach { key ->
-                        source.path(key).asText().takeIf { it.startsWith("http") }?.let { embeds.add(it) }
-                    }
-                }
-            }
-            if (quality.isNotBlank()) {
-                // Keep the source's quality metadata available in the emitted player label.
-            }
-            source.path("url").asText().takeIf { it.matches(Regex("(?i)^https?://.+\\.(?:m3u8|mp4|pmp4)(?:[?#].*)?$")) }
-                ?.let { direct.add(it) }
+        // API source registry is primary, but HTML and inline Next/player payloads
+        // are independent real discovery paths and must still run if the API fails.
+        animeCubeSources(episodeCode)?.let { payload ->
+            val (apiDirect, apiEmbeds) = animeCubeSourceCandidates(payload)
+            direct.addAll(apiDirect)
+            embeds.addAll(apiEmbeds)
         }
+        val (pageDirect, pageEmbeds) = animeCubePageCandidates(pageResponse.text, page)
+        direct.addAll(pageDirect)
+        embeds.addAll(pageEmbeds)
 
         direct.forEach { emitDirect(it, page, callback) }
         val resolved = com.crazyslasher.common.CloudStreamLinkResolver.resolveCandidatesBounded(
             embeds.toList(),
             subtitleCallback,
             callback,
-            maxConcurrent = 3
+            maxConcurrent = 4
         ) { candidate, subtitles, links ->
             com.crazyslasher.common.CloudStreamLinkResolver.loadExtractorWithEmission(
                 candidate,
