@@ -831,8 +831,8 @@ class PlayerScriptProbeTests(unittest.TestCase):
 
     def test_donghuafun_maccms_player_config_resolves_dailymotion_embed(self):
         body = (
-            'var player_aaaa={"flag":"play","encrypt":0,'
-            '"url":"k6rMRqUbQ05FEmNFR2S","from":"dailymotion"};'
+            'var player_aaaa={"flag":"play","encrypt":0,"vod_data":{"vod_name":"Renegade Immortal"},'
+            '"url":"k6rMRqUbQ05FEmNFR2S","from":"dailymotion"} </script>'
         )
         self.assertEqual(
             PROBE.maccms_player_candidates(body, "https://donghuafun.com/index.php/vod/play/id/25/sid/1/nid/1.html"),
