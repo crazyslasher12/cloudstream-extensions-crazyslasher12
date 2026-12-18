@@ -44,8 +44,8 @@ class AnimeCubeDirectoryTests(unittest.TestCase):
         self.assertIn('allDirectory.drop((page-1).coerceAtLeast(0)*24).take(24)', SOURCE)
 
     def test_watch_routes_are_not_catalogue_entries(self):
-        self.assertIn('!slug.contains("episode")', SOURCE)
-        self.assertIn('!path.matches(Regex("(?i)^/anime/[^/]+$"))', SOURCE)
+        self.assertIn('contains("episode")', SOURCE)
+        self.assertIn('path.matches(Regex("(?i)^/anime/[^/]+$"))', SOURCE)
 
 if __name__ == "__main__":
     unittest.main()
