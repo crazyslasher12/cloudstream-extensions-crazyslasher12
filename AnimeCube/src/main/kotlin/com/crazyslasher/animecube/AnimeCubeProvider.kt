@@ -122,8 +122,8 @@ class AnimeCubeProvider : MainAPI() {
  val media=Regex("""(?i)https?:\\?/\\?/[^"'\\s<>]+?\.(?:m3u8|mp4|pmp4)(?:\?[^"'\\s<>]*)?""")
  (media.findAll(html)+media.findAll(decoded)).map{it.value}.distinct().forEach{emit(it,p,callback);count++}
  val frames=d.select("iframe[src],iframe[data-src],video source[src],source[src]").mapNotNull{abs(it.attr("src").ifBlank{it.attr("data-src")},p)}.distinct()
- for(f in frames){if(f.contains(".m3u8",true)||f.contains(".mp4",true)){emit(f,p,callback);count++}else runCatching{loadExtractor(f,p,subtitleCallback,callback)}}
+ for(f in frames){if(f.contains(".m3u8",true)||f.contains(".mp4",true)){emit(f,p,callback);count++}else runCatching{loadExtractor(f,p,subtitleCallback){link->callback(link);count++}}}
  val jsonPlayers=Regex("""(?i)["'](?:embedUrl|videoUrl|streamUrl|playUrl|sourceUrl)["']\s*:\s*["']([^"']+)["']""").findAll(decoded).mapNotNull{abs(it.groupValues[1],p)}.distinct()
- for(x in jsonPlayers){if(x.contains(".m3u8",true)||x.contains(".mp4",true)){emit(x,p,callback);count++}else if(x!=p)runCatching{loadExtractor(x,p,subtitleCallback,callback)}}
- return count>0||frames.isNotEmpty()||jsonPlayers.isNotEmpty()}
+ for(x in jsonPlayers){if(x.contains(".m3u8",true)||x.contains(".mp4",true)){emit(x,p,callback);count++}else if(x!=p)runCatching{loadExtractor(x,p,subtitleCallback){link->callback(link);count++}}}
+ return count>0}
 }
