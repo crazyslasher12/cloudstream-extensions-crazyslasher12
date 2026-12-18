@@ -53,11 +53,11 @@ async def main():
     page = await context.new_page()
     page.on("request", lambda req: report["requests"].append({
       "url":safe_url(req.url), "method":req.method, "type":req.resource_type,
-      "headers":{k:v for k,v in req.headers.items() if k.lower() in ("referer","origin","accept","content-type")},
+      "headers":{k:(safe_url(v) if k.lower()=="referer" else v) for k,v in req.headers.items() if k.lower() in ("referer","origin","accept","content-type")},
       "post_data":(req.post_data or "")[:5000]}) if interesting(req.url) else None)
     async def on_response(resp):
       if interesting(resp.url):
-        item={"url":safe_url(resp.url),"status":resp.status,"type":resp.headers.get("content-type","")}
+        item={"url":safe_url(resp.url),"status":resp.status,"type":resp.headers.get("content-type",""),"headers":{k:v for k,v in resp.headers.items() if k.lower() in ("content-range","content-length","accept-ranges","location","cache-control")}}
         try:
           if "json" in item["type"] or "text" in item["type"] or "html" in item["type"]:
             item["body"]=(await resp.text())[:50000]
@@ -85,6 +85,74 @@ async def main():
           for frame in embed.frames: await snapshot(frame, "odysee_after_play_attempt")
         except Exception as e: report["play_attempt_error"]=str(e)[:500]
         report["embed_final_url"] = safe_url(embed.url)
+
+        # Reproduce Odysee's current public SDK calls independently of the UI.
+        claim_uri = "lbry://@Dontreto#9/AX-beyond-time-ep-52-eng#1"
+        sdk_headers = {"Content-Type":"application/json-rpc","Accept":"application/json",
+                       "Origin":"https://odysee.com","Referer":"https://odysee.com/",
+                       "User-Agent": await page.evaluate("() => navigator.userAgent")}
+        async def sdk_call(method, params):
+          payload={"jsonrpc":"2.0","method":method,"params":params,"id":1}
+          try:
+            response=await context.request.post(
+              "https://api.na-backend.odysee.com/api/v1/proxy?m="+method,
+              data=json.dumps(payload),headers=sdk_headers,timeout=30000)
+            body=await response.text()
+            report.setdefault("sdk_tests",[]).append({
+              "method":method,"status":response.status,"body":body[:50000]})
+            try: return response.status,json.loads(body)
+            except Exception: return response.status,None
+          except Exception as e:
+            report.setdefault("sdk_tests",[]).append({"method":method,"error":str(e)[:1000]})
+            return 0,None
+        _, resolve_json = await sdk_call("resolve", {"urls":[claim_uri]})
+        await sdk_call("get", {"uri":claim_uri,"save_file":False})
+        claim = None
+        if resolve_json:
+          result=resolve_json.get("result",{})
+          claim=result.get(claim_uri) if isinstance(result,dict) else None
+          if claim is None and isinstance(result,dict):
+            claim=next((v for v in result.values() if isinstance(v,dict) and v.get("claim_id")),None)
+        content_url=None
+        sd_hash=None
+        claim_id=None
+        if isinstance(claim,dict):
+          claim_id=claim.get("claim_id")
+          value=claim.get("value",{})
+          source=value.get("source",{}) if isinstance(value,dict) else {}
+          sd_hash=source.get("sd_hash")
+          name=claim.get("name") or "AX-beyond-time-ep-52-eng"
+          prefix=(sd_hash or "")[:6]
+          if claim_id and prefix:
+            content_url=f"https://player.odycdn.com/api/v3/streams/free/{name}/{claim_id}/{prefix}.mp4"
+        jsonld_url=None
+        for frame_data in report["frames"]:
+          for raw in frame_data.get("jsonld",[]):
+            try:
+              obj=json.loads(raw)
+              if obj.get("@type")=="VideoObject" and obj.get("contentUrl"):
+                jsonld_url=obj["contentUrl"]
+            except Exception: pass
+        v6_url=(f"https://player.odycdn.com/v6/streams/{claim_id}/{sd_hash}.mp4"
+                if claim_id and sd_hash else None)
+        report["claim_resolution"]={"claim_uri":claim_uri,"claim_id":claim_id,
+                                     "sd_hash":sd_hash,"v3_url":safe_url(content_url),
+                                     "jsonld_url":safe_url(jsonld_url),"v6_url":safe_url(v6_url)}
+        for label,media_url in (("jsonld_v3",jsonld_url),("resolved_v3",content_url),("v6",v6_url)):
+          if not media_url: continue
+          try:
+            response=await context.request.get(media_url,headers={
+              "User-Agent":sdk_headers["User-Agent"],"Referer":report["episode_iframe"],
+              "Origin":"https://odysee.com","Range":"bytes=0-1023","Accept":"*/*"
+            },timeout=30000)
+            data=await response.body()
+            report.setdefault("media_tests",[]).append({
+              "route":label,"url":safe_url(media_url),"status":response.status,
+              "headers":{k:v for k,v in response.headers.items() if k.lower() in
+                         ("content-type","content-length","content-range","accept-ranges","location")},
+              "bytes_received":len(data),"first_bytes_hex":data[:24].hex()})
+          except Exception as e:
+            report.setdefault("media_tests",[]).append({"route":label,"url":safe_url(media_url),"error":str(e)[:1000]})
       else:
         report["episode_iframe"] = None
         await snapshot(page.main_frame, "episode")
