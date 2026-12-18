@@ -470,7 +470,7 @@ class AnimeCubeProvider : MainAPI() {
             val absolute = abs(url, page) ?: return
             val lower = absolute.lowercase()
             when {
-                Regex("""(?i)\.(?:m3u8|mp4|m4v|webm)(?:[?#].*)?$""").containsMatchIn(absolute) -> direct.add(absolute)
+                Regex("""(?i)\.(?:m3u8|mp4|pmp4|m4v|webm)(?:[?#].*)?$""").containsMatchIn(absolute) -> direct.add(absolute)
                 listOf("dailymotion.com", "geo.dailymotion.com", "rumble.com", "youtube.com", "youtu.be",
                     "anex", "streamtape", "mixdrop", "mp4upload", "ok.ru", "streamwish", "vidhide",
                     "/embed/", "/player/").any { lower.contains(it) } -> embeds.add(absolute)
@@ -524,7 +524,7 @@ class AnimeCubeProvider : MainAPI() {
                     val raw = value.asText()
                     if (raw.startsWith("http", true) || raw.startsWith("//") || raw.startsWith("/")) {
                         val absolute = abs(raw, mainUrl) ?: continue
-                        if (Regex("""(?i)\.(?:m3u8|mp4|m4v|webm)(?:[?#].*)?$""").containsMatchIn(absolute)) direct.add(absolute)
+                        if (Regex("""(?i)\.(?:m3u8|mp4|pmp4|m4v|webm)(?:[?#].*)?$""").containsMatchIn(absolute)) direct.add(absolute)
                         else embeds.add(absolute)
                     }
                 } else if (value.isContainerNode) visit(value)
