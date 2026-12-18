@@ -64,8 +64,8 @@ class ProviderSubtitleCompletenessTests(unittest.TestCase):
         for name, path in providers.items():
             source = path.read_text(encoding="utf-8")
             with self.subTest(provider=name):
-                self.assertRegex(source, r"for \\(index in 0 until urls\\.length\\(\\)\\)")
-                self.assertNotRegex(source, r"val subtitleUrl = urls\\.optString\\(0\\)")
+                self.assertRegex(source, r"for \(index in 0 until urls\.length\(\)\)")
+                self.assertNotRegex(source, r"val subtitleUrl = urls\.optString\(0\)")
 
     def test_narul_does_not_truncate_discovered_player_candidates(self):
         source = (ROOT / "NarulDonghua/src/main/kotlin/com/crazyslasher/naruldonghua/NarulDonghuaProvider.kt").read_text(encoding="utf-8")
