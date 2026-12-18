@@ -46,7 +46,7 @@ def rsc_decode(html):
     for m in re.finditer(r'self\.__next_f\.push\(\[1,"(.*?)"\]\)',html,re.S):
         try: out.append(json.loads('"'+m.group(1)+'"'))
         except (ValueError,TypeError): pass
-    return "\\n".join(out)
+    return "\n".join(out)
 
 def object_after(text, marker):
     i=text.find(marker)
