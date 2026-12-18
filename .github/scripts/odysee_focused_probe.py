@@ -163,9 +163,23 @@ async def main():
         # characters belong in the v6 path.
         v6_url=(f"https://player.odycdn.com/v6/streams/{claim_id}/{sd_hash[:6]}.{media_extension}"
                 if claim_id and sd_hash else None)
+        claim_name = claim.get("name") if isinstance(claim, dict) else None
+        claim_name = claim_name or "AX-beyond-time-ep-52-eng"
+        v6_hls_url=(f"https://player.odycdn.com/v6/streams/{claim_id}/{sd_hash}/master.m3u8"
+                    if claim_id and sd_hash and media_type and media_type.startswith("video/") else None)
+        v4_hls_url=(f"https://player.odycdn.com/api/v4/streams/tc/{quote(claim_name, safe='')}/{claim_id}/{sd_hash}/master.m3u8"
+                    if claim_id and sd_hash and media_type and media_type.startswith("video/") else None)
+        v4_mp4_url=(f"https://player.odycdn.com/api/v4/streams/free/{quote(claim_name, safe='')}/{claim_id}/{sd_hash[:6]}"
+                    if claim_id and sd_hash else None)
+        signed_hls_url=(signed_stream_url.replace(".mp4", "/master.m3u8", 1)
+                        if signed_stream_url and ".mp4" in signed_stream_url else None)
         report["claim_resolution"]={"claim_uri":claim_uri,"claim_id":claim_id,
                                      "sd_hash":sd_hash,"v3_url":safe_url(content_url),
-                                     "jsonld_url":safe_url(jsonld_url),"v6_url":safe_url(v6_url)}
+                                     "jsonld_url":safe_url(jsonld_url),"v6_url":safe_url(v6_url),
+                                     "v6_hls_url":safe_url(v6_hls_url),
+                                     "v4_hls_url":safe_url(v4_hls_url),
+                                     "v4_mp4_url":safe_url(v4_mp4_url),
+                                     "signed_hls_url":safe_url(signed_hls_url)}
         # Odysee's frontend also exposes a public RSS media route. Probe it
         # separately as a candidate; do not publish it to CloudStream unless
         # it returns actual media bytes.
@@ -204,7 +218,7 @@ async def main():
           try:
             response = await context.request.get(media_url, headers={
               "User-Agent": sdk_headers["User-Agent"],
-              "Referer": report["episode_iframe"],
+              "Referer": "https://odysee.com/",
               "Origin": "https://odysee.com",
               "Range": "bytes=0-1023",
               "Accept": "*/*"
@@ -246,13 +260,15 @@ async def main():
             report.setdefault("media_tests", []).append({
               "route": "odysee_rss_media", "url": safe_url(rss_url), "error": str(e)[:1000]
             })
-        for label,media_url in (("jsonld_v3",jsonld_url),("resolved_v3",content_url),("v6",v6_url)):
+        for label,media_url in (("jsonld_v3",jsonld_url),("resolved_v3",content_url),("v6_mp4",v6_url),
+                                ("signed_hls",signed_hls_url),("v6_hls",v6_hls_url),
+                                ("v4_hls",v4_hls_url),("v4_mp4",v4_mp4_url)):
           if not media_url: continue
           try:
-            response=await context.request.get(media_url,headers={
-              "User-Agent":sdk_headers["User-Agent"],"Referer":report["episode_iframe"],
-              "Origin":"https://odysee.com","Range":"bytes=0-1023","Accept":"*/*"
-            },timeout=30000)
+            media_headers={"User-Agent":sdk_headers["User-Agent"],"Referer":"https://odysee.com/",
+                           "Origin":"https://odysee.com","Accept":"*/*"}
+            if not label.endswith("_hls"): media_headers["Range"]="bytes=0-1023"
+            response=await context.request.get(media_url,headers=media_headers,timeout=30000)
             data=await response.body()
             report.setdefault("media_tests",[]).append({
               "route":label,"url":safe_url(media_url),"status":response.status,
@@ -271,7 +287,7 @@ async def main():
       try:
         signed_response = await context.request.get(signed_stream_url, headers={
           "User-Agent": sdk_headers["User-Agent"],
-          "Referer": report["episode_iframe"],
+          "Referer": "https://odysee.com/",
           "Origin": "https://odysee.com",
           "Range": "bytes=0-1023",
           "Accept": "*/*"
