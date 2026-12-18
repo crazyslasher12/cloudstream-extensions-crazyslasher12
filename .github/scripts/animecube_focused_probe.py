@@ -278,9 +278,34 @@ def main():
                                    "status":response["status"],"final_url":response["url"],
                                    "bytes":len(response["body"]),"error":response["error"]})
         results["dailymotion_embed_probes"]=probes
+        # Match CloudStream's built-in Dailymotion extractor exactly: it requests
+        # /player/metadata/video/{id}, then emits auto HLS and subtitle tracks.
+        metadata_probes=[]
+        for source in sources:
+            if source.get("platform")!="dailymotion": continue
+            for field in ("videoId","privateId"):
+                value=source.get(field)
+                if not value: continue
+                response=get("https://www.dailymotion.com/player/metadata/video/"+value,
+                             {"Accept":"application/json"})
+                item={"field":field,"id":value,"status":response["status"],"error":response["error"]}
+                try:
+                    meta=json.loads(response["body"])
+                    qualities=meta.get("qualities",{})
+                    auto=qualities.get("auto",[]) if isinstance(qualities,dict) else []
+                    item["auto_streams"]=[{"type":q.get("type"),"url":q.get("url")} for q in auto if isinstance(q,dict)]
+                    subs=meta.get("subtitles",{}).get("data",{})
+                    item["subtitle_tracks"]=[
+                        {"label":v.get("label"),"urls":v.get("urls",[])}
+                        for v in subs.values() if isinstance(v,dict)
+                    ] if isinstance(subs,dict) else []
+                except Exception as e:
+                    item["json_error"]=str(e)
+                    item["body_prefix"]=response["body"][:1200]
+                metadata_probes.append(item)
+        results["dailymotion_metadata_probes"]=metadata_probes
         for item in results["dailymotion_embed_probes"]:
             if item["status"] == 200 and item["url"].startswith("https://www.dailymotion.com/video/"):
-                # Record page title so the public video ID can be distinguished from privateId.
                 response=get(item["url"],{"Accept":"text/html"})
                 title=re.search(r"<title[^>]*>(.*?)</title>",response["body"],re.I|re.S)
                 item["page_title"]=unescape(title.group(1)).strip() if title else ""
