@@ -1,4 +1,4 @@
-version = 32
+version = 33
 cloudstream {
     description = "XiaoBhai Donghua catalogue with English and Multi Sub episode players."
     authors = listOf("crazyslasher12")
