@@ -728,11 +728,13 @@ class Anime4iProvider : MainAPI() {
                                 val key = keys.next()
                                 val entry = subtitleData.optJSONObject(key) ?: continue
                                 val urls = entry.optJSONArray("urls") ?: continue
-                                val subtitleUrl = urls.optString(0)
-                                if (subtitleUrl.isNotBlank()) {
-                                    subtitles(newSubtitleFile(
-                                        cleanSubtitleLabel(entry.optString("label").ifBlank { key }), subtitleUrl
-                                    ))
+                                for (index in 0 until urls.length()) {
+                                    val subtitleUrl = urls.optString(index)
+                                    if (subtitleUrl.startsWith("https://") || subtitleUrl.startsWith("http://")) {
+                                        subtitles(newSubtitleFile(
+                                            cleanSubtitleLabel(entry.optString("label").ifBlank { key }), subtitleUrl
+                                        ))
+                                    }
                                 }
                             }
                         }
