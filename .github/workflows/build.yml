@@ -83,7 +83,7 @@ jobs:
           test "$package_count" -eq 14 || { echo "Expected exactly 14 provider packages, found $package_count"; exit 1; }
           jq -e '
             length == 14 and
-            ([.[].internalName] | sort == ["Anime4i","AnimeCube","ChineseAnime","ChineseAnimeTV","DonghuaFun","DonghuaNation","DonghuaWorld","DonghuaZone","Donghive","LMAnime","MisterDonghua","MyDonghua","NarulDonghua","XiaoBhai"]) and
+            ([.[].internalName] | sort == ["Anime4i","AnimeCube","ChineseAnime","ChineseAnimeTV","Donghive","DonghuaFun","DonghuaNation","DonghuaWorld","DonghuaZone","LMAnime","MisterDonghua","MyDonghua","NarulDonghua","XiaoBhai"]) and
             all(.[]; .status == 1 and .apiVersion == 1 and .fileSize > 0 and (.fileHash | startswith("sha256-")) and (.url | contains("/builds/")))
           ' build/plugins.json
           for module in $modules; do
