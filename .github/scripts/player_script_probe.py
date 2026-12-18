@@ -521,11 +521,39 @@ def player_config_routes(controls, page_url):
 
 def maccms_player_candidates(body, base):
     """Resolve a MacCMS player_aaaa object without guessing when its source is empty."""
-    match = re.search(r"""(?s)var\s+player_aaaa\s*=\s*(\{.*?\});""", body or "")
+    match = re.search(r"""var\s+player_aaaa\s*=\s*""", body or "")
     if not match:
         return []
+    start = (body or "").find("{", match.end())
+    if start < 0:
+        return []
+    depth = 0
+    quoted = False
+    escaped = False
+    object_text = None
+    for index in range(start, len(body)):
+        char = body[index]
+        if quoted:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                quoted = False
+        else:
+            if char == '"':
+                quoted = True
+            elif char == "{":
+                depth += 1
+            elif char == "}":
+                depth -= 1
+                if depth == 0:
+                    object_text = body[start:index + 1]
+                    break
+    if not object_text:
+        return []
     try:
-        config = json.loads(match.group(1).replace(r"\/", "/"))
+        config = json.loads(object_text.replace(r"\/", "/"))
     except (ValueError, TypeError):
         return []
     if not isinstance(config, dict):
@@ -566,6 +594,7 @@ def maccms_player_candidates(body, base):
     if host(target) == host(base) or not is_player(target):
         return []
     return [target]
+
 
 
 def player_config_candidates(body, base):
