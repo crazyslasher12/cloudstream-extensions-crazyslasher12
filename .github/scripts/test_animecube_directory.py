@@ -85,6 +85,13 @@ class AnimeCubeDirectoryTests(unittest.TestCase):
         self.assertIn('entry.latestWatchCode', SOURCE)
         self.assertIn('entry.primaryWatchCode', SOURCE)
 
+    def test_homepage_rows_only_include_real_site_sections(self):
+        self.assertIn('MainPageData("Recently Updated", "latest")', SOURCE)
+        self.assertIn('MainPageData("Schedule", "schedule")', SOURCE)
+        self.assertIn('MainPageData("All Donghua", "catalogue")', SOURCE)
+        self.assertNotIn('MainPageData("Hot This Week"', SOURCE)
+        self.assertNotIn('MainPageData("Top Rated"', SOURCE)
+
 
 if __name__ == "__main__":
     unittest.main()

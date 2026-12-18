@@ -23,9 +23,7 @@ class AnimeCubeProvider : MainAPI() {
     override val supportedTypes = setOf(TvType.Anime, TvType.AnimeMovie)
     override val mainPage = listOf(
         MainPageData("Recently Updated", "latest"),
-        MainPageData("Weekly Schedule", "schedule"),
-        MainPageData("Hot This Week", "hot"),
-        MainPageData("Top Rated", "top"),
+        MainPageData("Schedule", "schedule"),
         MainPageData("All Donghua", "catalogue")
     )
 
@@ -82,9 +80,8 @@ class AnimeCubeProvider : MainAPI() {
             .replace(Regex("\\s+"), " ").trim()
 
     /**
-     * AnimeCube's current catalogue is exposed by /api/catalog (64 live title
-     * records at the time this extractor was traced). Do not infer titles from
-     * episode slugs or scrape repeated watch cards as separate catalogue items.
+     * AnimeCube's current catalogue is exposed by /api/catalog. Do not infer
+     * titles from episode slugs or scrape repeated watch cards as separate items.
      */
     private suspend fun animeCubeCatalog(force: Boolean = false): List<CatalogEntry> {
         val now = System.currentTimeMillis()
@@ -201,7 +198,7 @@ class AnimeCubeProvider : MainAPI() {
 
     private fun route(data: String, page: Int): String =
         when (data) {
-            "latest", "schedule", "hot", "top" -> if (page == 1) mainUrl + "/" else mainUrl + "/?page=" + page
+            "latest", "schedule" -> if (page == 1) mainUrl + "/" else mainUrl + "/?page=" + page
             else -> mainUrl + "/catalog"
         }
 
@@ -218,8 +215,6 @@ class AnimeCubeProvider : MainAPI() {
         val root = when (request.data) {
             "latest" -> section(document, listOf("Recently Updated"))
             "schedule" -> section(document, listOf("Schedule"))
-            "hot" -> section(document, listOf("Hot This Week", "Hot this week"))
-            "top" -> section(document, listOf("Top Rated", "Top rated"))
             else -> document
         }
         val items = cards(root, url, entries)
