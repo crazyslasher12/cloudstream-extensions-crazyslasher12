@@ -68,7 +68,7 @@ class AnimeCubeProvider : MainAPI() {
    }
    d.select("button,[role=button]").forEach{button->
     val label=button.text().trim()
-    val number=episodeNo(label)?:label.toIntOrNull()?:Regex("^\\\\s*(\\\\d+)\\\\s*[-–]\\\\s*\\\\d+\\\\s*$").find(label)?.groupValues?.get(1)?.toIntOrNull()
+    val number=episodeNo(label)?:label.toIntOrNull()?:Regex("^\\s*(\\d+)\\s*[-–]\\s*\\d+\\s*$").find(label)?.groupValues?.get(1)?.toIntOrNull()
     if(number==null)return@forEach
     val raw=listOf("data-watch-url","data-episode-url","data-href","data-url","href").firstNotNullOfOrNull{button.attr(it).takeIf(String::isNotBlank)}
     val id=listOf("data-watch-id","data-episode-id","data-episode","data-episode-code","data-id").firstNotNullOfOrNull{button.attr(it).takeIf(String::isNotBlank)}
@@ -105,7 +105,7 @@ class AnimeCubeProvider : MainAPI() {
   if(episodes.isEmpty()) {
    if(isWatch) {
     val n=episodeNo(title+" "+url)
-    val clean=title.replace(Regex("(?i)\\s*(?:episode|ep)\\s*#?\\s*\\\\d+.*$"),"").trim().ifBlank{title}
+    val clean=title.replace(Regex("(?i)\\s*(?:episode|ep)\\s*#?\\s*\\d+.*$"),"").trim().ifBlank{title}
     return newTvSeriesLoadResponse(clean,url,TvType.Anime,listOf(newEpisode(url){name=n?.let{"Episode "+it}?:title;episode=n;posterUrl=poster})){posterUrl=poster;this.plot=plot}
    }
    return null
