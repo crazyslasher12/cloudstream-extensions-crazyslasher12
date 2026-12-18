@@ -20,7 +20,47 @@ class AnimeCubeProvider : MainAPI() {
  override suspend fun search(query:String):List<SearchResponse>{if(query.isBlank())return emptyList();val q=URLEncoder.encode(query.trim(),"UTF-8");val candidates=listOf("$mainUrl/search?q=$q","$mainUrl/?s=$q","$mainUrl/anime?search=$q");for(u in candidates){val d=runCatching{app.get(u,headers=headers,timeout=20).document}.getOrNull()?:continue;val result=cards(d,u);if(result.isNotEmpty())return result};return emptyList()}
  override suspend fun quickSearch(query:String)=search(query)
  private fun episodeNo(s:String):Int?=Regex("(?i)(?:episode|ep)\\s*#?\\s*(\\d{1,4})").find(s)?.groupValues?.get(1)?.toIntOrNull()
- override suspend fun load(url:String):LoadResponse?{val r=app.get(url,headers=headers,timeout=25);val d=r.document;val title=d.selectFirst("h1")?.text()?.trim()?.ifBlank{null}?:d.title().substringBefore(" | ").substringBefore(" - ").trim();if(title.isBlank())return null;val image=d.selectFirst("meta[property=og:image]")?.attr("content")?:d.selectFirst("img[alt]")?.let{it.attr("src").ifBlank{it.attr("data-src")}};val poster=image?.let{abs(it,url)};val plot=d.selectFirst("meta[name=description]")?.attr("content")?:d.selectFirst(".description,.synopsis")?.text();val eps=d.select("a[href*='/watch/']").mapNotNull{a->val h=abs(a.attr("href"),url)?:return@mapNotNull null;val label=a.text().trim().ifBlank{a.attr("aria-label")}.ifBlank{a.attr("title")};Triple(h,label,episodeNo(label+" "+h))}.distinctBy{it.first}.sortedWith(compareBy({it.third?:Int.MAX_VALUE},{it.first}));val thisIsWatch=url.contains("/watch/");if(eps.isEmpty()&&thisIsWatch){val ep=episodeNo(title+" "+url);return newMovieLoadResponse(title,url,TvType.AnimeMovie,url){posterUrl=poster;this.plot=plot}};if(eps.isEmpty())return null;val episodes=eps.map{(h,l,n)->newEpisode(h){name=l.ifBlank{n?.let{"Episode $it"}?:"Episode"};episode=n;posterUrl=poster}};return newTvSeriesLoadResponse(title,url,TvType.Anime,episodes){posterUrl=poster;this.plot=plot}}
+ override suspend fun load(url:String):LoadResponse? {
+  val response=app.get(url,headers=headers,timeout=25)
+  val doc=response.document
+  fun titleOf(d:org.jsoup.nodes.Document):String=d.selectFirst("h1")?.text()?.trim()?.ifBlank{null}?:d.title().substringBefore(" | ").substringBefore(" - ").trim()
+  fun posterOf(d:org.jsoup.nodes.Document,b:String):String? {
+   val raw=d.selectFirst("meta[property=og:image]")?.attr("content")?:d.selectFirst("img[alt]")?.let{it.attr("src").ifBlank{it.attr("data-src")}}
+   return raw?.let{abs(it,b)}
+  }
+  fun episodeAnchors(d:org.jsoup.nodes.Document,b:String)=d.select("a[href*='/watch/']").mapNotNull{a->
+   val h=abs(a.attr("href"),b)?:return@mapNotNull null
+   val label=a.text().trim().ifBlank{a.attr("aria-label")}.ifBlank{a.attr("title")}
+   Triple(h,label,episodeNo(label+" "+h))
+  }.distinctBy{it.first}.sortedWith(compareBy({it.third?:Int.MAX_VALUE},{it.first}))
+  var seriesDoc=doc
+  var seriesUrl=url
+  var title=titleOf(doc)
+  var episodes=episodeAnchors(doc,url)
+  val isWatch=url.contains("/watch/")
+  if(isWatch && episodes.isEmpty()) {
+   val parent=doc.select("a[href*='/anime/'],a[href*='/title/']").mapNotNull{abs(it.attr("href"),url)}.firstOrNull()
+   if(parent!=null && parent!=url) {
+    val loaded=runCatching{app.get(parent,headers=headers,timeout=25).document}.getOrNull()
+    if(loaded!=null) {
+     val found=episodeAnchors(loaded,parent)
+     if(found.isNotEmpty()){seriesDoc=loaded;seriesUrl=parent;title=titleOf(loaded);episodes=found}
+    }
+   }
+  }
+  val poster=posterOf(seriesDoc,seriesUrl)?:posterOf(doc,url)
+  val plot=seriesDoc.selectFirst("meta[name=description]")?.attr("content")?:seriesDoc.selectFirst(".description,.synopsis")?.text()
+  if(episodes.isEmpty()) {
+   if(isWatch) {
+    val n=episodeNo(title+" "+url)
+    val clean=title.replace(Regex("(?i)\\\\s*(?:episode|ep)\\\\s*#?\\\\s*\\\\d+.*$"),"").trim().ifBlank{title}
+    return newTvSeriesLoadResponse(clean,url,TvType.Anime,listOf(newEpisode(url){name=n?.let{"Episode "+it}?:title;episode=n;posterUrl=poster})){posterUrl=poster;this.plot=plot}
+   }
+   return null
+  }
+  val result=episodes.map{(h,label,n)->newEpisode(h){name=label.ifBlank{n?.let{"Episode "+it}?:"Episode"};episode=n;posterUrl=poster}}
+  return newTvSeriesLoadResponse(title,seriesUrl,TvType.Anime,result){posterUrl=poster;this.plot=plot}
+ }
  private fun emit(raw:String,ref:String,cb:(ExtractorLink)->Unit){val u=raw.replace("\\/","/").replace("&amp;","&").trim().trim('"','\\'');if(!u.startsWith("http"))return;val q=Regex("(2160|1440|1080|720|540|480)").find(u)?.groupValues?.get(1)?.toIntOrNull()?:Qualities.Unknown.value;val type=if(u.substringBefore("?").contains(".m3u8",true))ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO;cb(newExtractorLink(name,"AnimeCube "+if(q>0)q.toString()+"p" else "Auto",u,type){referer=ref;quality=q;headers=mapOf("Referer" to ref,"User-Agent" to this@AnimeCubeProvider.headers.getValue("User-Agent"))})}
  override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(SubtitleFile)->Unit,callback:(ExtractorLink)->Unit):Boolean{val p=abs(data)?:return false;val r=app.get(p,headers=headers,timeout=30);val d=r.document;val html=r.text;var count=0
  fun sub(raw:String,label:String){val u=abs(raw,p)?:return;if(!u.substringBefore("?").matches(Regex("(?i).*\\.(vtt|srt|ass|ssa)$")))return;subtitleCallback(newSubtitleFile(label.ifBlank{if(u.contains("en",true))"English" else "Subtitle"},u))}
