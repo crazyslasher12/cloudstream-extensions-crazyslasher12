@@ -132,6 +132,8 @@ class PlayerScriptProbeTests(unittest.TestCase):
         root = pathlib.Path(__file__).parents[2]
         modules = {
             "Anime4i": "Anime4i/src/main/kotlin/com/crazyslasher/anime4i/Anime4iProvider.kt",
+            "AnimeCube": "AnimeCube/src/main/kotlin/com/crazyslasher/animecube/AnimeCubeProvider.kt",
+            "DonghuaFun": "DonghuaFun/src/main/kotlin/com/crazyslasher/donghuafun/DonghuaFunProvider.kt",
             "ChineseAnime": "ChineseAnime/src/main/kotlin/com/crazyslasher/chineseanime/ChineseAnimeProvider.kt",
             "ChineseAnimeTV": "ChineseAnimeTV/src/main/kotlin/com/crazyslasher/chineseanimetv/ChineseAnimeTVProvider.kt",
             "Donghive": "Donghive/src/main/kotlin/com/crazyslasher/donghive/DonghiveProvider.kt",
