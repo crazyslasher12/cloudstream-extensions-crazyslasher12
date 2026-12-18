@@ -263,7 +263,7 @@ class OdyseeExtractor(
             "User-Agent" to userAgent,
             "Accept" to "*/*"
         )
-        val hlsMaster = sdkStream?.replace(Regex("\\\\.mp4(?=\\\\?|$)", RegexOption.IGNORE_CASE), "/master.m3u8")
+        val hlsMaster = sdkStream?.replace(Regex("""\.mp4(?=\?|$)""", RegexOption.IGNORE_CASE), "/master.m3u8")
             ?.takeIf { it != sdkStream }
         if (hlsMaster != null) {
             val hlsLinks = try {
