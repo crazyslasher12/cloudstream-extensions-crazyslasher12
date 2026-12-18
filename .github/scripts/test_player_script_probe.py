@@ -859,6 +859,7 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertIn("episode = episodeEntry.number", source)
         self.assertIn("season = episodeEntry.season", source)
         self.assertIn("AES/GCM/NoPadding", source)
+        self.assertIn("CloudStreamLinkResolver.resolveCandidatesBounded", source)
 
 if __name__ == "__main__":
     unittest.main()

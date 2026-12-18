@@ -497,14 +497,19 @@ class AnimeCubeProvider : MainAPI() {
         }
 
         direct.forEach { emitDirect(it, page, callback) }
-        val resolved = CloudStreamLinkResolver.loadExtractorsBounded(
-            urls = embeds.toList(),
-            referer = page,
-            subtitleCallback = subtitleCallback,
-            callback = callback,
-            maxConcurrent = 3,
-            timeoutMs = 35_000L
-        )
+        val resolved = com.crazyslasher.common.CloudStreamLinkResolver.resolveCandidatesBounded(
+            embeds.toList(),
+            subtitleCallback,
+            callback,
+            maxConcurrent = 3
+        ) { candidate, subtitles, links ->
+            com.crazyslasher.common.CloudStreamLinkResolver.loadExtractorWithEmission(
+                candidate,
+                referer = page,
+                subtitleCallback = subtitles,
+                callback = links
+            )
+        }
         return direct.isNotEmpty() || resolved
     }
 }
