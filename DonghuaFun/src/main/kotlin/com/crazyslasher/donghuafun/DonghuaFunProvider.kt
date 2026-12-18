@@ -77,7 +77,7 @@ class DonghuaFunProvider : MainAPI() {
       iframe!=null -> abs(iframe,p)
       decoded.startsWith("http",true) -> abs(decoded,p)
       decoded.startsWith("//") -> "https:$decoded"
-      from.contains("dailymotion") && decoded.isNotBlank() -> "https://www.dailymotion.com/video/$decoded"
+      from.contains("dailymotion") && decoded.isNotBlank() -> "https://www.dailymotion.com/embed/video/$decoded"
       from.contains("rumble") && decoded.isNotBlank() -> "https://rumble.com/embed/$decoded"
       from.contains("youtube") && decoded.isNotBlank() -> "https://www.youtube.com/watch?v=$decoded"
       from.contains("okru") || from=="ok" -> if(decoded.isNotBlank())"https://ok.ru/video/$decoded" else null
