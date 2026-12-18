@@ -290,6 +290,17 @@ class OdyseeExtractor(
             }
             if (hlsLinks.isNotEmpty()) {
                 hlsLinks.forEach(callback)
+                // Keep one progressive fallback beside adaptive HLS. This gives
+                // CloudStream a second transport without listing every duplicate CDN URL.
+                val directFallback = sdkStream ?: validUrl(cdnStream) ?: embedStream
+                if (!directFallback.isNullOrBlank()) {
+                    val fallbackType = if (directFallback.contains(".m3u8", true)) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
+                    callback(newExtractorLink(name, "Odysee direct fallback", directFallback, fallbackType) {
+                        this.referer = siteReferer
+                        headers = mediaHeaders
+                        quality = Qualities.Unknown.value
+                    })
+                }
                 return
             }
         }
