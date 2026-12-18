@@ -278,16 +278,24 @@ def probe_next_chunks(origin, body, referer):
         script = response["body"]
         api_paths = sorted(set(re.findall(r"""["'](/api/[^"'\s]+)""", script)))
         snippets = []
-        for term in ("/api/", "fetch(", "axios", "trpc", "sources", "episodeCode", "titleId"):
-            match = re.search(re.escape(term), script, re.I)
-            if match:
-                snippets.append(script[max(0, match.start() - 160):match.start() + 480])
+        # AnimeCube renders the watch shell and episode DTO through Next.js RSC,
+        # then initializes its player from the route's client-side chunks. Keep
+        # the request/identity fields together so diagnostics can reconstruct
+        # the actual source request without guessing API parameters.
+        for term in ("primaryTabId", "seasonId", "episodeCode", "releaseId",
+                     "coreVersion", "videoId", "dailymotion", "fetch(", "sources"):
+            matches = list(re.finditer(re.escape(term), script, re.I))
+            for match in matches[:3]:
+                snippets.append({
+                    "term": term,
+                    "text": script[max(0, match.start() - 220):match.start() + 700],
+                })
         results.append({
             "path": path,
             "status": response["status"],
             "final_url": response["url"],
             "api_paths": api_paths[:60],
-            "snippets": snippets[:12],
+            "snippets": snippets[:24],
         })
     return results
 
@@ -1005,6 +1013,14 @@ def inspect(name, page_url):
     result["content_routes"] = sorted(
         url for url in internal_links if is_content_route(url)
     )[:150]
+
+    # AnimeCube's player is hydrated after the server-rendered watch DTO.
+    # Inspect its route-specific Next.js chunks; a markup-only pass can miss
+    # the actual source API and incorrectly report that no player exists.
+    if name == "AnimeCube":
+        parsed_base = urlsplit(base_url)
+        origin = f"{parsed_base.scheme}://{parsed_base.netloc}"
+        result["next_chunk_results"] = probe_next_chunks(origin, page["body"], base_url)
     result["control_labels"] = [item["label"] for item in probe.controls if item["label"]]
     result["control_details"] = [
         {
