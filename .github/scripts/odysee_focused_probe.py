@@ -2,7 +2,7 @@
 """Focused live Odysee extraction diagnostic for DonghuaWorld episode 52."""
 import asyncio, json, re
 from pathlib import Path
-from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
+from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode, quote
 from playwright.async_api import async_playwright
 
 EPISODE = "https://donghuaworld.live/beyond-times-gaze-episode-52/"
@@ -166,6 +166,19 @@ async def main():
         report["claim_resolution"]={"claim_uri":claim_uri,"claim_id":claim_id,
                                      "sd_hash":sd_hash,"v3_url":safe_url(content_url),
                                      "jsonld_url":safe_url(jsonld_url),"v6_url":safe_url(v6_url)}
+        # Odysee's frontend also exposes a public RSS media route. Probe it
+        # separately as a candidate; do not publish it to CloudStream unless
+        # it returns actual media bytes.
+        rss_url = None
+        if claim_id and isinstance(claim, dict) and isinstance(source, dict):
+          rss_name = claim.get("name") or "AX-beyond-time-ep-52-eng"
+          rss_ext = "webm" if media_type == "video/webm" else "m3u8" if media_type in (
+            "application/vnd.apple.mpegurl", "application/x-mpegurl"
+          ) else "mp4"
+          rss_filename = ((sd_hash or "")[:6] or "stream") + "." + rss_ext
+          rss_url = ("https://odysee.com/$/rss/media/" + quote(rss_name, safe="") + "/" +
+                     quote(claim_id, safe="") + "/" + quote(rss_filename, safe=""))
+        report["claim_resolution"]["rss_url"] = safe_url(rss_url)
         # Also probe every unsigned MP4 URL actually exposed by the site's
         # iframe/network/player DOM, rather than relying only on reconstructed paths.
         discovered_mp4 = []
@@ -210,6 +223,29 @@ async def main():
               "url": safe_url(media_url), "error": str(e)[:1000]
             })
         report["unsigned_mp4_discovery_count"] = len(set(discovered_mp4))
+        if rss_url:
+          try:
+            rss_response = await context.request.get(rss_url, headers={
+              "User-Agent": sdk_headers["User-Agent"],
+              "Referer": "https://odysee.com/",
+              "Origin": "https://odysee.com",
+              "Range": "bytes=0-1023",
+              "Accept": "video/mp4,application/octet-stream,*/*"
+            }, timeout=30000, max_redirects=0)
+            rss_bytes = await rss_response.body()
+            report.setdefault("media_tests", []).append({
+              "route": "odysee_rss_media",
+              "url": safe_url(rss_url),
+              "status": rss_response.status,
+              "headers": {k:v for k,v in rss_response.headers.items() if k.lower() in
+                           ("content-type","content-length","content-range","accept-ranges","location")},
+              "bytes_received": len(rss_bytes),
+              "first_bytes_hex": rss_bytes[:24].hex()
+            })
+          except Exception as e:
+            report.setdefault("media_tests", []).append({
+              "route": "odysee_rss_media", "url": safe_url(rss_url), "error": str(e)[:1000]
+            })
         for label,media_url in (("jsonld_v3",jsonld_url),("resolved_v3",content_url),("v6",v6_url)):
           if not media_url: continue
           try:
