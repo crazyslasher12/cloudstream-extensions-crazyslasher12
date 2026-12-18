@@ -851,7 +851,11 @@ class PlayerScriptProbeTests(unittest.TestCase):
         source = (root / "AnimeCube/src/main/kotlin/com/crazyslasher/animecube/AnimeCubeProvider.kt").read_text(encoding="utf-8")
         self.assertIn("private fun rscEpisodes(html:String)", source)
         self.assertIn("episodePattern=Regex(", source)
-        self.assertIn('newEpisode("$mainUrl/watch/"+ep.code)', source)
+        self.assertIn('episodeId=', source)
+        self.assertIn('seasonId=', source)
+        self.assertIn('primaryTabId=', source)
+        self.assertIn('animeCubeApiPlayers(page,embeds)', source)
+        self.assertIn('AES/GCM/NoPadding', source)
         self.assertIn("episode=ep.number", source)
         self.assertIn("season=ep.season", source)
 
