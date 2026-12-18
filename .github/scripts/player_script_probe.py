@@ -518,6 +518,56 @@ def player_config_routes(controls, page_url):
     return sorted(routes)
 
 
+
+def maccms_player_candidates(body, base):
+    """Resolve a MacCMS player_aaaa object without guessing when its source is empty."""
+    match = re.search(r"""(?s)var\s+player_aaaa\s*=\s*(\{.*?\});""", body or "")
+    if not match:
+        return []
+    try:
+        config = json.loads(match.group(1).replace(r"\/", "/"))
+    except (ValueError, TypeError):
+        return []
+    if not isinstance(config, dict):
+        return []
+    raw = str(config.get("url") or "").strip()
+    if not raw:
+        return []
+    try:
+        encrypt = int(config.get("encrypt") or 0)
+    except (ValueError, TypeError):
+        encrypt = 0
+    try:
+        if encrypt == 1:
+            token = raw + "=" * ((4 - len(raw) % 4) % 4)
+            raw = base64.urlsafe_b64decode(token).decode("utf-8", "replace")
+        elif encrypt == 2:
+            raw = unquote(raw)
+    except (ValueError, TypeError, UnicodeError):
+        return []
+    raw = unescape(raw).replace(r"\/", "/").strip()
+    iframe = re.search(r"""(?is)<iframe[^>]+src=["']([^"']+)""", raw)
+    if iframe:
+        raw = iframe.group(1)
+    if raw.startswith(("http://", "https://", "//")):
+        target = urljoin(base, raw)
+    else:
+        provider = str(config.get("from") or "").strip().lower()
+        if provider in ("dailymotion", "dm"):
+            target = "https://www.dailymotion.com/embed/video/" + raw
+        elif provider == "rumble":
+            target = "https://rumble.com/embed/" + raw.strip("/")
+        elif provider in ("okru", "ok.ru", "ok"):
+            target = "https://ok.ru/videoembed/" + raw
+        elif provider in ("youtube", "you-tube"):
+            target = "https://www.youtube.com/embed/" + raw
+        else:
+            return []
+    if host(target) == host(base) or not is_player(target):
+        return []
+    return [target]
+
+
 def player_config_candidates(body, base):
     """Resolve provider-config JSON the same way the CloudStream provider does."""
     try:
@@ -868,7 +918,7 @@ def inspect(name, page_url):
         "external_scripts_checked": 0, "static_ajax_endpoints_checked": 0,
         "candidate_players": [], "player_probes": [], "nested_player_candidates": [], "xianxia_config_results": [], "warnings": [],
         "control_labels": [], "control_details": [], "mirror_pages_followed": [], "mirror_page_results": [], "player_config_routes_followed": [], "player_config_results": [], "external_script_paths": [],
-        "static_ajax_urls": [], "inline_player_hints": [],
+        "static_ajax_urls": [], "inline_player_hints": [], "maccms_player_config": {},
     }
     if page["status"] != 200 or not page["body"]:
         result["warnings"].append("Episode page did not return readable HTTP 200 HTML.")
@@ -1050,6 +1100,13 @@ def inspect(name, page_url):
             candidates.update(extract_urls(response["body"], page_url))
         else:
             result["warnings"].append(f"Static player endpoint returned HTTP {response['status']}")
+
+    maccms_candidates = maccms_player_candidates(page["body"], page_url)
+    result["maccms_player_config"] = {
+        "candidate_count": len(maccms_candidates),
+        "candidate_hosts": sorted({host(url) for url in maccms_candidates}),
+    }
+    candidates.update(maccms_candidates)
 
     candidate_queue = sorted(candidates)[:8]
     probed_candidates = set()
