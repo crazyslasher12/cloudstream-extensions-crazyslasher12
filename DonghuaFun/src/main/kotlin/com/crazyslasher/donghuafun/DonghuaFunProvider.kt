@@ -114,7 +114,6 @@ class DonghuaFunProvider : MainAPI() {
       } else runCatching{loadExtractor(resolved,p,subtitleCallback){link->callback(link);emitted++}}
      }
     }
-   }
    com.crazyslasher.common.SiteSubtitleDiscovery.emitFromHtml(html,p,subtitleCallback)
    Regex("""(?is)(?:file|src|url)\s*[:=]\s*["']([^"']+\.(?:vtt|srt|ass|ssa|sub|ttml)(?:\?[^"']*)?)["']""").findAll(html).forEach{m->
     abs(m.groupValues[1],p)?.let{subtitleCallback(newSubtitleFile(if(it.contains("eng",true))"English" else "Subtitle",it){headers=mapOf("Referer" to p)})}
