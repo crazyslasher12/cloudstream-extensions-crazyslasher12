@@ -1,9 +1,17 @@
 package com.crazyslasher.animecube
+import android.util.Base64
+import com.fasterxml.jackson.databind.JsonNode
+import com.fasterxml.jackson.databind.ObjectMapper
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
 import org.jsoup.nodes.Element
 import java.net.URI
 import java.net.URLEncoder
+import java.security.MessageDigest
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 
 class AnimeCubeProvider : MainAPI() {
  override var mainUrl="https://animecube.live"; override var name="AnimeCube"; override var lang="en"
@@ -184,6 +192,85 @@ class AnimeCubeProvider : MainAPI() {
   }
   return null
  }
+
+ private val animeCubeJson=ObjectMapper()
+ private var animeCubeVersions:JsonNode?=null
+ private var animeCubeVersionsAt=0L
+ private fun animeCubeObf():String {
+  val bytes=ByteArray(16);SecureRandom().nextBytes(bytes)
+  return bytes.joinToString(""){"%02x".format(it)}
+ }
+ private fun animeCubeDecrypt(value:String,keyMaterial:String):String {
+  val key=MessageDigest.getInstance("SHA-256").digest(keyMaterial.toByteArray(Charsets.UTF_8))
+  val raw=Base64.decode(value,Base64.DEFAULT)
+  require(raw.size>28)
+  val cipher=Cipher.getInstance("AES/GCM/NoPadding")
+  cipher.init(Cipher.DECRYPT_MODE,SecretKeySpec(key,"AES"),GCMParameterSpec(128,raw.copyOfRange(0,12)))
+  return String(cipher.doFinal(raw.copyOfRange(12,raw.size)),Charsets.UTF_8)
+ }
+ private suspend fun animeCubeVersion(slug:String,tab:String,season:String):String? {
+  val now=System.currentTimeMillis()
+  if(animeCubeVersions==null||now-animeCubeVersionsAt>180000L) {
+   val obf=animeCubeObf()
+   val response=runCatching{app.get("$mainUrl/api/anime-sources-versions",headers=headers+mapOf("X-Obf" to obf,"Accept" to "application/json"),timeout=30)}.getOrNull()
+   if(response!=null) {
+    val raw=response.text
+    val etag=response.headers["X-Registry-ETag"]?:response.headers["x-registry-etag"]
+    val envelope=runCatching{animeCubeJson.readTree(raw)}.getOrNull()
+    val encrypted=envelope?.path("d")?.asText()?.takeIf{it.isNotBlank()}
+    val decoded=if(encrypted!=null&&!etag.isNullOrBlank())runCatching{animeCubeDecrypt(encrypted,obf+"|"+etag)}.getOrNull() else raw
+    val parsed=decoded?.let{runCatching{animeCubeJson.readTree(it)}.getOrNull()}
+    if(parsed?.path("bySeason")?.isObject==true){animeCubeVersions=parsed;animeCubeVersionsAt=now}
+   }
+  }
+  return animeCubeVersions?.path("bySeason")?.path(slug)?.path(tab)?.path(season)?.asText()?.takeIf{it.isNotBlank()}
+ }
+ private suspend fun animeCubeApiPlayers(page:String,embeds:MutableSet<String>) {
+  val uri=runCatching{URI(page)}.getOrNull()?:return
+  if(!uri.path.startsWith("/anime/"))return
+  val parts=uri.path.split("/").filter{it.isNotBlank()}
+  val slug=parts.getOrNull(1)?:return
+  fun query(name:String,default:String):String {
+   return uri.rawQuery.orEmpty().split("&").firstNotNullOfOrNull{part->
+    val pair=part.split("=",limit=2)
+    if(pair.size==2&&pair[0]==name)runCatching{java.net.URLDecoder.decode(pair[1],"UTF-8")}.getOrNull() else null
+   }?:default
+  }
+  val tab=query("primaryTabId","primary-1")
+  val season=query("seasonId","tab-1")
+  val episode=query("episodeId","")
+  if(episode.isBlank())return
+  var version=animeCubeVersion(slug,tab,season)?:return
+  suspend fun fetchSources(v:String):JsonNode? {
+   val obf=animeCubeObf()
+   val api="$mainUrl/api/anime/"+slug+"/episode/"+episode+"/sources?v="+URLEncoder.encode(v,"UTF-8")+
+    "&primaryTabId="+URLEncoder.encode(tab,"UTF-8")+"&seasonId="+URLEncoder.encode(season,"UTF-8")
+   val response=runCatching{app.get(api,headers=headers+mapOf("Referer" to "$mainUrl/anime/"+slug,"X-Obf" to obf,"Accept" to "application/json"),timeout=30)}.getOrNull()?:return null
+   val raw=response.text
+   val envelope=runCatching{animeCubeJson.readTree(raw)}.getOrNull()?:return null
+   val encrypted=envelope.path("d").asText().takeIf{it.isNotBlank()}
+   val decoded=if(encrypted!=null)runCatching{animeCubeDecrypt(encrypted,obf+"|"+v)}.getOrNull() else raw
+   val root=decoded?.let{runCatching{animeCubeJson.readTree(it)}.getOrNull()}?:envelope
+   return root.path("sources").takeIf{it.isArray}
+  }
+  var sources=fetchSources(version)
+  if(sources==null||sources.isEmpty) {
+   animeCubeVersions=null;animeCubeVersionsAt=0L
+   version=animeCubeVersion(slug,tab,season)?:return
+   sources=fetchSources(version)
+  }
+  if(sources==null||!sources.isArray)return
+  for(source in sources) {
+   val platform=source.path("platform").asText("dailymotion").lowercase()
+   val video=source.path("videoId").asText()
+   val privateId=source.path("privateId").asText()
+   when(platform) {
+    "dailymotion",""->{val id=privateId.ifBlank{video};if(id.isNotBlank())embeds.add("https://geo.dailymotion.com/player/x1h6z6.html?video="+URLEncoder.encode(id,"UTF-8"))}
+    "rumble"->{if(video.isNotBlank())embeds.add("https://rumble.com/embed/"+(if(video.startsWith("v",true))video else "v"+video))}
+    "youtube"->{if(video.isNotBlank())embeds.add("https://www.youtube.com/watch?v="+URLEncoder.encode(video,"UTF-8"))}
+   }
+  }
+ }
  private suspend fun emit(raw:String,ref:String,cb:(ExtractorLink)->Unit){val u=raw.replace("\\/","/").replace("&amp;","&").trim().removeSurrounding(34.toChar().toString()).removeSurrounding(39.toChar().toString());if(!u.startsWith("http"))return;val q=Regex("(2160|1440|1080|720|540|480)").find(u)?.groupValues?.get(1)?.toIntOrNull()?:Qualities.Unknown.value;val type=if(u.substringBefore("?").contains(".m3u8",true))ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO;cb(newExtractorLink(name,"AnimeCube "+if(q>0)q.toString()+"p" else "Auto",u,type){referer=ref;quality=q;headers=mapOf("Referer" to ref,"User-Agent" to this@AnimeCubeProvider.headers.getValue("User-Agent"))})}
  override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(SubtitleFile)->Unit,callback:(ExtractorLink)->Unit):Boolean {
   val page=abs(data)?:return false
@@ -194,6 +281,8 @@ class AnimeCubeProvider : MainAPI() {
 
   val direct=linkedSetOf<String>()
   val embeds=linkedSetOf<String>()
+  // AnimeCube's Dailymotion IDs are returned by its encrypted sources API, not page HTML.
+  animeCubeApiPlayers(page,embeds)
   fun candidate(raw:String?) {
    val value=raw?.trim()?.replace("\\/", "/")?.replace("&amp;","&")?.removeSurrounding("\"")?.removeSurrounding("'")?:return
    if(value.isBlank()||value.startsWith("data:",true)||value.startsWith("javascript:",true))return
