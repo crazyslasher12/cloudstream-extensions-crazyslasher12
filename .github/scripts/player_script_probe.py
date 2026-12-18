@@ -290,11 +290,21 @@ def probe_next_chunks(origin, body, referer):
                     "term": term,
                     "text": script[max(0, match.start() - 220):match.start() + 700],
                 })
+        # Record the webpack chunk/module IDs required by this route. Next.js
+        # often keeps player API logic in shared numeric chunks rather than in
+        # the route file itself; omitting these IDs makes a markup-only probe
+        # incorrectly conclude that no player resolver exists.
+        webpack_chunks = []
+        for match in re.finditer(r"e\\.O\\(0,\\[([^\\]]+)\\]", script):
+            webpack_chunks.extend(re.findall(r"\\d+", match.group(1)))
+        module_ids = sorted(set(re.findall(r"(?:s|t|n)\\((\\d{3,6})\\)", script)))
         results.append({
             "path": path,
             "status": response["status"],
             "final_url": response["url"],
             "api_paths": api_paths[:60],
+            "webpack_chunk_ids": list(dict.fromkeys(webpack_chunks))[:120],
+            "module_ids": module_ids[:160],
             "snippets": snippets[:24],
         })
     return results
