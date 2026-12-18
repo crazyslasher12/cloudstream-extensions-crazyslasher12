@@ -1,0 +1,43 @@
+name: AnimeCube focused live diagnostic
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/animecube-focused.yml"
+      - ".github/scripts/animecube_focused_probe.py"
+      - "AnimeCube/src/main/kotlin/**"
+      - "AnimeCube/build.gradle.kts"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: animecube-focused-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  animecube:
+    name: Inspect AnimeCube catalogue and player API only
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install optional AES-GCM decoder
+        run: python -m pip install --disable-pip-version-check cryptography
+      - name: Probe AnimeCube routes and encrypted source registry
+        run: python .github/scripts/animecube_focused_probe.py | tee animecube-focused-console.txt
+      - name: Upload focused report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: animecube-focused-report-${{ github.run_number }}
+          path: |
+            animecube-diagnostic/
+            animecube-focused-console.txt
+          if-no-files-found: ignore
+          retention-days: 30
