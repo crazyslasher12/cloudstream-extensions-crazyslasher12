@@ -419,7 +419,7 @@ override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(S
     candidate.contains("dailymotion.com",true) || candidate.contains("dai.ly",true) -> 2
     else -> 1
    }
-  }).take(12)
+  })
   val found = com.crazyslasher.common.CloudStreamLinkResolver.resolveCandidatesBounded(
    orderedCandidates,
    subtitleCallback,
