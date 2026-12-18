@@ -195,6 +195,34 @@ def main():
     results["watch_context_api"]=api_summary(context_api)
     results["watch_sources_api"]=api_summary(sources_api)
     try:
+        catalog_items=json.loads(catalog_api["body"]).get("data",{}).get("items",[])
+        os.makedirs("animecube-diagnostic",exist_ok=True)
+        with open("animecube-diagnostic/catalog-items.json","w",encoding="utf-8") as f:
+            json.dump(catalog_items,f,indent=2)
+        by_watch={}
+        for item in catalog_items:
+            for key in ("primaryWatchEpisodeCode","latestWatchEpisodeCode"):
+                if item.get(key): by_watch[item[key]]=item.get("title")
+        home_codes=[u.rsplit("/",1)[-1] for u in results["home"].get("content_routes",[]) if "/watch/" in u]
+        results["homepage_catalog_mapping"]=[
+            {"episode_code":code,"title":by_watch.get(code)} for code in home_codes
+        ]
+        unmatched=[code for code in home_codes if code not in by_watch]
+        def probe_unmatched(code):
+            response=get(BASE+"/api/watch/"+code+"/context",{"Accept":"application/json"})
+            try:
+                data=json.loads(response["body"]).get("data",{})
+                anime=data.get("anime",{})
+                return {"episode_code":code,"status":response["status"],
+                        "anime_code":anime.get("animeCode"),"title":anime.get("title"),
+                        "current_episode_code":data.get("currentEpisodeCode")}
+            except Exception as e:
+                return {"episode_code":code,"status":response["status"],"error":str(e)}
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results["unmatched_home_contexts"]=list(pool.map(probe_unmatched,unmatched))
+    except Exception as e:
+        results["homepage_mapping_error"]=str(e)
+    try:
         ctx=json.loads(context_api["body"]).get("data",{})
         results["watch_context_api"]["anime_title"]=ctx.get("anime",{}).get("title")
         results["watch_context_api"]["anime_code"]=ctx.get("anime",{}).get("animeCode")
@@ -232,6 +260,26 @@ def main():
             for m in list(re.finditer(re.escape(term),decoded,re.I))[:8]:
                 hints.append({"page":name,"term":term,"context":decoded[max(0,m.start()-180):m.start()+520]})
     results["client_data_hints"]=hints[:100]
+    try:
+        sources=results["watch_sources_api"].get("payload",{}).get("sources",[])
+        probes=[]
+        for source in sources:
+            if source.get("platform")!="dailymotion": continue
+            for field in ("videoId","privateId"):
+                value=source.get(field)
+                if not value: continue
+                test_urls=[
+                    "https://www.dailymotion.com/video/"+value,
+                    "https://geo.dailymotion.com/player/x1h6z6.html?video="+value
+                ]
+                for test_url in test_urls:
+                    response=get(test_url,{"Accept":"text/html"})
+                    probes.append({"field":field,"value":value,"url":test_url,
+                                   "status":response["status"],"final_url":response["url"],
+                                   "bytes":len(response["body"]),"error":response["error"]})
+        results["dailymotion_embed_probes"]=probes
+    except Exception as e:
+        results["dailymotion_embed_probe_error"]=str(e)
     with open("animecube-diagnostic/report.json","w",encoding="utf-8") as f: json.dump(results,f,indent=2)
     print(json.dumps(results,indent=2))
     statuses=[v.get("status",0) for k,v in results.items() if isinstance(v,dict) and "status" in v]

@@ -261,8 +261,13 @@ class AnimeCubeProvider : MainAPI() {
         val entry = if (isTitle) animeCubeCatalog().firstOrNull { it.code == code } else null
         if (isTitle && entry == null) return null
 
-        val episodeCode = if (isWatch) code else
-            entry?.latestWatchCode ?: entry?.primaryWatchCode ?: return null
+        val episodeCode = if (isWatch) code else entry?.latestWatchCode ?: entry?.primaryWatchCode
+        if (episodeCode.isNullOrBlank()) {
+            val noEpisodeEntry = entry ?: return null
+            return newTvSeriesLoadResponse(noEpisodeEntry.title, url, TvType.Anime, emptyList()) {
+                posterUrl = noEpisodeEntry.poster
+            }
+        }
         val dto = animeCubeContext(episodeCode) ?: return null
         val anime = dto.path("anime")
         val title = anime.path("title").asText(entry?.title.orEmpty()).ifBlank { entry?.title.orEmpty() }
@@ -415,7 +420,7 @@ class AnimeCubeProvider : MainAPI() {
             val quality = source.path("quality").asText()
             when (platform) {
                 "dailymotion" -> {
-                    val id = privateId.ifBlank { videoId }
+                    val id = videoId.ifBlank { privateId }
                     if (id.isNotBlank()) {
                         embeds.add("https://geo.dailymotion.com/player/x1h6z6.html?video=" + URLEncoder.encode(id, "UTF-8"))
                     }

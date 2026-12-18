@@ -76,6 +76,7 @@ class AnimeCubeDirectoryTests(unittest.TestCase):
         self.assertIn('mainUrl + "/api/watch/" + episodeCode + "/sources"', SOURCE)
         self.assertIn('"X-Obf" to obf', SOURCE)
         self.assertIn('animeCubeDecrypt(encrypted, obf)', SOURCE)
+        self.assertIn('val id = videoId.ifBlank { privateId }', SOURCE)
         self.assertIn('https://geo.dailymotion.com/player/x1h6z6.html?video=', SOURCE)
         self.assertIn('https://rumble.com/embed/', SOURCE)
 
