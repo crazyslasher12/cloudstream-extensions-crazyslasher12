@@ -205,6 +205,17 @@ class AnimeCubeProvider : MainAPI() {
   val playerValuePattern=Regex("""(?i)["'](?:embedUrl|embed_url|iframe|iframeUrl|playerUrl|player_url|videoUrl|streamUrl|playUrl|sourceUrl|file|src|url)["']\s*[:=]\s*["']([^"']+)["']""")
   playerValuePattern.findAll(scriptText).forEach { candidate(it.groupValues[1]) }
 
+  // Older and custom Dailymotion embeds may expose only a DM.player() video ID.
+  // Resolve that ID to the site's actual Dailymotion embed route for CloudStream's extractor.
+  val dmPlayerIdPattern=Regex("""(?is)DM\\.player\\s*\\([^,]+,\\s*\\{.*?["']?video["']?\\s*:\\s*["']?([0-9A-Za-z]+)""")
+  dmPlayerIdPattern.findAll(scriptText).forEach { match ->
+   candidate("https://www.dailymotion.com/embed/video/"+match.groupValues[1])
+  }
+  // Some legacy pages store the Dailymotion embed URL in a named input value.
+  doc.select("#dmcloudUrlEmissionSelect,input[id*=dmcloudUrlEmissionSelect]").forEach { input ->
+   input.attr("value").takeIf(String::isNotBlank)?.let(::candidate)
+  }
+
   // Dailymotion player URLs may be escaped in server-rendered state.
   val dailymotionPattern=Regex("""(?i)(?:https?:)?(?:\\/|/){2}(?:www\.)?(?:dailymotion\.com|geo\.dailymotion\.com|dai\.ly)[^"'\s<>\\]*""")
   dailymotionPattern.findAll(html).forEach { candidate(it.value) }
