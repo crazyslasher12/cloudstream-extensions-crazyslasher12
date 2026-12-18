@@ -68,7 +68,7 @@ class AnimeCubeDirectoryTests(unittest.TestCase):
         self.assertIn('mainUrl + "/api/catalog"', SOURCE)
         self.assertIn('mainUrl + "/title/" + entry.code', SOURCE)
         self.assertIn('mainUrl + "/api/watch/" + episodeCode + "/context"', SOURCE)
-        self.assertIn('mainUrl + "/watch/" + episode.code', SOURCE)
+        self.assertIn('mainUrl + "/watch/" + episodeEntry.code', SOURCE)
         self.assertIn('episodeGroups', SOURCE)
         self.assertNotIn('/anime/$slug', SOURCE)
 
@@ -81,7 +81,7 @@ class AnimeCubeDirectoryTests(unittest.TestCase):
         self.assertIn('https://rumble.com/embed/', SOURCE)
 
     def test_homepage_rows_recognize_real_watch_card_routes(self):
-        self.assertIn('a[href*="/watch/"]', SOURCE)
+        self.assertIn('path.startsWith("/watch/")', SOURCE)
         self.assertIn('entry.latestWatchCode', SOURCE)
         self.assertIn('entry.primaryWatchCode', SOURCE)
 

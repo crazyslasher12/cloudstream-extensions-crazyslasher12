@@ -449,7 +449,7 @@ class AnimeCubeProvider : MainAPI() {
             if (quality.isNotBlank()) {
                 // Keep the source's quality metadata available in the emitted player label.
             }
-            source.path("url").asText().takeIf { it.matches(Regex("(?i)^https?://.+\\.(?:m3u8|mp4)(?:[?#].*)?$")) }
+            source.path("url").asText().takeIf { it.matches(Regex("(?i)^https?://.+\\.(?:m3u8|mp4|pmp4)(?:[?#].*)?$")) }
                 ?.let { direct.add(it) }
         }
 

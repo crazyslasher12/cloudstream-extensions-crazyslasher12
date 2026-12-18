@@ -846,19 +846,19 @@ class PlayerScriptProbeTests(unittest.TestCase):
             [],
         )
 
-    def test_animecube_provider_parses_rsc_episode_groups(self):
+    def test_animecube_provider_uses_live_watch_context_and_sources(self):
         root = pathlib.Path(__file__).parents[2]
         source = (root / "AnimeCube/src/main/kotlin/com/crazyslasher/animecube/AnimeCubeProvider.kt").read_text(encoding="utf-8")
-        self.assertIn("private fun rscEpisodes(html:String)", source)
-        self.assertIn("rscAnimeNode(html)", source)
-        self.assertIn('path("primaryTabs")', source)
-        self.assertIn('episodeId=', source)
-        self.assertIn('seasonId=', source)
-        self.assertIn('primaryTabId=', source)
-        self.assertIn('animeCubeApiPlayers(page,embeds)', source)
-        self.assertIn('AES/GCM/NoPadding', source)
-        self.assertIn("episode=ep.number", source)
-        self.assertIn("season=ep.season", source)
+        self.assertIn('mainUrl + "/api/catalog"', source)
+        self.assertIn('private suspend fun animeCubeContext(episodeCode: String)', source)
+        self.assertIn('path("episodeGroups")', source)
+        self.assertIn('mainUrl + "/watch/" + episodeEntry.code', source)
+        self.assertIn('mainUrl + "/api/watch/" + episodeCode + "/sources"', source)
+        self.assertIn('animeCubeDecrypt(encrypted, obf)', source)
+        self.assertIn('val id = videoId.ifBlank { privateId }', source)
+        self.assertIn("episode = episodeEntry.number", source)
+        self.assertIn("season = episodeEntry.season", source)
+        self.assertIn("AES/GCM/NoPadding", source)
 
 if __name__ == "__main__":
     unittest.main()
