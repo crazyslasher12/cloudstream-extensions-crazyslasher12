@@ -509,7 +509,14 @@ class AnimeCubeProvider : MainAPI() {
             val platform = node.path("platform").asText().lowercase()
             val videoId = node.path("videoId").asText().ifBlank { node.path("video_id").asText() }
             val privateId = node.path("privateId").asText().ifBlank { node.path("private_id").asText() }
-            val id = videoId.ifBlank { privateId }
+            // AnimeCube's Dailymotion uploads are private/unlisted: videoId can
+            // resolve to a "Private Video" page, while privateId is the playable
+            // k-prefixed identifier. Prefer it whenever the API supplies it.
+            val id = if (platform == "dailymotion" || platform == "dm") {
+                privateId.ifBlank { videoId }
+            } else {
+                videoId.ifBlank { privateId }
+            }
             when (platform) {
                 "dailymotion", "dm" -> if (id.isNotBlank()) embeds.add("https://www.dailymotion.com/video/" + id)
                 "rumble" -> if (id.isNotBlank()) embeds.add("https://rumble.com/embed/" + if (id.startsWith("v", true)) id else "v$id")
