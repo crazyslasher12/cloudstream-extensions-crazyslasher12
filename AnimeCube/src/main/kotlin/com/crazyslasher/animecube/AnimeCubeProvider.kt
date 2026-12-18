@@ -20,7 +20,7 @@ class AnimeCubeProvider : MainAPI() {
   val heading=doc.select("h1,h2,h3,h4").firstOrNull{h->labels.any{h.text().contains(it,true)}}?:return doc
   var node:org.jsoup.nodes.Element?=heading
   var found:org.jsoup.nodes.Element?=null
-  repeat(6){node=node?.parent();if(found==null&&node!=null&&node!!.select("undefined").size>=2)found=node}
+  repeat(6){node=node?.parent();if(found==null&&node!=null&&node!!.select("a[href*='/anime/'],a[href*='/watch/']").size>=2)found=node}
   return found?:doc
  }
  override suspend fun getMainPage(page:Int,request:MainPageRequest):HomePageResponse {
