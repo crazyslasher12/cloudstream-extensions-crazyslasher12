@@ -829,5 +829,31 @@ class PlayerScriptProbeTests(unittest.TestCase):
             "https://www.donghuazone.com/2026/12/beyond-times-gaze-episode-52-4k-indo.html",
         )
 
+    def test_donghuafun_maccms_player_config_resolves_dailymotion_embed(self):
+        body = (
+            'var player_aaaa={"flag":"play","encrypt":0,'
+            '"url":"k6rMRqUbQ05FEmNFR2S","from":"dailymotion"};'
+        )
+        self.assertEqual(
+            PROBE.maccms_player_candidates(body, "https://donghuafun.com/index.php/vod/play/id/25/sid/1/nid/1.html"),
+            ["https://www.dailymotion.com/embed/video/k6rMRqUbQ05FEmNFR2S"],
+        )
+        self.assertEqual(
+            PROBE.maccms_player_candidates(
+                'var player_aaaa={"encrypt":0,"url":"","from":""};',
+                "https://donghuafun.com/",
+            ),
+            [],
+        )
+
+    def test_animecube_provider_parses_rsc_episode_groups(self):
+        root = pathlib.Path(__file__).parents[2]
+        source = (root / "AnimeCube/src/main/kotlin/com/crazyslasher/animecube/AnimeCubeProvider.kt").read_text(encoding="utf-8")
+        self.assertIn("private fun rscEpisodes(html:String)", source)
+        self.assertIn('"episodeCode"', source)
+        self.assertIn('newEpisode("$mainUrl/watch/"+ep.code)', source)
+        self.assertIn("episode=ep.number", source)
+        self.assertIn("season=ep.season", source)
+
 if __name__ == "__main__":
     unittest.main()
