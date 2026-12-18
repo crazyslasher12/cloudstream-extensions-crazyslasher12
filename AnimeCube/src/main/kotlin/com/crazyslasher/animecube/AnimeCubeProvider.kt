@@ -64,15 +64,15 @@ class AnimeCubeProvider : MainAPI() {
  }
  private fun rscEpisodes(html:String):List<RscEpisode> {
   val decoded=decodeRsc(html)
-  val episodePattern=Regex("\"episodeCode\":\"([A-Za-z0-9_-]+)\",\"number\":(\\\\d+),\"title\":\"([^\"]*)\"")
+  val episodePattern=Regex("\"episodeCode\":\"([A-Za-z0-9_-]+)\",\"number\":(\\d+),\"title\":\"([^\"]*)\"")
   val out=linkedMapOf<String,RscEpisode>()
-  val groupPattern=Regex("\"officialSeasonNumber\":\"([^\"]*)\".*?\"episodes\":\\\\[(.*?)\\\\]",setOf(RegexOption.DOT_MATCHES_ALL))
+  val groupPattern=Regex("\"officialSeasonNumber\":\"([^\"]*)\".*?\"episodes\":\\[(.*?)\\]",setOf(RegexOption.DOT_MATCHES_ALL))
   for(group in groupPattern.findAll(decoded)) {
    val season=group.groupValues[1].toIntOrNull()
    for(match in episodePattern.findAll(group.groupValues[2])) {
     val code=match.groupValues[1]
     val number=match.groupValues[2].toIntOrNull()?:continue
-    val title=match.groupValues[3].replace("\\\\u0026","&")
+    val title=match.groupValues[3].replace("\\u0026","&")
     out.putIfAbsent(code,RscEpisode(code,number,title,season))
    }
   }
