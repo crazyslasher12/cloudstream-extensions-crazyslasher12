@@ -146,6 +146,13 @@ class OdyseeExtractor(
 
     private fun encodeSegment(value: String) = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 
+    private fun extensionForMediaType(mediaType: String?): String = when (mediaType?.lowercase()) {
+        "video/mp4" -> "mp4"
+        "video/webm" -> "webm"
+        "application/vnd.apple.mpegurl", "application/x-mpegurl", "audio/mpegurl" -> "m3u8"
+        else -> "mp4"
+    }
+
     override suspend fun getUrl(
         url: String,
         referer: String?,
@@ -179,18 +186,24 @@ class OdyseeExtractor(
         sdkStream?.let { streams["Odysee SDK (signed)"] = it }
         embedStream?.takeIf { it !in streams.values }?.let { streams["Odysee Site (v3)"] = it }
 
-        // The LBRY SDK resolve method accepts a urls array, unlike get which
-        // accepts a single uri. Resolve only when the SDK did not return a
-        // signed stream and the v6 CDN fallback still needs claim metadata.
+        // Resolve claim metadata independently of the signed SDK URL. The SDK
+        // get() response commonly contains only streaming_url, so skipping
+        // resolve() whenever that URL exists silently removes the unsigned CDN
+        // fallback from the result.
         var claimId = getClaimId
         var sdHash = getSdHash
-        if (sdkStream.isNullOrBlank() && (claimId.isNullOrBlank() || sdHash.isNullOrBlank())) {
+        var mediaType = findString(getResult, "media_type", "mediaType")
+        if (claimId.isNullOrBlank() || sdHash.isNullOrBlank() || mediaType.isNullOrBlank()) {
             val metadata = sdkCall("resolve", JSONObject().put("urls", JSONArray().put(claimUri)))
             claimId = claimId ?: findString(metadata, "claim_id", "claimId")
             sdHash = sdHash ?: findString(metadata, "sd_hash", "sdHash")
+            mediaType = mediaType ?: findString(metadata, "media_type", "mediaType")
         }
+        // Match Odysee's own generateDownloadUrl(): v6 uses the six-character
+        // sd_hash prefix and the source media extension, not the full hash.
+        val extension = extensionForMediaType(mediaType)
         val cdnStream = if (!claimId.isNullOrBlank() && !sdHash.isNullOrBlank()) {
-            "https://player.odycdn.com/v6/streams/${encodeSegment(claimId)}/${encodeSegment(sdHash)}.mp4"
+            "https://player.odycdn.com/v6/streams/${encodeSegment(claimId)}/${encodeSegment(sdHash.take(6))}.$extension"
         } else null
         validUrl(cdnStream)?.takeIf { it !in streams.values }?.let {
             streams["Odysee CDN (v6)"] = it
