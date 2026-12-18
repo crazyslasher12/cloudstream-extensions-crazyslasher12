@@ -185,6 +185,14 @@ class OdyseeExtractor(
         return false
     }
 
+    private fun claimNameFromPath(claimPath: String): String? {
+        val last = claimPath.substringAfterLast('/')
+        val name = if (last.contains(':')) last.substringBeforeLast(':')
+            else if (claimPath.contains('/')) claimPath.substringBeforeLast('/')
+            else last
+        return name.takeIf { it.isNotBlank() && !it.startsWith("@") }
+    }
+
     private fun encodeSegment(value: String) = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 
     private fun extensionForMediaType(mediaType: String?): String = when (mediaType?.lowercase()) {
@@ -267,7 +275,7 @@ class OdyseeExtractor(
             ?.takeIf { it != sdkStream }?.let(hlsCandidates::add)
         if (!claimId.isNullOrBlank() && !sdHash.isNullOrBlank() && mediaType?.startsWith("video/", true) == true) {
             hlsCandidates.add("https://player.odycdn.com/v6/streams/${encodeSegment(claimId)}/${encodeSegment(sdHash)}/master.m3u8")
-            val claimName = claimPath.substringAfterLast('/').substringBeforeLast(':').takeIf { it.isNotBlank() }
+            val claimName = claimNameFromPath(claimPath)
             if (!claimName.isNullOrBlank()) {
                 hlsCandidates.add("https://player.odycdn.com/api/v4/streams/tc/${encodeSegment(claimName)}/${encodeSegment(claimId)}/${encodeSegment(sdHash)}/master.m3u8")
             }
