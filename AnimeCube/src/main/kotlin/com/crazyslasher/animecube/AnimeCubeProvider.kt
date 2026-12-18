@@ -22,15 +22,15 @@ class AnimeCubeProvider : MainAPI() {
    val u=abs(a.attr("href"),b)?:continue
    val uri=runCatching{URI(u)}.getOrNull()?:continue
    val path=uri.path.orEmpty().replace(Regex("/{2,}"),"/").trimEnd('/')
-   if(!path.matches(Regex("(?i).*/anime/[^/]+")))continue
+   if(!path.matches(Regex("(?i)^/anime/[^/]+$")))continue
    val card=a.closest("article,li,.card,.anime-card,.group,.grid-item,[class*=card]")?:a.parent()?:a
    val t=card.cardTitle().ifBlank{a.attr("title")}.ifBlank{a.text().trim()}
     .replace(Regex("\\s+")," ").trim()
    if(t.isBlank()||t.length>160)continue
-   // Prefer the normalized title as the identity: duplicate anchors, tracking
-   // query strings, and alternate links to the same displayed title collapse.
-   val titleKey=t.lowercase().replace(Regex("[^a-z0-9]+")," ").trim()
-   val key=titleKey.ifBlank{uri.host.orEmpty().lowercase()+path.lowercase()}
+   // URL identity avoids collapsing two genuinely distinct titles that happen
+   // to share a display name. Query/tracking variants and duplicate anchors
+   // still collapse to one canonical detail route.
+   val key=uri.host.orEmpty().lowercase()+path.lowercase()
    out.putIfAbsent(key,newAnimeSearchResponse(t,u,TvType.Anime){
     posterUrl=card.img(b)?:a.img(b)
     addDubStatus(dubExist=false,subExist=true)
@@ -43,7 +43,7 @@ class AnimeCubeProvider : MainAPI() {
   val heading=doc.select("h1,h2,h3,h4").firstOrNull{h->labels.any{h.text().contains(it,true)}}?:return doc
   var node:org.jsoup.nodes.Element?=heading
   var found:org.jsoup.nodes.Element?=null
-  repeat(6){node=node?.parent();if(found==null&&node!=null&&node!!.select("a[href*='/anime/'],a[href*='/watch/']").size>=2)found=node}
+  repeat(6){node=node?.parent();if(found==null&&node!=null&&node!!.select("a[href*='/anime/']").size>=2)found=node}
   return found?:doc
  }
  override suspend fun getMainPage(page:Int,request:MainPageRequest):HomePageResponse {
