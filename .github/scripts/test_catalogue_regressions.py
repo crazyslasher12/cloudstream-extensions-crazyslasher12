@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fixture-based catalogue contract tests shared by the 12-provider collection.
+"""Fixture-based catalogue contract tests shared by the 14-provider collection.
 
 These tests deliberately exercise episode extraction, normalization, ordering,
 duplicate suppression, gap reporting, and movie/series classification using
