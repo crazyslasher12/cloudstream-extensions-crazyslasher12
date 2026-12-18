@@ -15,10 +15,12 @@ SPEC.loader.exec_module(PROBE)
 
 
 class PlayerScriptProbeTests(unittest.TestCase):
-    def test_all_twelve_provider_routes_are_monitored(self):
-        self.assertEqual(len(PROBE.SOURCES), 12)
-        self.assertEqual(len({name for name, _ in PROBE.SOURCES}), 12)
+    def test_all_fourteen_provider_routes_are_monitored(self):
+        self.assertEqual(len(PROBE.SOURCES), 14)
+        self.assertEqual(len({name for name, _ in PROBE.SOURCES}), 14)
         self.assertIn("DonghuaWorld", {name for name, _ in PROBE.SOURCES})
+        self.assertIn("DonghuaFun", {name for name, _ in PROBE.SOURCES})
+        self.assertIn("AnimeCube", {name for name, _ in PROBE.SOURCES})
 
     def test_anime4i_uses_shared_signed_odysee_resolution_with_generic_fallback(self):
         root = pathlib.Path(__file__).parents[2]
@@ -52,6 +54,8 @@ class PlayerScriptProbeTests(unittest.TestCase):
         root = pathlib.Path(__file__).parents[2]
         plugin_paths = [
             "Anime4i/src/main/kotlin/com/crazyslasher/anime4i/Anime4iPlugin.kt",
+            "AnimeCube/src/main/kotlin/com/crazyslasher/animecube/AnimeCubePlugin.kt",
+            "DonghuaFun/src/main/kotlin/com/crazyslasher/donghuafun/DonghuaFunPlugin.kt",
             "ChineseAnime/src/main/kotlin/com/crazyslasher/chineseanime/ChineseAnimePlugin.kt",
             "ChineseAnimeTV/src/main/kotlin/com/crazyslasher/chineseanimetv/ChineseAnimeTVPlugin.kt",
             "Donghive/src/main/kotlin/com/crazyslasher/donghive/DonghivePlugin.kt",
@@ -64,7 +68,7 @@ class PlayerScriptProbeTests(unittest.TestCase):
             "NarulDonghua/src/main/kotlin/com/crazyslasher/naruldonghua/NarulDonghuaPlugin.kt",
             "XiaoBhai/src/main/kotlin/com/crazyslasher/xiaobhai/XiaoBhaiPlugin.kt",
         ]
-        self.assertEqual(len(plugin_paths), 12)
+        self.assertEqual(len(plugin_paths), 14)
         for relative in plugin_paths:
             source = (root / relative).read_text(encoding="utf-8")
             with self.subTest(plugin=relative):
@@ -413,7 +417,7 @@ class PlayerScriptProbeTests(unittest.TestCase):
             "progressive_auto_count": 1,
         }))
 
-    def test_all_twelve_plugins_accept_progressive_pmp4_media(self):
+    def test_all_fourteen_plugins_accept_progressive_pmp4_media(self):
         root = pathlib.Path(__file__).parents[2]
         providers = {
             "Anime4i": "Anime4i/src/main/kotlin/com/crazyslasher/anime4i/Anime4iProvider.kt",
@@ -429,7 +433,7 @@ class PlayerScriptProbeTests(unittest.TestCase):
             "NarulDonghua": "NarulDonghua/src/main/kotlin/com/crazyslasher/naruldonghua/NarulDonghuaProvider.kt",
             "XiaoBhai": "XiaoBhai/src/main/kotlin/com/crazyslasher/xiaobhai/XiaoBhaiProvider.kt",
         }
-        self.assertEqual(len(providers), 12)
+        self.assertEqual(len(providers), 14)
         for name, relative_path in providers.items():
             source = (root / relative_path).read_text()
             self.assertIn("pmp4", source, name)
