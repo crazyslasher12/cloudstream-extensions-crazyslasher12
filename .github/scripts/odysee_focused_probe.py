@@ -106,7 +106,23 @@ async def main():
             report.setdefault("sdk_tests",[]).append({"method":method,"error":str(e)[:1000]})
             return 0,None
         _, resolve_json = await sdk_call("resolve", {"urls":[claim_uri]})
-        await sdk_call("get", {"uri":claim_uri,"save_file":False})
+        # Test get with the exact signed query values carried by the site iframe.
+        # Never write signature values to the report.
+        signed_params = dict(parse_qsl(urlsplit(raw).query, keep_blank_values=True))
+        get_params = {"uri":claim_uri,"save_file":False}
+        for key in ("signature", "signature_ts", "r"):
+          if signed_params.get(key): get_params[key] = signed_params[key]
+        _, get_json = await sdk_call("get", get_params)
+        report["signed_get"] = {
+          "signature_present": bool(get_params.get("signature")),
+          "signature_ts_present": bool(get_params.get("signature_ts")),
+          "r_present": bool(get_params.get("r")),
+          "returned_stream_url": bool(get_json and isinstance(get_json.get("result"),dict)
+                                      and any(k in get_json["result"] for k in
+                                              ("streaming_url","streamingUrl","media_url","mediaUrl"))),
+          "returned_error": (get_json or {}).get("error",{}).get("message")
+                            if isinstance(get_json,dict) else None
+        }
         claim = None
         if resolve_json:
           result=resolve_json.get("result",{})
