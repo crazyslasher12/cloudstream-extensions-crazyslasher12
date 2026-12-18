@@ -9,6 +9,8 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 SOURCES = [
+    {"name":"AnimeCube","home":"https://animecube.live/","sample":"https://animecube.live/watch/ku4bd3t"},
+    {"name":"DonghuaFun","home":"https://donghuafun.com/","sample":"https://donghuafun.com/index.php/vod/detail/id/25.html"},
     {"name":"Anime4i","home":"https://anime4i.com/","sample":"https://anime4i.com/beyond-times-gaze-episode-52-english-subtitles"},
     {"name":"ChineseAnime","home":"https://chineseanime.in/","sample":"https://chineseanime.in/2026/12/13/martial-master-episode-717-multiple-subtitles/"},
     {"name":"ChineseAnimeTV","home":"https://chineseanimetv.com/","sample":"https://chineseanimetv.com/watch/a-good-day-to-ascend-episode-24"},
@@ -155,8 +157,8 @@ def url_host(url):
     return (urlparse(url).hostname or "").lower()
 
 def main():
-    if len(SOURCES) != 12 or len({source["name"] for source in SOURCES}) != len(SOURCES):
-        raise RuntimeError("Source monitor must cover all 12 umbrella providers exactly once; update SOURCES when providers are added or renamed.")
+    if len(SOURCES) != 14 or len({source["name"] for source in SOURCES}) != len(SOURCES):
+        raise RuntimeError("Source monitor must cover all 14 umbrella providers exactly once; update SOURCES when providers are added or renamed.")
     os.makedirs("monitor-output/pages",exist_ok=True)
     with ThreadPoolExecutor(max_workers=8) as pool: results=list(pool.map(inspect,SOURCES))
     snapshot={"checked_at":datetime.now(timezone.utc).isoformat(),"providers":results}
