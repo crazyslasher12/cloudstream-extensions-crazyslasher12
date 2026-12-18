@@ -295,7 +295,7 @@ class OdyseeExtractor(
         }
         // If no HLS rendition is available, retain signed and distinct direct
         // routes, including the legacy v4 MP4 route used by Odysee's own clients.
-        val claimName = claimPath.substringAfterLast('/').substringBeforeLast(':').takeIf { it.isNotBlank() }
+        val claimName = claimNameFromPath(claimPath)
         if (!claimId.isNullOrBlank() && !sdHash.isNullOrBlank() && !claimName.isNullOrBlank()) {
             val v4Direct = "https://player.odycdn.com/api/v4/streams/free/${encodeSegment(claimName)}/${encodeSegment(claimId)}/${encodeSegment(sdHash.take(6))}"
             validUrl(v4Direct)?.takeIf { it !in streams.values }?.let {
