@@ -22,9 +22,9 @@ class AnimeCubeProvider : MainAPI() {
     override val hasQuickSearch = true
     override val supportedTypes = setOf(TvType.Anime, TvType.AnimeMovie)
     override val mainPage = listOf(
-        MainPageData("Recently Updated", "latest"),
-        MainPageData("Schedule", "schedule"),
-        MainPageData("All Donghua", "catalogue")
+        MainPageData("Recently Updated", "latest", false),
+        MainPageData("Schedule", "schedule", false),
+        MainPageData("All Donghua", "catalogue", false)
     )
 
     private val headers
@@ -238,6 +238,20 @@ class AnimeCubeProvider : MainAPI() {
         return out.values.toList()
     }
 
+    /**
+     * CloudStream must still receive usable cards if the JSON catalogue endpoint
+     * is unavailable to the app's HTTP client. The public /catalog page links to
+     * real watch routes; resolve those through the site's own context endpoint.
+     */
+    private suspend fun catalogueFallback(): List<SearchResponse> = runCatching {
+        val response = app.get(
+            mainUrl + "/catalog",
+            headers = headers + mapOf("Accept" to "text/html,application/xhtml+xml"),
+            timeout = 25
+        )
+        cards(response.document, mainUrl + "/catalog", emptyList())
+    }.getOrDefault(emptyList())
+
     private fun route(data: String, page: Int): String =
         when (data) {
             "latest", "schedule" -> if (page == 1) mainUrl + "/" else mainUrl + "/?page=" + page
@@ -247,18 +261,27 @@ class AnimeCubeProvider : MainAPI() {
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
         val entries = animeCubeCatalog()
         if (request.data == "catalogue") {
-            val all = catalogueResponse(entries)
+            val all = catalogueResponse(entries).ifEmpty { catalogueFallback() }
             val items = all.drop((page - 1).coerceAtLeast(0) * 24).take(24)
             return newHomePageResponse(request.name, items, hasNext = all.size > page * 24)
         }
 
         val url = route(request.data, page)
-        val document = app.get(url, headers = headers, timeout = 25).document
+        val document = runCatching {
+            app.get(url, headers = headers, timeout = 25).document
+        }.getOrNull() ?: return newHomePageResponse(
+            request.name, catalogueResponse(entries).ifEmpty { catalogueFallback() }, hasNext = false
+        )
         if (request.data == "schedule") {
-            return newHomePageResponse(request.name, upcomingCards(document.html(), entries), hasNext = false)
+            val scheduled = upcomingCards(document.html(), entries)
+            return newHomePageResponse(
+                request.name, scheduled.ifEmpty { catalogueResponse(entries).ifEmpty { catalogueFallback() } },
+                hasNext = false
+            )
         }
         val root = section(document, listOf("Recently Updated"))
-        val items = cards(root, url, entries)
+        val parsedItems = cards(root, url, entries)
+        val items = parsedItems.ifEmpty { catalogueResponse(entries).ifEmpty { catalogueFallback() } }
         val nextLinks = document.select("a[rel=next][href],a[aria-label*=Next][href],a[title*=Next][href]")
         val hasNext = nextLinks.any { anchor ->
             val next = abs(anchor.attr("href"), url) ?: return@any false
