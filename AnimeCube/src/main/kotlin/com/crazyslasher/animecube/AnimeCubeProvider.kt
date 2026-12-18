@@ -205,4 +205,3 @@ class AnimeCubeProvider : MainAPI() {
   return emitted>0 || resolved
  }
 }
-}
