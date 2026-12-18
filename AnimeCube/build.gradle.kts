@@ -1,4 +1,4 @@
-version = 14
+version = 15
 cloudstream {
     description = "AnimeCube catalogue, watch pages, episode navigation and subtitle-aware playback."
     authors = listOf("crazyslasher12")
