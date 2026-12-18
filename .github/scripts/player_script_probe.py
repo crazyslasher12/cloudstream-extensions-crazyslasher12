@@ -265,6 +265,11 @@ def rsc_hints(body, terms):
 
 def probe_next_chunks(origin, body, referer):
     hints = rsc_hints(body, ())
+    # Next.js App Router pages reference numeric shared chunks in the route
+    # bundle's webpack runtime. The HTML already lists the hashed filenames;
+    # join those two sources to inspect the actual client-side player resolver.
+    all_paths = sorted(set(re.findall(r'"?(/?_next/static/chunks/[^"\\'\\s]+\\.js)', decode_rsc(body))))
+    all_paths = [p.lstrip("/") for p in all_paths]
     paths = [
         path for path in hints["chunk_paths"]
         if re.search(r"static/chunks/app/(?:title|catalog|watch)/", path)
@@ -272,40 +277,44 @@ def probe_next_chunks(origin, body, referer):
     if not paths:
         paths = [path for path in hints["chunk_paths"] if "static/chunks/app/" in path]
     results = []
-    for path in paths[:8]:
+    fetched = set()
+    pending = list(paths[:8])
+    while pending and len(fetched) < 48:
+        path = pending.pop(0)
+        if path in fetched:
+            continue
+        fetched.add(path)
         url = urljoin(origin.rstrip("/") + "/_next/", path)
         response = get(url, referer)
         script = response["body"]
-        api_paths = sorted(set(re.findall(r"""["'](/api/[^"'\s]+)""", script)))
+        api_paths = sorted(set(re.findall(r"""["'](/api/[^"'\\s]+)""", script)))
         snippets = []
-        # AnimeCube renders the watch shell and episode DTO through Next.js RSC,
-        # then initializes its player from the route's client-side chunks. Keep
-        # the request/identity fields together so diagnostics can reconstruct
-        # the actual source request without guessing API parameters.
         for term in ("primaryTabId", "seasonId", "episodeCode", "releaseId",
-                     "coreVersion", "videoId", "dailymotion", "fetch(", "sources"):
+                     "coreVersion", "videoId", "dailymotion", "fetch(", "sources",
+                     "player", "watch/"):
             matches = list(re.finditer(re.escape(term), script, re.I))
             for match in matches[:3]:
                 snippets.append({
                     "term": term,
                     "text": script[max(0, match.start() - 220):match.start() + 700],
                 })
-        # Record the webpack chunk/module IDs required by this route. Next.js
-        # often keeps player API logic in shared numeric chunks rather than in
-        # the route file itself; omitting these IDs makes a markup-only probe
-        # incorrectly conclude that no player resolver exists.
-        webpack_chunks = []
+        chunk_ids = []
         for match in re.finditer(r"e\\.O\\(0,\\[([^\\]]+)\\]", script):
-            webpack_chunks.extend(re.findall(r"\\d+", match.group(1)))
-        module_ids = sorted(set(re.findall(r"(?:s|t|n)\\((\\d{3,6})\\)", script)))
+            chunk_ids.extend(re.findall(r"\\d+", match.group(1)))
+        # Map the route's numeric webpack chunk IDs to the hashed filenames
+        # explicitly embedded in this same page's HTML.
+        for chunk_id in dict.fromkeys(chunk_ids):
+            candidate = next((p for p in all_paths
+                              if re.search(rf"/{re.escape(chunk_id)}-[^/]+\\.js$", "/" + p)), None)
+            if candidate and candidate not in fetched:
+                pending.append(candidate)
         results.append({
             "path": path,
             "status": response["status"],
             "final_url": response["url"],
             "api_paths": api_paths[:60],
-            "webpack_chunk_ids": list(dict.fromkeys(webpack_chunks))[:120],
-            "module_ids": module_ids[:160],
-            "snippets": snippets[:24],
+            "webpack_chunk_ids": list(dict.fromkeys(chunk_ids))[:120],
+            "snippets": snippets[:30],
         })
     return results
 
