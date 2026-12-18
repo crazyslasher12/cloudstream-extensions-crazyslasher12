@@ -526,7 +526,7 @@ override suspend fun loadLinks(
                 val href = fixUrlNull(anchor.attr("href")) ?: return@mapNotNull null
                 val dated = Regex("/20\\d{2}/\\d{1,2}/\\d{1,2}/").containsMatchIn(href)
                 if (dated && href.startsWith(mainUrl, true)) href else null
-            }.distinct().take(2)
+            }.distinct().take(4)
 
             for (episodePage in episodePages) {
                 val episodeDocument = com.crazyslasher.common.cancellableRunCatching {
