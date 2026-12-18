@@ -26,7 +26,7 @@ SOURCES = [
 ]
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 PLAYER = re.compile(r"dailymotion|rumble|youtube|ok\.ru|vidhide|streamwish|mp4upload|streamtape|odysee|xianxia|myplayer|player-config|abyssplayer|lplaygo|morencius|bysejikuar|9anime|workers\.dev|d\.tube|embed|dark.?player", re.I)
-CATALOGUE = re.compile(r"/(?:anime|watch|category|series|donghua)/|episode[-_/]?\d+|/20\d{2}/\d{1,2}/", re.I)
+CATALOGUE = re.compile(r"/(?:anime|watch|category|series|donghua)/|/vod/(?:detail|type)/|episode[-_/]?\d+|/20\d{2}/\d{1,2}/", re.I)
 
 class Probe(HTMLParser):
     def __init__(self):
