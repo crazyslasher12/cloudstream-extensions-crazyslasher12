@@ -207,7 +207,7 @@ class AnimeCubeProvider : MainAPI() {
 
   // Older and custom Dailymotion embeds may expose only a DM.player() video ID.
   // Resolve that ID to the site's actual Dailymotion embed route for CloudStream's extractor.
-  val dmPlayerIdPattern=Regex("""(?is)DM\\.player\\s*\\([^,]+,\\s*\\{.*?["']?video["']?\\s*:\\s*["']?([0-9A-Za-z]+)""")
+  val dmPlayerIdPattern=Regex("""(?is)DM\.player\s*\([^,]+,\s*\{.*?["']?video["']?\s*:\s*["']?([0-9A-Za-z]+)""")
   dmPlayerIdPattern.findAll(scriptText).forEach { match ->
    candidate("https://www.dailymotion.com/embed/video/"+match.groupValues[1])
   }
