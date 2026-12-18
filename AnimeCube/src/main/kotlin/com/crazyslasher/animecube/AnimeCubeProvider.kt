@@ -466,11 +466,11 @@ class AnimeCubeProvider : MainAPI() {
         val direct = linkedSetOf<String>()
         val embeds = linkedSetOf<String>()
         fun add(raw: String?) {
-            val url = raw?.trim()?.replace("\\\\/", "/")?.replace("&amp;", "&") ?: return
+            val url = raw?.trim()?.replace("\\/", "/")?.replace("&amp;", "&") ?: return
             val absolute = abs(url, page) ?: return
             val lower = absolute.lowercase()
             when {
-                Regex("""(?i)\\.(?:m3u8|mp4|m4v|webm)(?:[?#].*)?$""").containsMatchIn(absolute) -> direct.add(absolute)
+                Regex("""(?i)\.(?:m3u8|mp4|m4v|webm)(?:[?#].*)?$""").containsMatchIn(absolute) -> direct.add(absolute)
                 listOf("dailymotion.com", "geo.dailymotion.com", "rumble.com", "youtube.com", "youtu.be",
                     "anex", "streamtape", "mixdrop", "mp4upload", "ok.ru", "streamwish", "vidhide",
                     "/embed/", "/player/").any { lower.contains(it) } -> embeds.add(absolute)
@@ -482,12 +482,12 @@ class AnimeCubeProvider : MainAPI() {
                 listOf("src", "data", "data-embed-url", "data-video-url", "data-player-url", "data-src")
                     .forEach { key -> element.attr(key).takeIf(String::isNotBlank)?.let(::add) }
             }
-        val decoded = html.replace("\\\\/", "/").replace("\\u0026", "&").replace("&amp;", "&")
-        val urlPattern = Regex("""(?i)https?://[^\\s"'<>\\\\]+""")
+        val decoded = html.replace("\\/", "/").replace("\\u0026", "&").replace("&amp;", "&")
+        val urlPattern = Regex("""(?i)https?://[^\s"'<>\\]+""")
         urlPattern.findAll(decoded).forEach { match ->
             add(match.value.trimEnd(')', ']', '}', ',', ';'))
         }
-        val dailymotionIds = Regex("""(?i)(?:dailymotion\\.com/video/|[?&]video=)([a-z0-9]+)""")
+        val dailymotionIds = Regex("""(?i)(?:dailymotion\.com/video/|[?&]video=)([a-z0-9]+)""")
         dailymotionIds.findAll(decoded).forEach { match ->
             embeds.add("https://www.dailymotion.com/video/" + match.groupValues[1])
         }
@@ -524,7 +524,7 @@ class AnimeCubeProvider : MainAPI() {
                     val raw = value.asText()
                     if (raw.startsWith("http", true) || raw.startsWith("//") || raw.startsWith("/")) {
                         val absolute = abs(raw, mainUrl) ?: continue
-                        if (Regex("""(?i)\\.(?:m3u8|mp4|m4v|webm)(?:[?#].*)?$""").containsMatchIn(absolute)) direct.add(absolute)
+                        if (Regex("""(?i)\.(?:m3u8|mp4|m4v|webm)(?:[?#].*)?$""").containsMatchIn(absolute)) direct.add(absolute)
                         else embeds.add(absolute)
                     }
                 } else if (value.isContainerNode) visit(value)
