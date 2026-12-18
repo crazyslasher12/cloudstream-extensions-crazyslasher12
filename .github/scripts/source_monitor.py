@@ -10,7 +10,7 @@ from urllib.request import Request, urlopen
 
 SOURCES = [
     {"name":"AnimeCube","home":"https://animecube.live/","sample":"https://animecube.live/watch/ku4bd3t"},
-    {"name":"DonghuaFun","home":"https://donghuafun.com/","sample":"https://donghuafun.com/index.php/vod/detail/id/25.html"},
+    {"name":"DonghuaFun","home":"https://donghuafun.com/","sample":"https://donghuafun.com/index.php/vod/play/id/25/sid/2/nid/148.html"},
     {"name":"Anime4i","home":"https://anime4i.com/","sample":"https://anime4i.com/beyond-times-gaze-episode-52-english-subtitles"},
     {"name":"ChineseAnime","home":"https://chineseanime.in/","sample":"https://chineseanime.in/2026/12/13/martial-master-episode-717-multiple-subtitles/"},
     {"name":"ChineseAnimeTV","home":"https://chineseanimetv.com/","sample":"https://chineseanimetv.com/watch/a-good-day-to-ascend-episode-24"},
