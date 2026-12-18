@@ -14,9 +14,10 @@ report = {"episode_url": EPISODE, "requests": [], "responses": [], "frames": [],
 def safe_url(value):
     if not value: return value
     p = urlsplit(value)
-    query = [(k, "[redacted]" if k.lower() in ("signature", "signature_ts", "token", "auth_token") else v)
+    query = [(k, "[redacted]" if k.lower() in ("signature", "signature_ts", "token", "auth_token", "hash77") else v)
              for k, v in parse_qsl(p.query, keep_blank_values=True)]
-    return urlunsplit((p.scheme, p.netloc, p.path, urlencode(query), p.fragment))
+    path = re.sub(r"^/(?:[^/]{8,},\\d+)/v6/", "/[signed-path]/v6/", p.path) if p.netloc.lower() == "secure.odycdn.com" else p.path
+    return urlunsplit((p.scheme, p.netloc, path, urlencode(query), p.fragment))
 
 def interesting(url):
     u = url.lower()
@@ -113,6 +114,11 @@ async def main():
         for key in ("signature", "signature_ts", "r"):
           if signed_params.get(key): get_params[key] = signed_params[key]
         _, get_json = await sdk_call("get", get_params)
+        signed_stream_url = None
+        if isinstance(get_json, dict):
+          get_result = get_json.get("result", {})
+          if isinstance(get_result, dict):
+            signed_stream_url = get_result.get("streaming_url") or get_result.get("streamingUrl")
         report["signed_get"] = {
           "signature_present": bool(get_params.get("signature")),
           "signature_ts_present": bool(get_params.get("signature_ts")),
@@ -175,6 +181,31 @@ async def main():
     except Exception as e:
       report["navigation_error"] = str(e)[:1000]
       for frame in page.frames: await snapshot(frame, "episode_fallback")
+    if signed_stream_url:
+      try:
+        signed_response = await context.request.get(signed_stream_url, headers={
+          "User-Agent": sdk_headers["User-Agent"],
+          "Referer": report["episode_iframe"],
+          "Origin": "https://odysee.com",
+          "Range": "bytes=0-1023",
+          "Accept": "*/*"
+        }, timeout=30000)
+        signed_bytes = await signed_response.body()
+        report.setdefault("media_tests", []).append({
+          "route": "sdk_signed_secure_odycdn",
+          "url": safe_url(signed_stream_url),
+          "status": signed_response.status,
+          "headers": {k:v for k,v in signed_response.headers.items() if k.lower() in
+                       ("content-type","content-length","content-range","accept-ranges","location")},
+          "bytes_received": len(signed_bytes),
+          "first_bytes_hex": signed_bytes[:24].hex()
+        })
+      except Exception as e:
+        report.setdefault("media_tests", []).append({
+          "route": "sdk_signed_secure_odycdn",
+          "url": safe_url(signed_stream_url),
+          "error": str(e)[:1000]
+        })
     report["request_count"] = len(report["requests"])
     report["response_count"] = len(report["responses"])
     report["frame_count"] = len(report["frames"])
