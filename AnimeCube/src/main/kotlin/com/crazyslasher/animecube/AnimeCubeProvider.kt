@@ -149,18 +149,66 @@ class AnimeCubeProvider : MainAPI() {
   return null
  }
  private suspend fun emit(raw:String,ref:String,cb:(ExtractorLink)->Unit){val u=raw.replace("\\/","/").replace("&amp;","&").trim().removeSurrounding(34.toChar().toString()).removeSurrounding(39.toChar().toString());if(!u.startsWith("http"))return;val q=Regex("(2160|1440|1080|720|540|480)").find(u)?.groupValues?.get(1)?.toIntOrNull()?:Qualities.Unknown.value;val type=if(u.substringBefore("?").contains(".m3u8",true))ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO;cb(newExtractorLink(name,"AnimeCube "+if(q>0)q.toString()+"p" else "Auto",u,type){referer=ref;quality=q;headers=mapOf("Referer" to ref,"User-Agent" to this@AnimeCubeProvider.headers.getValue("User-Agent"))})}
- override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(SubtitleFile)->Unit,callback:(ExtractorLink)->Unit):Boolean{val p=abs(data)?:return false;val r=app.get(p,headers=headers,timeout=30);val d=r.document;val html=r.text;var count=0
- com.crazyslasher.common.SiteSubtitleDiscovery.emitFromHtml(html,p,subtitleCallback)
- suspend fun sub(raw:String,label:String){val u=abs(raw,p)?:return;if(!u.substringBefore("?").matches(Regex("(?i).*\\.(vtt|srt|ass|ssa)$")))return;subtitleCallback(newSubtitleFile(label.ifBlank{if(u.contains("en",true))"English" else "Subtitle"},u){headers=mapOf("Referer" to p)})}
- d.select("track[src],track[data-src],track[kind=subtitles]").forEach{t->sub(t.attr("src").ifBlank{t.attr("data-src")},t.attr("label").ifBlank{t.attr("srclang")})}
- val subRegex=Regex("""(?is)["'](?:file|url|src)["']\s*[:=]\s*["']([^"']+\.(?:vtt|srt|ass|ssa)(?:\?[^"']*)?)["']""")
- subRegex.findAll(html).forEach{m->sub(m.groupValues[1],if(m.groupValues[1].contains("en",true))"English" else "Subtitle")}
- val decoded=runCatching{java.net.URLDecoder.decode(html.replace("+","%2B"),"UTF-8")}.getOrDefault(html)
- val media=Regex("""(?i)https?:\\?/\\?/[^"'\s<>]+?\.(?:m3u8|mp4|pmp4)(?:\?[^"'\s<>]*)?""")
- (media.findAll(html)+media.findAll(decoded)).map{it.value}.distinct().forEach{emit(it,p,callback);count++}
- val frames=d.select("iframe[src],iframe[data-src],video source[src],source[src]").mapNotNull{abs(it.attr("src").ifBlank{it.attr("data-src")},p)}.distinct()
- for(f in frames){if(f.contains(".m3u8",true)||f.contains(".mp4",true)){emit(f,p,callback);count++}else runCatching{loadExtractor(f,p,subtitleCallback){link->callback(link);count++}}}
- val jsonPlayers=Regex("""(?i)["'](?:embedUrl|videoUrl|streamUrl|playUrl|sourceUrl)["']\s*:\s*["']([^"']+)["']""").findAll(decoded).mapNotNull{abs(it.groupValues[1],p)}.distinct()
- for(x in jsonPlayers){if(x.contains(".m3u8",true)||x.contains(".mp4",true)){emit(x,p,callback);count++}else if(x!=p)runCatching{loadExtractor(x,p,subtitleCallback){link->callback(link);count++}}}
- return count>0}
+ override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(SubtitleFile)->Unit,callback:(ExtractorLink)->Unit):Boolean {
+  val page=abs(data)?:return false
+  val response=app.get(page,headers=headers,timeout=30)
+  val doc=response.document
+  val html=response.text
+  com.crazyslasher.common.SiteSubtitleDiscovery.emitFromHtml(html,page,subtitleCallback)
+
+  val direct=linkedSetOf<String>()
+  val embeds=linkedSetOf<String>()
+  fun candidate(raw:String?,base:String=page) {
+   val value=raw?.trim()?.replace("\\\\/", "/")?.replace("&amp;","&")?.trim('\\'', '"')?:return
+   if(value.isBlank()||value.startsWith("data:",true)||value.startsWith("javascript:",true))return
+   val resolved=abs(value,base)?:return
+   when {
+    resolved.substringBefore("?").matches(Regex("(?i).+\\\\.(?:m3u8|mp4|pmp4)$")) -> direct.add(resolved)
+    resolved.contains("dailymotion.com",true)||resolved.contains("dai.ly/",true) -> embeds.add(resolved)
+    resolved.contains("odys",true)||resolved.contains("rumble.com",true)||resolved.contains("streamtape",true)||resolved.contains("ok.ru",true)||resolved.contains("mega",true)||resolved.contains("youtube.com",true)||resolved.contains("youtu.be",true) -> embeds.add(resolved)
+    else -> embeds.add(resolved)
+   }
+  }
+
+  // Read every common player/embed attribute, not only iframe[src].
+  doc.select("iframe[src],iframe[data-src],iframe[data-lazy-src],iframe[data-url],iframe[data-embed],embed[src],object[data],video[src],video source[src],video source[data-src],source[src],source[data-src],a[data-embed],a[data-url]").forEach { el ->
+   listOf("src","data-src","data-lazy-src","data-url","data-embed","data-embed-url","data-video","data-file","data-href","data-link","data-player","data-source","data-lazy-src","href","data").forEach { key ->
+    el.attr(key).takeIf { it.isNotBlank() }?.let { candidate(it) }
+   }
+  }
+
+  // Player tabs are sometimes stored in onclick handlers or serialized script data.
+  doc.select("[onclick],[data-id],[data-player-id],[data-tab],[data-target]").forEach { el ->
+   listOf("onclick","data-id","data-player-id","data-tab","data-target").forEach { key ->
+    val value=el.attr(key)
+    Regex("""(?i)(?:https?:)?\\?/?/?[^\\s"'<>]+""").findAll(value).forEach { candidate(it.value) }
+   }
+  }
+  val scriptText=doc.select("script").joinToString("\\n"){it.data().ifBlank{it.html()}}
+   .replace("\\\\/","/").replace("\\u0026","&").replace("&amp;","&")
+  val urlPattern=Regex("""(?i)(?:https?:)?//[^\\s"'<>\\\\]+|(?:https?:)?\\\\/\\\\/[^\\s"'<>]+""")
+  urlPattern.findAll(scriptText).forEach { candidate(it.value) }
+  val playerValuePattern=Regex("""(?i)["'](?:embedUrl|embed_url|iframe|iframeUrl|playerUrl|player_url|videoUrl|streamUrl|playUrl|sourceUrl|file|src|url)["']\\s*[:=]\\s*["']([^"']+)["']""")
+  playerValuePattern.findAll(scriptText).forEach { candidate(it.groupValues[1]) }
+
+  // Also catch escaped and encoded Dailymotion URLs embedded in page state.
+  val dailymotionPattern=Regex("""(?i)(?:https?:)?(?:\\\\/|/){2}(?:www\\.)?(?:dailymotion\\.com|geo\\.dailymotion\\.com|dai\\.ly)[^"'\\s<>\\\\]*""")
+  dailymotionPattern.findAll(html).forEach { candidate(it.value) }
+  dailymotionPattern.findAll(scriptText).forEach { candidate(it.value) }
+
+  var emitted=0
+  for(url in direct) {
+   emit(url,page) { link -> callback(link); emitted++ }
+  }
+  val resolved=com.crazyslasher.common.CloudStreamLinkResolver.loadExtractorsBounded(
+   urls=embeds.toList(),
+   referer=page,
+   subtitleCallback=subtitleCallback,
+   callback={link->callback(link);emitted++},
+   maxConcurrent=3,
+   timeoutMs=35_000L
+  )
+  return emitted>0 || resolved
+ }
+}
 }
