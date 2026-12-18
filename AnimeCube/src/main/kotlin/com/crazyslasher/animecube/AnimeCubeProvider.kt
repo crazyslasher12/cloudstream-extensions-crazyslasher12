@@ -57,7 +57,8 @@ class AnimeCubeProvider : MainAPI() {
   val sitemapUrls=Regex("""<loc>\s*(https?://[^<]+)\s*</loc>""",RegexOption.IGNORE_CASE)
    .findAll(root).map{it.groupValues[1].trim()}
    .filter{it.endsWith(".xml",true)||it.contains("sitemap",true)}
-   .distinct().take(16).toList()
+   .filter{runCatching{URI(it).host.equals(URI(mainUrl).host,true)}.getOrDefault(false)}
+   .distinct().toList()
   val payloads=mutableListOf(root)
   for(sitemap in sitemapUrls) {
    val body=runCatching{app.get(sitemap,headers=headers,timeout=25).text}.getOrNull()
