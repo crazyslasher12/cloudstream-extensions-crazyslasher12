@@ -43,7 +43,7 @@ def get(url, extra=None, limit=3_000_000):
 
 def rsc_decode(html):
     out=[]
-    for m in re.finditer(r'self\\.__next_f\\.push\\(\\[1,"(.*?)"\\]\\)',html,re.S):
+    for m in re.finditer(r'self\.__next_f\.push\(\[1,"(.*?)"\]\)',html,re.S):
         try: out.append(json.loads('"'+m.group(1)+'"'))
         except (ValueError,TypeError): pass
     return "\\n".join(out)
@@ -56,7 +56,7 @@ def object_after(text, marker):
     for pos in range(start,len(text)):
         c=text[pos]
         if escaped: escaped=False; continue
-        if c=="\\\\": escaped=True; continue
+        if c=="\\": escaped=True; continue
         if c=='"': quoted=not quoted; continue
         if not quoted:
             if c=="{": depth+=1
@@ -103,13 +103,37 @@ def main():
         raw={name:f.result() for f,name in [(f,n) for f,n in futures.items()]}
     for name,res in raw.items():
         if name in ("sitemap",):
-            locs=re.findall(r"<loc>\\s*(https?://[^<]+)\\s*</loc>",res["body"],re.I)
+            locs=re.findall(r"<loc>\s*(https?://[^<]+)\s*</loc>",res["body"],re.I)
             results[name]={"status":res["status"],"bytes":len(res["body"]),"error":res["error"],
                            "loc_count":len(locs),"locations":locs[:100]}
         else:
             results[name]=summarize_page(name,res)
             if res["status"]==200:
                 with open(f"animecube-diagnostic/{name}.html","w",encoding="utf-8") as f: f.write(res["body"])
+
+    # Fetch the exact Next.js bundles loaded by the watch route. The page keeps
+    # the player resolver in client code, so HTML-only extraction is insufficient.
+    watch_parser=Links(); watch_parser.feed(raw["watch_sample"]["body"])
+    script_urls=list(dict.fromkeys(urljoin(BASE,p) for p in watch_parser.scripts
+                                   if p.startswith("/") and "_next/static/chunks/" in p))
+    os.makedirs("animecube-diagnostic/scripts",exist_ok=True)
+    def scan_script(url):
+        response=get(url,limit=4_000_000)
+        body=response["body"].replace("\\/","/").replace("\\u0026","&")
+        name=re.sub(r"[^a-zA-Z0-9._-]+","_",urlsplit(url).path.rsplit("/",1)[-1])
+        if response["status"]==200:
+            with open("animecube-diagnostic/scripts/"+name,"w",encoding="utf-8") as f: f.write(body)
+        api_paths=sorted(set(re.findall(r"""["'](/api/[^"'\s]+)["']""",body)))
+        hints=[]
+        for term in ("dailymotion","videoId","primaryTabId","episodeId","sources","player","fetch("):
+            for match in list(re.finditer(re.escape(term),body,re.I))[:5]:
+                hints.append({"term":term,"context":body[max(0,match.start()-220):match.start()+650]})
+        return {"url":url,"status":response["status"],"bytes":len(body),
+                "api_paths":api_paths[:100],"hints":hints[:30]}
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        bundle_results=list(pool.map(scan_script,script_urls))
+    results["watch_client_bundles"]=bundle_results
+    results["watch_client_bundle_count"]=len(bundle_results)
 
     obf=secrets.token_hex(16)
     versions=get(BASE+"/api/anime-sources-versions",{"X-Obf":obf,"Accept":"application/json"})
