@@ -59,10 +59,35 @@ class DonghuaFunProvider : MainAPI() {
    attempted=true
    val doc=response.document
    val html=response.text
-   val playerConfig=Regex("""(?s)var\s+player_aaaa\s*=\s*(\{.*?\});""").find(html)?.groupValues?.get(1)
-   if(!playerConfig.isNullOrBlank()) {
-    val config=runCatching{JSONObject(playerConfig)}.getOrNull()
-    if(config!=null) {
+   // MacCMS nests vod_data inside player_aaaa and omits a semicolon; scan balanced braces safely.
+   val playerConfigStart=Regex("""var\s+player_aaaa\s*=\s*""").find(html)?.range?.last?.plus(1)
+   val playerConfigBrace=playerConfigStart?.let{html.indexOf('{',it)}?:-1
+   var playerConfigDepth=0
+   var playerConfigQuoted=false
+   var playerConfigEscaped=false
+   var playerConfigJson:String?=null
+   if(playerConfigBrace>=0) {
+    for(index in playerConfigBrace until html.length) {
+     val char=html[index]
+     if(playerConfigQuoted) {
+      if(playerConfigEscaped) playerConfigEscaped=false
+      else if(char=='\\') playerConfigEscaped=true
+      else if(char=='"') playerConfigQuoted=false
+     } else {
+      if(char=='"') playerConfigQuoted=true
+      else if(char=='{') playerConfigDepth++
+      else if(char=='}') {
+       playerConfigDepth--
+       if(playerConfigDepth==0) {
+        playerConfigJson=html.substring(playerConfigBrace,index+1)
+        break
+       }
+      }
+     }
+    }
+   }
+   val config=playerConfigJson?.let{runCatching{JSONObject(it)}.getOrNull()}
+   if(config!=null) {
      val from=config.optString("from").lowercase()
      val encrypted=config.optString("url")
      val decoded=runCatching {
