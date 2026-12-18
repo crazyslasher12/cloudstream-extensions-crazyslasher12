@@ -68,14 +68,14 @@ class DonghuaFunProvider : MainAPI() {
    val frames=doc.select("iframe[src],iframe[data-src],video source[src],source[src]").mapNotNull{abs(it.attr("src").ifBlank{it.attr("data-src")},p)}.distinct()
    for(frame in frames) {
     if(frame.contains(".m3u8",true)||frame.contains(".mp4",true)||frame.contains(".pmp4",true)){direct(frame,p,callback);emitted++}
-    else runCatching{loadExtractor(frame,p,subtitleCallback,callback)}
+    else runCatching{loadExtractor(frame,p,subtitleCallback){link->callback(link);emitted++}}
    }
    val players=Regex("""(?i)["'](?:url|src|link|playurl)["']\s*[:=]\s*["']([^"']+)["']""").findAll(decoded).mapNotNull{abs(it.groupValues[1],p)}.distinct()
    for(player in players) {
     if(player.contains(".m3u8",true)||player.contains(".mp4",true)||player.contains(".pmp4",true)){direct(player,p,callback);emitted++}
-    else if(player!=p)runCatching{loadExtractor(player,p,subtitleCallback,callback)}
+    else if(player!=p)runCatching{loadExtractor(player,p,subtitleCallback){link->callback(link);emitted++}}
    }
   }
-  return emitted>0||attempted
+  return emitted>0
  }
 }
