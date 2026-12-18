@@ -53,7 +53,7 @@ class AnimeCubeProvider : MainAPI() {
   if(episodes.isEmpty()) {
    if(isWatch) {
     val n=episodeNo(title+" "+url)
-    val clean=title.replace(Regex("(?i)\\\\s*(?:episode|ep)\\\\s*#?\\\\s*\\\\d+.*$"),"").trim().ifBlank{title}
+    val clean=title.replace(Regex("(?i)\\s*(?:episode|ep)\\s*#?\\s*\\\\d+.*$"),"").trim().ifBlank{title}
     return newTvSeriesLoadResponse(clean,url,TvType.Anime,listOf(newEpisode(url){name=n?.let{"Episode "+it}?:title;episode=n;posterUrl=poster})){posterUrl=poster;this.plot=plot}
    }
    return null
