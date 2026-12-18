@@ -88,8 +88,9 @@ async def main():
     # These are probes only; record status/redirects, do not treat them as interchangeable.
     for label, url in [
       ("public_video_id", "https://www.dailymotion.com/video/xbsxfda"),
-      ("geo_public_video_id", "https://geo.dailymotion.com/player/x1h6z6.html?video=xbsxfda"),
-      ("geo_private_id", "https://geo.dailymotion.com/player/x1h6z6.html?video=k4e5YxgxKM2pHKMiGku")
+      ("private_video_id", "https://www.dailymotion.com/video/k4e5YxgxKM2pHKMiGku"),
+      ("legacy_private_embed", "https://www.dailymotion.com/embed/video/k4e5YxgxKM2pHKMiGku"),
+      ("geo_private_id_actual_player", "https://geo.dailymotion.com/player/xtv3w.html?video=k4e5YxgxKM2pHKMiGku")
     ]:
       try:
         tab=await context.new_page()
