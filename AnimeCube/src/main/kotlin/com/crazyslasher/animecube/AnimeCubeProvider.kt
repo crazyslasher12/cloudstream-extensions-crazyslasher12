@@ -28,7 +28,7 @@ class AnimeCubeProvider : MainAPI() {
  val subRegex=Regex("""(?is)["'](?:file|url|src)["']\s*[:=]\s*["']([^"']+\.(?:vtt|srt|ass|ssa)(?:\?[^"']*)?)["']""")
  subRegex.findAll(html).forEach{m->sub(m.groupValues[1],if(m.groupValues[1].contains("en",true))"English" else "Subtitle")}
  val decoded=runCatching{java.net.URLDecoder.decode(html.replace("+","%2B"),"UTF-8")}.getOrDefault(html)
- val media=Regex("""(?i)https?:\\?/\\?/[^"'\\s<>]+?\.(?:m3u8|mp4)(?:\?[^"'\\s<>]*)?""")
+ val media=Regex("""(?i)https?:\\?/\\?/[^"'\\s<>]+?\.(?:m3u8|mp4|pmp4)(?:\?[^"'\\s<>]*)?""")
  (media.findAll(html)+media.findAll(decoded)).map{it.value}.distinct().forEach{emit(it,p,callback);count++}
  val frames=d.select("iframe[src],iframe[data-src],video source[src],source[src]").mapNotNull{abs(it.attr("src").ifBlank{it.attr("data-src")},p)}.distinct()
  for(f in frames){if(f.contains(".m3u8",true)||f.contains(".mp4",true)){emit(f,p,callback);count++}else runCatching{loadExtractor(f,p,subtitleCallback,callback)}}
