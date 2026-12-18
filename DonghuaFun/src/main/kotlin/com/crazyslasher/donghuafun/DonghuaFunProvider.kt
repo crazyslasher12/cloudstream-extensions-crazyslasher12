@@ -25,7 +25,7 @@ class DonghuaFunProvider : MainAPI() {
  Regex("""(?is)(?:file|src|url)\s*[:=]\s*["']([^"']+\.(?:vtt|srt|ass)(?:\?[^"']*)?)["']""").findAll(h).forEach{m->abs(m.groupValues[1],p)?.let{subtitleCallback(newSubtitleFile(if(it.contains("eng",true))"English" else "Subtitle",it))}}
  d.select("track[src],track[data-src]").forEach{it.let{x->abs(x.attr("src").ifBlank{x.attr("data-src")},p)?.let{s->subtitleCallback(newSubtitleFile(x.attr("label").ifBlank{x.attr("srclang").ifBlank{"Subtitle"}},s))}}}
  val decoded=runCatching{java.net.URLDecoder.decode(h.replace("+","%2B"),"UTF-8")}.getOrDefault(h)
- val re=Regex("""(?i)https?:\\?/\\?/[^"'\\s<>]+?\.(?:m3u8|mp4)(?:\?[^"'\\s<>]*)?""")
+ val re=Regex("""(?i)https?:\\?/\\?/[^"'\\s<>]+?\.(?:m3u8|mp4|pmp4)(?:\?[^"'\\s<>]*)?""")
  (re.findAll(h)+re.findAll(decoded)).map{it.value}.distinct().forEach{direct(it,p,callback);emitted++}
  val frames=d.select("iframe[src],iframe[data-src],video source[src],source[src]").mapNotNull{abs(it.attr("src").ifBlank{it.attr("data-src")},p)}.distinct()
  for(f in frames){if(f.contains(".m3u8",true)||f.contains(".mp4",true)){direct(f,p,callback);emitted++}else runCatching{loadExtractor(f,p,subtitleCallback,callback)}}
