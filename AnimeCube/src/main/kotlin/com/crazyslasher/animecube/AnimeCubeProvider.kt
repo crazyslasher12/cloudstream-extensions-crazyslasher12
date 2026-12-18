@@ -91,7 +91,7 @@ class AnimeCubeProvider : MainAPI() {
   var episodes=episodeAnchors(doc,url)
   val isWatch=url.contains("/watch/")
   if(isWatch && episodes.isEmpty()) {
-   val parent=doc.select("undefined,a[href*='/title/']").mapNotNull{abs(it.attr("href"),url)}.firstOrNull()
+   val parent=doc.select("a[href*='/anime/'],a[href*='/title/']").mapNotNull{abs(it.attr("href"),url)}.firstOrNull()
    if(parent!=null && parent!=url) {
     val loaded=runCatching{app.get(parent,headers=headers,timeout=25).document}.getOrNull()
     if(loaded!=null) {
