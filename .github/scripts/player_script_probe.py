@@ -268,7 +268,7 @@ def probe_next_chunks(origin, body, referer):
     # Next.js App Router pages reference numeric shared chunks in the route
     # bundle's webpack runtime. The HTML already lists the hashed filenames;
     # join those two sources to inspect the actual client-side player resolver.
-    all_paths = sorted(set(re.findall(r'"?(/?_next/static/chunks/[^"\\'\\s]+\\.js)', decode_rsc(body))))
+    all_paths = sorted(set(re.findall(r"""["']?(/?_next/static/chunks/[^"'\\s]+\\.js)""", decode_rsc(body))))
     all_paths = [p.lstrip("/") for p in all_paths]
     paths = [
         path for path in hints["chunk_paths"]
