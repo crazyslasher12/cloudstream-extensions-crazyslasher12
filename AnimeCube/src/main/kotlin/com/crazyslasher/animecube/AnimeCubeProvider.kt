@@ -158,48 +158,42 @@ class AnimeCubeProvider : MainAPI() {
 
   val direct=linkedSetOf<String>()
   val embeds=linkedSetOf<String>()
-  fun candidate(raw:String?,base:String=page) {
-   val value=raw?.trim()?.replace("\\\\/", "/")?.replace("&amp;","&")?.trim('\\'', '"')?:return
+  fun candidate(raw:String?) {
+   val value=raw?.trim()?.replace("\\/", "/")?.replace("&amp;","&")?.removeSurrounding("\"")?.removeSurrounding("'")?:return
    if(value.isBlank()||value.startsWith("data:",true)||value.startsWith("javascript:",true))return
-   val resolved=abs(value,base)?:return
-   when {
-    resolved.substringBefore("?").matches(Regex("(?i).+\\\\.(?:m3u8|mp4|pmp4)$")) -> direct.add(resolved)
-    resolved.contains("dailymotion.com",true)||resolved.contains("dai.ly/",true) -> embeds.add(resolved)
-    resolved.contains("odys",true)||resolved.contains("rumble.com",true)||resolved.contains("streamtape",true)||resolved.contains("ok.ru",true)||resolved.contains("mega",true)||resolved.contains("youtube.com",true)||resolved.contains("youtu.be",true) -> embeds.add(resolved)
-    else -> embeds.add(resolved)
-   }
+   val resolved=abs(value,page)?:return
+   if(resolved.substringBefore("?").matches(Regex("(?i).+\\.(?:m3u8|mp4|pmp4)$"))) direct.add(resolved)
+   else if(resolved.startsWith("http://")||resolved.startsWith("https://")) embeds.add(resolved)
   }
 
-  // Read every common player/embed attribute, not only iframe[src].
+  // Preserve every player exposed through iframe, embed, object, video, and lazy attributes.
   doc.select("iframe[src],iframe[data-src],iframe[data-lazy-src],iframe[data-url],iframe[data-embed],embed[src],object[data],video[src],video source[src],video source[data-src],source[src],source[data-src],a[data-embed],a[data-url]").forEach { el ->
-   listOf("src","data-src","data-lazy-src","data-url","data-embed","data-embed-url","data-video","data-file","data-href","data-link","data-player","data-source","data-lazy-src","href","data").forEach { key ->
+   listOf("src","data-src","data-lazy-src","data-url","data-embed","data-embed-url","data-video","data-file","data-href","data-link","data-player","data-source","href","data").forEach { key ->
     el.attr(key).takeIf { it.isNotBlank() }?.let { candidate(it) }
    }
   }
 
-  // Player tabs are sometimes stored in onclick handlers or serialized script data.
-  doc.select("[onclick],[data-id],[data-player-id],[data-tab],[data-target]").forEach { el ->
-   listOf("onclick","data-id","data-player-id","data-tab","data-target").forEach { key ->
+  // Player tabs and serialized player configuration can hold URLs outside iframe markup.
+  doc.select("[onclick],[data-embed-url],[data-player-url],[data-video-url],[data-source]").forEach { el ->
+   listOf("onclick","data-embed-url","data-player-url","data-video-url","data-source").forEach { key ->
     val value=el.attr(key)
-    Regex("""(?i)(?:https?:)?\\?/?/?[^\\s"'<>]+""").findAll(value).forEach { candidate(it.value) }
+    Regex("""(?i)(?:https?:)?//[^\s"'<>]+""").findAll(value).forEach { candidate(it.value) }
    }
   }
-  val scriptText=doc.select("script").joinToString("\\n"){it.data().ifBlank{it.html()}}
-   .replace("\\\\/","/").replace("\\u0026","&").replace("&amp;","&")
-  val urlPattern=Regex("""(?i)(?:https?:)?//[^\\s"'<>\\\\]+|(?:https?:)?\\\\/\\\\/[^\\s"'<>]+""")
+  val scriptText=doc.select("script").joinToString("\n"){it.data().ifBlank{it.html()}}
+   .replace("\\/","/").replace("\\u0026","&").replace("&amp;","&")
+  val urlPattern=Regex("""(?i)(?:https?:)?//[^\s"'<>\\]+|(?:https?:)?\\/\\/[^\s"'<>]+""")
   urlPattern.findAll(scriptText).forEach { candidate(it.value) }
-  val playerValuePattern=Regex("""(?i)["'](?:embedUrl|embed_url|iframe|iframeUrl|playerUrl|player_url|videoUrl|streamUrl|playUrl|sourceUrl|file|src|url)["']\\s*[:=]\\s*["']([^"']+)["']""")
+  val playerValuePattern=Regex("""(?i)["'](?:embedUrl|embed_url|iframe|iframeUrl|playerUrl|player_url|videoUrl|streamUrl|playUrl|sourceUrl|file|src|url)["']\s*[:=]\s*["']([^"']+)["']""")
   playerValuePattern.findAll(scriptText).forEach { candidate(it.groupValues[1]) }
 
-  // Also catch escaped and encoded Dailymotion URLs embedded in page state.
-  val dailymotionPattern=Regex("""(?i)(?:https?:)?(?:\\\\/|/){2}(?:www\\.)?(?:dailymotion\\.com|geo\\.dailymotion\\.com|dai\\.ly)[^"'\\s<>\\\\]*""")
+  // Dailymotion player URLs may be escaped in server-rendered state.
+  val dailymotionPattern=Regex("""(?i)(?:https?:)?(?:\\/|/){2}(?:www\.)?(?:dailymotion\.com|geo\.dailymotion\.com|dai\.ly)[^"'\s<>\\]*""")
   dailymotionPattern.findAll(html).forEach { candidate(it.value) }
   dailymotionPattern.findAll(scriptText).forEach { candidate(it.value) }
 
   var emitted=0
-  for(url in direct) {
-   emit(url,page) { link -> callback(link); emitted++ }
-  }
+  for(url in direct) emit(url,page) { link -> callback(link); emitted++ }
   val resolved=com.crazyslasher.common.CloudStreamLinkResolver.loadExtractorsBounded(
    urls=embeds.toList(),
    referer=page,
