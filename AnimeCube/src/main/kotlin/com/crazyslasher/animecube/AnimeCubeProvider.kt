@@ -50,10 +50,46 @@ class AnimeCubeProvider : MainAPI() {
   }.take(30).toList()
  }
  override suspend fun quickSearch(query:String)=search(query)
+
+ private data class RscEpisode(val code:String,val number:Int,val title:String,val season:Int?)
+ private fun decodeRsc(html:String):String =
+  html.replace("\\\"", "\"").replace("\\n", "\n").replace("\\/", "/")
+ private fun rscAnimeTitle(html:String):String? {
+  val decoded=decodeRsc(html)
+  return Regex("\"animeCode\":\"[^\"]+\",\"title\":\"([^\"]+)\"").find(decoded)?.groupValues?.get(1)
+ }
+ private fun rscAnimePoster(html:String):String? {
+  val decoded=decodeRsc(html)
+  return Regex("\"animeCode\":\"[^\"]+\",\"title\":\"[^\"]+\",\"coverImage\":\"([^\"]+)\"").find(decoded)?.groupValues?.get(1)
+ }
+ private fun rscEpisodes(html:String):List<RscEpisode> {
+  val decoded=decodeRsc(html)
+  val episodePattern=Regex("\"episodeCode\":\"([A-Za-z0-9_-]+)\",\"number\":(\\d+),\"title\":\"([^\"]*)\"")
+  val out=linkedMapOf<String,RscEpisode>()
+  val groupPattern=Regex("\"officialSeasonNumber\":\"([^\"]*)\".*?\"episodes\":\\[(.*?)\\]",setOf(RegexOption.DOT_MATCHES_ALL))
+  for(group in groupPattern.findAll(decoded)) {
+   val season=group.groupValues[1].toIntOrNull()
+   for(match in episodePattern.findAll(group.groupValues[2])) {
+    val code=match.groupValues[1]
+    val number=match.groupValues[2].toIntOrNull()?:continue
+    val title=match.groupValues[3].replace("\\u0026","&")
+    out.putIfAbsent(code,RscEpisode(code,number,title,season))
+   }
+  }
+  if(out.isEmpty()) {
+   for(match in episodePattern.findAll(decoded)) {
+    val code=match.groupValues[1]
+    val number=match.groupValues[2].toIntOrNull()?:continue
+    out.putIfAbsent(code,RscEpisode(code,number,match.groupValues[3],null))
+   }
+  }
+  return out.values.sortedWith(compareBy<RscEpisode>({it.season?:0},{it.number},{it.code}))
+ }
  private fun episodeNo(s:String):Int?=Regex("(?i)(?:episode|ep)\\s*#?\\s*(\\d{1,4})").find(s)?.groupValues?.get(1)?.toIntOrNull()
  override suspend fun load(url:String):LoadResponse? {
   val response=app.get(url,headers=headers,timeout=25)
   val doc=response.document
+  val html=response.text
   fun titleOf(d:org.jsoup.nodes.Document):String=d.selectFirst("h1")?.text()?.trim()?.ifBlank{null}?:d.title().substringBefore(" | ").substringBefore(" - ").trim()
   fun posterOf(d:org.jsoup.nodes.Document,b:String):String? {
    val raw=d.selectFirst("meta[property=og:image]")?.attr("content")?:d.selectFirst("img[alt]")?.let{it.attr("src").ifBlank{it.attr("data-src")}}
@@ -85,33 +121,32 @@ class AnimeCubeProvider : MainAPI() {
    }
    return found.distinctBy{it.first}.sortedWith(compareBy({it.third?:Int.MAX_VALUE},{it.first}))
   }
-  var seriesDoc=doc
-  var seriesUrl=url
-  var title=titleOf(doc)
-  var episodes=episodeAnchors(doc,url)
   val isWatch=url.contains("/watch/")
-  if(isWatch && episodes.isEmpty()) {
-   val parent=doc.select("a[href*='/anime/'],a[href*='/title/']").mapNotNull{abs(it.attr("href"),url)}.firstOrNull()
-   if(parent!=null && parent!=url) {
-    val loaded=runCatching{app.get(parent,headers=headers,timeout=25).document}.getOrNull()
-    if(loaded!=null) {
-     val found=episodeAnchors(loaded,parent)
-     if(found.isNotEmpty()){seriesDoc=loaded;seriesUrl=parent;title=titleOf(loaded);episodes=found}
-    }
-   }
+  val rscTitle=rscAnimeTitle(html)
+  val title=if(isWatch)rscTitle?:titleOf(doc) else titleOf(doc).ifBlank{rscTitle.orEmpty()}
+  val poster=posterOf(doc,url)?:rscAnimePoster(html)?.let{abs(it,url)}
+  val plot=doc.selectFirst("meta[name=description]")?.attr("content")?:doc.selectFirst(".description,.synopsis")?.text()
+  val structured=rscEpisodes(html)
+  val anchors=episodeAnchors(doc,url)
+  if(structured.isNotEmpty()) {
+   val episodes=structured.map{ep->newEpisode("$mainUrl/watch/"+ep.code) {
+    name=ep.title.ifBlank{"Episode "+ep.number}
+    episode=ep.number
+    season=ep.season
+    posterUrl=poster
+   }}
+   return newTvSeriesLoadResponse(title,url,TvType.Anime,episodes){posterUrl=poster;this.plot=plot}
   }
-  val poster=posterOf(seriesDoc,seriesUrl)?:posterOf(doc,url)
-  val plot=seriesDoc.selectFirst("meta[name=description]")?.attr("content")?:seriesDoc.selectFirst(".description,.synopsis")?.text()
-  if(episodes.isEmpty()) {
-   if(isWatch) {
-    val n=episodeNo(title+" "+url)
-    val clean=title.replace(Regex("(?i)\\s*(?:episode|ep)\\s*#?\\s*\\d+.*$"),"").trim().ifBlank{title}
-    return newTvSeriesLoadResponse(clean,url,TvType.Anime,listOf(newEpisode(url){name=n?.let{"Episode "+it}?:title;episode=n;posterUrl=poster})){posterUrl=poster;this.plot=plot}
-   }
-   return null
+  if(anchors.isNotEmpty()) {
+   val episodes=anchors.map{(h,label,n)->newEpisode(h){name=label.ifBlank{n?.let{"Episode "+it}?:"Episode"};episode=n;posterUrl=poster}}
+   return newTvSeriesLoadResponse(title,url,TvType.Anime,episodes){posterUrl=poster;this.plot=plot}
   }
-  val result=episodes.map{(h,label,n)->newEpisode(h){name=label.ifBlank{n?.let{"Episode "+it}?:"Episode"};episode=n;posterUrl=poster}}
-  return newTvSeriesLoadResponse(title,seriesUrl,TvType.Anime,result){posterUrl=poster;this.plot=plot}
+  if(isWatch) {
+   val n=episodeNo(title+" "+url)
+   val clean=title.replace(Regex("(?i)\\s*(?:episode|ep)\\s*#?\\s*\\d+.*$"),"").trim().ifBlank{title}
+   return newTvSeriesLoadResponse(clean,url,TvType.Anime,listOf(newEpisode(url){name=n?.let{"Episode "+it}?:title;episode=n;posterUrl=poster})){posterUrl=poster;this.plot=plot}
+  }
+  return null
  }
  private suspend fun emit(raw:String,ref:String,cb:(ExtractorLink)->Unit){val u=raw.replace("\\/","/").replace("&amp;","&").trim().removeSurrounding(34.toChar().toString()).removeSurrounding(39.toChar().toString());if(!u.startsWith("http"))return;val q=Regex("(2160|1440|1080|720|540|480)").find(u)?.groupValues?.get(1)?.toIntOrNull()?:Qualities.Unknown.value;val type=if(u.substringBefore("?").contains(".m3u8",true))ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO;cb(newExtractorLink(name,"AnimeCube "+if(q>0)q.toString()+"p" else "Auto",u,type){referer=ref;quality=q;headers=mapOf("Referer" to ref,"User-Agent" to this@AnimeCubeProvider.headers.getValue("User-Agent"))})}
  override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(SubtitleFile)->Unit,callback:(ExtractorLink)->Unit):Boolean{val p=abs(data)?:return false;val r=app.get(p,headers=headers,timeout=30);val d=r.document;val html=r.text;var count=0

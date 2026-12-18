@@ -10,7 +10,7 @@ from urllib.request import Request, urlopen
 
 SOURCES = [
     {"name":"AnimeCube","home":"https://animecube.live/","sample":"https://animecube.live/watch/ku4bd3t"},
-    {"name":"DonghuaFun","home":"https://donghuafun.com/","sample":"https://donghuafun.com/index.php/vod/play/id/25/sid/2/nid/148.html"},
+    {"name":"DonghuaFun","home":"https://donghuafun.com/","sample":"https://donghuafun.com/index.php/vod/play/id/25/sid/1/nid/1.html"},
     {"name":"Anime4i","home":"https://anime4i.com/","sample":"https://anime4i.com/beyond-times-gaze-episode-52-english-subtitles"},
     {"name":"ChineseAnime","home":"https://chineseanime.in/","sample":"https://chineseanime.in/2026/12/13/martial-master-episode-717-multiple-subtitles/"},
     {"name":"ChineseAnimeTV","home":"https://chineseanimetv.com/","sample":"https://chineseanimetv.com/watch/a-good-day-to-ascend-episode-24"},
@@ -26,7 +26,7 @@ SOURCES = [
 ]
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 PLAYER = re.compile(r"dailymotion|rumble|youtube|ok\.ru|vidhide|streamwish|mp4upload|streamtape|odysee|xianxia|myplayer|player-config|abyssplayer|lplaygo|morencius|bysejikuar|9anime|workers\.dev|d\.tube|embed|dark.?player", re.I)
-CATALOGUE = re.compile(r"/(?:anime|watch|category|series|donghua)/|episode[-_/]?\d+|/20\d{2}/\d{1,2}/", re.I)
+CATALOGUE = re.compile(r"/(?:anime|watch|category|series|donghua)/|/vod/(?:detail|type)/|episode[-_/]?\d+|/20\d{2}/\d{1,2}/", re.I)
 
 class Probe(HTMLParser):
     def __init__(self):

@@ -1,4 +1,6 @@
 package com.crazyslasher.donghuafun
+import android.util.Base64
+import org.json.JSONObject
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
 import org.jsoup.nodes.Element
@@ -57,6 +59,37 @@ class DonghuaFunProvider : MainAPI() {
    attempted=true
    val doc=response.document
    val html=response.text
+   val playerConfig=Regex("""(?s)var\s+player_aaaa\s*=\s*(\{.*?\});""").find(html)?.groupValues?.get(1)
+   if(!playerConfig.isNullOrBlank()) {
+    val config=runCatching{JSONObject(playerConfig)}.getOrNull()
+    if(config!=null) {
+     val from=config.optString("from").lowercase()
+     val encrypted=config.optString("url")
+     val decoded=runCatching {
+      when(config.optInt("encrypt",0)) {
+       1 -> String(Base64.decode(encrypted,Base64.DEFAULT),Charsets.UTF_8)
+       2 -> java.net.URLDecoder.decode(encrypted,"UTF-8")
+       else -> encrypted
+      }
+     }.getOrDefault(encrypted).replace("\\/","/")
+     val iframe=Regex("""(?is)<iframe[^>]+src=["']([^"']+)""").find(decoded)?.groupValues?.get(1)
+     val resolved=when {
+      iframe!=null -> abs(iframe,p)
+      decoded.startsWith("http",true) -> abs(decoded,p)
+      decoded.startsWith("//") -> "https:$decoded"
+      from.contains("dailymotion") && decoded.isNotBlank() -> "https://www.dailymotion.com/video/$decoded"
+      from.contains("rumble") && decoded.isNotBlank() -> "https://rumble.com/embed/$decoded"
+      from.contains("youtube") && decoded.isNotBlank() -> "https://www.youtube.com/watch?v=$decoded"
+      from.contains("okru") || from=="ok" -> if(decoded.isNotBlank())"https://ok.ru/video/$decoded" else null
+      else -> null
+     }
+     if(!resolved.isNullOrBlank()) {
+      if(resolved.contains(".m3u8",true)||resolved.contains(".mp4",true)||resolved.contains(".pmp4",true)) {
+       direct(resolved,p,callback);emitted++
+      } else runCatching{loadExtractor(resolved,p,subtitleCallback){link->callback(link);emitted++}}
+     }
+    }
+   }
    com.crazyslasher.common.SiteSubtitleDiscovery.emitFromHtml(html,p,subtitleCallback)
    Regex("""(?is)(?:file|src|url)\s*[:=]\s*["']([^"']+\.(?:vtt|srt|ass|ssa|sub|ttml)(?:\?[^"']*)?)["']""").findAll(html).forEach{m->
     abs(m.groupValues[1],p)?.let{subtitleCallback(newSubtitleFile(if(it.contains("eng",true))"English" else "Subtitle",it){headers=mapOf("Referer" to p)})}
