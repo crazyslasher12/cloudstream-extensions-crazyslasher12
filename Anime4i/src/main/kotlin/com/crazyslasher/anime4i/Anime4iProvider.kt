@@ -581,7 +581,7 @@ class Anime4iProvider : MainAPI() {
                     .containsMatchIn(uri.path.orEmpty())
             ) return@mapNotNull null
             scriptUrl
-        }.distinct().take(4)
+        }.distinct().take(8)
 
         val endpointPattern = Regex(
             """(?i)(?:(?:ajaxurl|playerUrl|embedUrl)\s*[:=]\s*|["'](?:url|endpoint)["']\s*:\s*)["']([^"']*(?:admin-ajax\.php|wp-json/|/ajax/|/player/|/embed/)[^"']*)["']"""
@@ -591,8 +591,8 @@ class Anime4iProvider : MainAPI() {
         // Inspect inline player configuration and only follow explicit static GET endpoints.
         for (script in document.select("script")) {
             val body = script.data().ifBlank { script.html() }
-            for (match in endpointPattern.findAll(body).take(2)) {
-                if (ajaxProbeCount >= 2) break
+            for (match in endpointPattern.findAll(body).take(4)) {
+                if (ajaxProbeCount >= 4) break
                 val endpoint = fixUrlNull(match.groupValues[1]) ?: continue
                 val endpointUri = runCatching { java.net.URI(endpoint) }.getOrNull() ?: continue
                 if (!endpointUri.host.equals(providerHost, true) ||
