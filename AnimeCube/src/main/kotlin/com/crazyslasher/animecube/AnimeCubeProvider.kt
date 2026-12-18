@@ -46,7 +46,7 @@ class AnimeCubeProvider : MainAPI() {
   }
   return out.values.toList()
  }
- private fun route(d:String,p:Int)=when(d){"latest","schedule","hot","top"->if(p==1)"$mainUrl/" else "$mainUrl/?page=$p";else->"$mainUrl/catalog"+if(p>1)"?page=$p" else ""}
+ private fun route(d:String,p:Int)=when(d){"latest","schedule","hot","top"->if(p==1)"$mainUrl/" else "$mainUrl/?page=$p";else->"$mainUrl/catalog"}
  private var animeCubeCatalogueCache:List<String>?=null
  private var animeCubeCatalogueCacheAt=0L
  private fun titleFromCatalogueSlug(slug:String):String=slug.replace('-', ' ').split(' ').filter{it.isNotBlank()}.joinToString(" "){it.replaceFirstChar{c->c.uppercase()}}
@@ -141,13 +141,10 @@ class AnimeCubeProvider : MainAPI() {
   val q=URLEncoder.encode(query.trim(),"UTF-8")
   val candidates=listOf("$mainUrl/search?q=$q","$mainUrl/?s=$q","$mainUrl/anime?search=$q")
   for(u in candidates){val d=runCatching{app.get(u,headers=headers,timeout=20).document}.getOrNull()?:continue;val result=cards(d,u);if(result.isNotEmpty())return result}
-  val sitemap=runCatching{app.get("$mainUrl/sitemap.xml",headers=headers,timeout=20).text}.getOrNull().orEmpty()
   val tokens=query.lowercase().split(Regex("\\s+")).filter{it.length>1}
-  return Regex("""<loc>(https?://[^<]+/anime/[^<]+)</loc>""").findAll(sitemap).mapNotNull{m->
-   val link=m.groupValues[1]
-   val slug=link.substringAfterLast("/").replace("-"," ").lowercase()
-   if(tokens.all{slug.contains(it)})newAnimeSearchResponse(slug.split(" ").joinToString(" "){it.replaceFirstChar(Char::uppercase)},link,TvType.Anime) else null
-  }.take(30).toList()
+  val slugs=animeCubeCatalogueSlugs()
+  return slugs.filter{slug->tokens.all{slug.replace('-',' ').contains(it)}}
+   .take(60).map{slug->newAnimeSearchResponse(titleFromCatalogueSlug(slug),"$mainUrl/anime/$slug",TvType.Anime)}
  }
  override suspend fun quickSearch(query:String)=search(query)
 
