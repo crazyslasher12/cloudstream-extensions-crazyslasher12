@@ -551,13 +551,20 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertIn("val embedStream = embedContentUrl(url)", source)
         self.assertIn('streams["Odysee SDK (signed)"] = it', source)
         self.assertIn('streams["Odysee Site (v3)"] = it', source)
-        self.assertIn('streams["Odysee CDN (v6)"] = it', source)
+        self.assertIn('streams["Odysee CDN (v6 MP4)"] = it', source)
         self.assertIn("streams.forEach { (label, stream) ->", source)
         self.assertIn('findString(getResult, "sd_hash", "sdHash")', source)
         self.assertIn("catch (cancelled: CancellationException)", source)
         self.assertIn('val getResult = sdkCall("get", getParams)', source)
         self.assertIn('val metadata = sdkCall("resolve", JSONObject().put("urls", JSONArray().put(claimUri)))', source)
-        self.assertNotIn("/api/v4/streams/free/", source)
+        self.assertIn("M3u8Helper.generateM3u8", source)
+        self.assertIn("/v6/streams/${encodeSegment(claimId)}/${encodeSegment(sdHash)}/master.m3u8", source)
+        self.assertIn("/api/v4/streams/tc/", source)
+        self.assertIn("/api/v4/streams/free/", source)
+        self.assertIn("hasPositiveFee(metadata)", source)
+        self.assertIn("hasRestrictedTag(metadata", source)
+        self.assertIn("claimNameFromPath(claimPath)", source)
+        self.assertIn('val siteReferer = "https://odysee.com/"', source)
 
     def test_preserves_signed_odysee_embed_parameters(self):
         candidate = (
