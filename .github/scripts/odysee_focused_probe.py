@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Focused live Odysee extraction diagnostic for DonghuaWorld episode 52."""
+"""Focused live Odysee diagnostic: signed, v3, v4/v6 HLS and MP4 routes."""
 import asyncio, json, re
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode, quote
