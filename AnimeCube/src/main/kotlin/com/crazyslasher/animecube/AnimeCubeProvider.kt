@@ -14,7 +14,30 @@ class AnimeCubeProvider : MainAPI() {
  private fun abs(s:String,b:String=mainUrl):String?{val v=s.trim().replace("&amp;","&").replace("\\/","/");if(v.isBlank()||v.startsWith("#")||v.startsWith("javascript:",true)||v.startsWith("data:",true))return null;return runCatching{URI(b).resolve(v).toString()}.getOrNull()?.takeIf{it.startsWith("http")}}
  private fun Element.img(b:String):String?{val i=if(tagName()=="img")this else selectFirst("img")?:return null;val v=listOf("data-src","data-lazy-src","data-original","src","srcset").firstNotNullOfOrNull{i.attr(it).takeIf(String::isNotBlank)}?:return null;return abs(v.substringBefore(",").substringBefore(" "),b)}
  private fun Element.cardTitle():String=selectFirst("h2,h3,h4,.title,[class*=title]")?.text()?.trim().orEmpty().ifBlank{selectFirst("img[alt]")?.attr("alt").orEmpty()}.ifBlank{selectFirst("a[title]")?.attr("title").orEmpty()}.ifBlank{selectFirst("a")?.text()?.trim().orEmpty()}.replace(Regex("\\s+")," ").trim()
- private fun cards(root:Element,b:String):List<SearchResponse>{val out=linkedMapOf<String,SearchResponse>();for(a in root.select("a[href]")){val u=abs(a.attr("href"),b)?:continue;val path=runCatching{URI(u).path.orEmpty()}.getOrDefault("");if(!(path.contains("/anime/")||path.contains("/watch/")))continue;val card=a.closest("article,li,.card,.anime-card,.group,.grid-item,[class*=card]")?:a.parent()?:a;val t=card.cardTitle().ifBlank{a.attr("title")}.ifBlank{a.text().trim()};if(t.isBlank()||t.length>160)continue;val canonical=u;val key=canonical.substringBefore("?");out.putIfAbsent(key,newAnimeSearchResponse(t,canonical,TvType.Anime){posterUrl=card.img(b)?:a.img(b);addDubStatus(dubExist=false,subExist=true)})};return out.values.toList()}
+ private fun cards(root:Element,b:String):List<SearchResponse>{
+  // Catalogue cards must point to title/detail pages. Watch URLs are episode/player
+  // routes and were previously being mistaken for additional catalogue entries.
+  val out=linkedMapOf<String,SearchResponse>()
+  for(a in root.select("a[href]")){
+   val u=abs(a.attr("href"),b)?:continue
+   val uri=runCatching{URI(u)}.getOrNull()?:continue
+   val path=uri.path.orEmpty().replace(Regex("/{2,}"),"/").trimEnd('/')
+   if(!path.matches(Regex("(?i).*/anime/[^/]+")))continue
+   val card=a.closest("article,li,.card,.anime-card,.group,.grid-item,[class*=card]")?:a.parent()?:a
+   val t=card.cardTitle().ifBlank{a.attr("title")}.ifBlank{a.text().trim()}
+    .replace(Regex("\\s+")," ").trim()
+   if(t.isBlank()||t.length>160)continue
+   // Prefer the normalized title as the identity: duplicate anchors, tracking
+   // query strings, and alternate links to the same displayed title collapse.
+   val titleKey=t.lowercase().replace(Regex("[^a-z0-9]+")," ").trim()
+   val key=titleKey.ifBlank{uri.host.orEmpty().lowercase()+path.lowercase()}
+   out.putIfAbsent(key,newAnimeSearchResponse(t,u,TvType.Anime){
+    posterUrl=card.img(b)?:a.img(b)
+    addDubStatus(dubExist=false,subExist=true)
+   })
+  }
+  return out.values.toList()
+ }
  private fun route(d:String,p:Int)=when(d){"latest","schedule","hot","top"->if(p==1)"$mainUrl/" else "$mainUrl/?page=$p";else->"$mainUrl/anime"+if(p>1)"?page=$p" else ""}
  private fun section(doc:org.jsoup.nodes.Document,labels:List<String>):org.jsoup.nodes.Element {
   val heading=doc.select("h1,h2,h3,h4").firstOrNull{h->labels.any{h.text().contains(it,true)}}?:return doc
@@ -34,7 +57,16 @@ class AnimeCubeProvider : MainAPI() {
    else->d
   }
   val items=cards(root,u)
-  return newHomePageResponse(request.name,items,hasNext=d.selectFirst("a[rel=next],button[aria-label*=Next],a[aria-label*=Next]")!=null)
+  val current=runCatching{URI(u)}.getOrNull()
+  val currentPage=current?.getQueryParameter("page")?.toIntOrNull()?:page
+  val nextLinks=d.select("a[rel=next][href],a[aria-label*=Next][href],a[title*=Next][href]")
+  val hasNext=nextLinks.any{a->
+   val next=abs(a.attr("href"),u)?:return@any false
+   val nextUri=runCatching{URI(next)}.getOrNull()?:return@any false
+   val nextPage=nextUri.getQueryParameter("page")?.toIntOrNull()
+   next!=u && (nextPage==null || nextPage>currentPage)
+  }
+  return newHomePageResponse(request.name,items,hasNext=hasNext)
  }
  override suspend fun search(query:String):List<SearchResponse> {
   if(query.isBlank())return emptyList()
