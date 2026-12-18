@@ -72,5 +72,23 @@ class ProviderSubtitleCompletenessTests(unittest.TestCase):
         self.assertNotIn("}).take(12)", source)
 
 
+class PlayerDiscoveryCompletenessTests(unittest.TestCase):
+    def test_anime4i_has_expanded_but_bounded_script_and_ajax_discovery(self):
+        source = (ROOT / "Anime4i/src/main/kotlin/com/crazyslasher/anime4i/Anime4iProvider.kt").read_text(encoding="utf-8")
+        self.assertIn(".distinct().take(8)", source)
+        self.assertIn("if (ajaxProbeCount >= 4) break", source)
+
+    def test_chineseanime_checks_more_than_two_dated_parts_without_full_crawl(self):
+        source = (ROOT / "ChineseAnime/src/main/kotlin/com/crazyslasher/chineseanime/ChineseAnimeProvider.kt").read_text(encoding="utf-8")
+        self.assertIn(".distinct().take(4)", source)
+
+    def test_donghuaworld_expands_bounded_player_and_wrapper_discovery(self):
+        source = (ROOT / "DonghuaWorld/src/main/kotlin/com/crazyslasher/donghuaworld/DonghuaWorldProvider.kt").read_text(encoding="utf-8")
+        self.assertIn("visited.size>=24", source)
+        self.assertIn("childFrames.take(6)", source)
+        self.assertIn("playerNodes.take(60)", source)
+        self.assertIn("}.take(6)\n  for(wrapper in wrapperCandidates)", source)
+
+
 if __name__ == "__main__":
     unittest.main()
