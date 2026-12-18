@@ -173,11 +173,29 @@ class AnimeCubeProvider : MainAPI() {
    }
   }
 
-  // Player tabs and serialized player configuration can hold URLs outside iframe markup.
-  doc.select("[onclick],[data-embed-url],[data-player-url],[data-video-url],[data-source]").forEach { el ->
+  // Player tabs are often plain anchors whose visible label (for example "DM Player")
+  // is the only indication that the href is a selectable mirror.
+  doc.select("a[href],button,[role=button],[data-player-id],[data-server]").forEach { el ->
+   val label=listOf(el.text(),el.attr("aria-label"),el.attr("title"),el.attr("data-name"),el.attr("data-title"),el.attr("data-player"),el.attr("data-server"))
+    .filter(String::isNotBlank).joinToString(" ")
+   if(Regex("""(?i)\\b(?:dm|dailymotion|player|server|source|mirror|watch)\\b""").containsMatchIn(label)) {
+    listOf("href","src","data-href","data-url","data-src","data-embed","data-embed-url","data-player-url","data-video-url","data-video","data-file","data-player","data-server","data-id","data-video-id","onclick").forEach { key ->
+     val value=el.attr(key)
+     if(value.isNotBlank()) {
+      candidate(value)
+      Regex("""(?i)(?:https?:)?//[^\\s"'<>]+""").findAll(value).forEach { candidate(it.value) }
+     }
+    }
+    el.select("iframe[src],iframe[data-src],source[src],video[src],[data-embed-url],[data-player-url]").forEach { nested ->
+     listOf("src","data-src","data-embed-url","data-player-url").forEach { key -> nested.attr(key).takeIf(String::isNotBlank)?.let(::candidate) }
+    }
+   }
+  }
+  // Also inspect non-labelled player configuration attributes.
+  doc.select("[onclick],[data-embed-url],[data-player-url],[data-video-url],[data-source],[data-video-id]").forEach { el ->
    listOf("onclick","data-embed-url","data-player-url","data-video-url","data-source").forEach { key ->
     val value=el.attr(key)
-    Regex("""(?i)(?:https?:)?//[^\s"'<>]+""").findAll(value).forEach { candidate(it.value) }
+    Regex("""(?i)(?:https?:)?//[^\\s"'<>]+""").findAll(value).forEach { candidate(it.value) }
    }
   }
   val scriptText=doc.select("script").joinToString("\n"){it.data().ifBlank{it.html()}}
