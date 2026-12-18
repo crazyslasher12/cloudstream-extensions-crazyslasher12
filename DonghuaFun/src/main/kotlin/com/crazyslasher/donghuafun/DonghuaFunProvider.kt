@@ -59,6 +59,7 @@ class DonghuaFunProvider : MainAPI() {
    attempted=true
    val doc=response.document
    val html=response.text
+   // MacCMS nests vod_data inside player_aaaa and omits a semicolon; scan balanced braces safely.
    val playerConfigStart=Regex("""var\s+player_aaaa\s*=\s*""").find(html)?.range?.last?.plus(1)
    val playerConfigBrace=playerConfigStart?.let{html.indexOf('{',it)}?:-1
    var playerConfigDepth=0
