@@ -4,6 +4,7 @@ import com.lagradost.cloudstream3.app
 import com.lagradost.cloudstream3.utils.ExtractorApi
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
+import com.lagradost.cloudstream3.utils.M3u8Helper
 import com.lagradost.cloudstream3.utils.Qualities
 import com.lagradost.cloudstream3.utils.newExtractorLink
 import kotlinx.coroutines.CancellationException
@@ -62,7 +63,9 @@ class OdyseeExtractor(
         if (embedded.isBlank()) return null
         val claimPath = runCatching { URLDecoder.decode(embedded.replace("+", "%2B"), "UTF-8") }
             .getOrDefault(embedded).trim('/')
-        if (!claimPath.startsWith("@") || !claimPath.contains("/")) return null
+        // Odysee embeds may identify a claim as @channel/name, name:claimId,
+        // or name/40-character-claimId. Do not require a channel path.
+        if (claimPath.isBlank() || claimPath.startsWith("$/") || claimPath.split('/').size !in 1..2) return null
         val params = linkedMapOf<String, String>()
         uri.rawQuery.orEmpty().split("&").forEach { part ->
             if (part.isBlank()) return@forEach
@@ -141,8 +144,46 @@ class OdyseeExtractor(
         }
     }
 
-    private fun toSdkClaimPath(claimPath: String): String =
-        claimPath.split('/').joinToString("/") { segment -> segment.replace(':', '#') }
+    private fun toSdkClaimPath(claimPath: String): String {
+        val parts = claimPath.split('/').filter { it.isNotBlank() }
+        // Odysee's name/claim-id embed form maps to the SDK's name#claim-id URI.
+        if (parts.size == 2 && !parts[0].startsWith("@") &&
+            parts[1].matches(Regex("[a-fA-F0-9]{40}"))) {
+            return "${parts[0]}#${parts[1]}"
+        }
+        return parts.joinToString("/") { segment -> segment.replace(':', '#') }
+    }
+
+    private fun hasPositiveFee(value: Any?): Boolean {
+        when (value) {
+            is JSONObject -> {
+                val fee = value.optJSONObject("fee")
+                if (fee != null && (fee.optString("amount").toDoubleOrNull() ?: 0.0) > 0.0) return true
+                val keys = value.keys()
+                while (keys.hasNext()) if (hasPositiveFee(value.opt(keys.next()))) return true
+            }
+            is JSONArray -> for (i in 0 until value.length()) if (hasPositiveFee(value.opt(i))) return true
+        }
+        return false
+    }
+
+    private fun hasRestrictedTag(value: Any?, allowUnlisted: Boolean): Boolean {
+        when (value) {
+            is JSONObject -> {
+                val tags = value.optJSONArray("tags")
+                if (tags != null) for (i in 0 until tags.length()) {
+                    val tag = tags.optString(i).lowercase()
+                    if (tag.startsWith("c:purchase") || tag.startsWith("c:rental") ||
+                        tag == "c:members-only" || tag.startsWith("c:scheduled") ||
+                        (!allowUnlisted && tag == "c:unlisted")) return true
+                }
+                val keys = value.keys()
+                while (keys.hasNext()) if (hasRestrictedTag(value.opt(keys.next()), allowUnlisted)) return true
+            }
+            is JSONArray -> for (i in 0 until value.length()) if (hasRestrictedTag(value.opt(i), allowUnlisted)) return true
+        }
+        return false
+    }
 
     private fun encodeSegment(value: String) = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 
@@ -172,6 +213,13 @@ class OdyseeExtractor(
         // Try the exact progressive stream published by Odysee's signed embed.
         // This is the live site's /api/v3/streams/free/ route; do not discard it.
         val embedStream = embedContentUrl(url)
+        // Resolve first: Odysee's get RPC can initiate a purchase for paid LBC
+        // claims. Never call it unless metadata confirms free/public playback.
+        val metadata = sdkCall("resolve", JSONObject().put("urls", JSONArray().put(claimUri))) ?: return
+        val hasEmbedSignature = !parsed.second["signature"].isNullOrBlank() &&
+            !parsed.second["signature_ts"].isNullOrBlank()
+        if (hasPositiveFee(metadata) || hasRestrictedTag(metadata, allowUnlisted = hasEmbedSignature)) return
+
         val getResult = sdkCall("get", getParams)
         val sdkStream = validUrl(findString(
             getResult, "streaming_url", "streamingUrl", "media_url", "mediaUrl", "content_url", "contentUrl"
@@ -190,15 +238,10 @@ class OdyseeExtractor(
         // get() response commonly contains only streaming_url, so skipping
         // resolve() whenever that URL exists silently removes the unsigned CDN
         // fallback from the result.
-        var claimId = getClaimId
-        var sdHash = getSdHash
+        var claimId = getClaimId ?: findString(metadata, "claim_id", "claimId")
+        var sdHash = getSdHash ?: findString(metadata, "sd_hash", "sdHash")
         var mediaType = findString(getResult, "media_type", "mediaType")
-        if (claimId.isNullOrBlank() || sdHash.isNullOrBlank() || mediaType.isNullOrBlank()) {
-            val metadata = sdkCall("resolve", JSONObject().put("urls", JSONArray().put(claimUri)))
-            claimId = claimId ?: findString(metadata, "claim_id", "claimId")
-            sdHash = sdHash ?: findString(metadata, "sd_hash", "sdHash")
-            mediaType = mediaType ?: findString(metadata, "media_type", "mediaType")
-        }
+            ?: findString(metadata, "media_type", "mediaType")
         // Match Odysee's own generateDownloadUrl(): v6 uses the six-character
         // sd_hash prefix and the source media extension, not the full hash.
         val extension = extensionForMediaType(mediaType)
@@ -210,15 +253,36 @@ class OdyseeExtractor(
         }
 
         if (streams.isEmpty()) return
-        val pageReferer = url.takeIf { it.isNotBlank() } ?: "https://odysee.com/"
+        // Odysee's player serves a transcoded HLS master beside the signed MP4.
+        // Validate it with CloudStream's own playlist helper before exposing it;
+        // if it is absent or unavailable, keep the signed MP4 and other fallbacks.
+        val siteReferer = "https://odysee.com/"
+        val mediaHeaders = mapOf(
+            "Referer" to siteReferer,
+            "Origin" to "https://odysee.com",
+            "User-Agent" to userAgent,
+            "Accept" to "*/*"
+        )
+        val hlsMaster = sdkStream?.replace(Regex("\\\\.mp4(?=\\\\?|$)", RegexOption.IGNORE_CASE), "/master.m3u8")
+            ?.takeIf { it != sdkStream }
+        if (hlsMaster != null) {
+            val hlsLinks = try {
+                M3u8Helper.generateM3u8(name, hlsMaster, siteReferer, headers = mediaHeaders)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                emptyList()
+            }
+            if (hlsLinks.isNotEmpty()) {
+                hlsLinks.forEach(callback)
+                return
+            }
+        }
         streams.forEach { (label, stream) ->
             val type = if (stream.contains(".m3u8", true)) ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO
             callback(newExtractorLink(name, label, stream, type) {
-                this.referer = pageReferer
-                headers = mapOf(
-                    "Referer" to pageReferer, "Origin" to "https://odysee.com",
-                    "User-Agent" to userAgent, "Accept" to "*/*"
-                )
+                this.referer = siteReferer
+                headers = mediaHeaders
                 quality = Qualities.Unknown.value
             })
         }
