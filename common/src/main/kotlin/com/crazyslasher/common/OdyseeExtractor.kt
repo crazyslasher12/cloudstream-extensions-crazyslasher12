@@ -249,13 +249,10 @@ class OdyseeExtractor(
             "https://player.odycdn.com/v6/streams/${encodeSegment(claimId)}/${encodeSegment(sdHash.take(6))}.$extension"
         } else null
         validUrl(cdnStream)?.takeIf { it !in streams.values }?.let {
-            streams["Odysee CDN (v6)"] = it
+            streams["Odysee CDN (v6 MP4)"] = it
         }
 
         if (streams.isEmpty()) return
-        // Odysee's player serves a transcoded HLS master beside the signed MP4.
-        // Validate it with CloudStream's own playlist helper before exposing it;
-        // if it is absent or unavailable, keep the signed MP4 and other fallbacks.
         val siteReferer = "https://odysee.com/"
         val mediaHeaders = mapOf(
             "Referer" to siteReferer,
@@ -263,9 +260,19 @@ class OdyseeExtractor(
             "User-Agent" to userAgent,
             "Accept" to "*/*"
         )
-        val hlsMaster = sdkStream?.replace(Regex("""\.mp4(?=\?|$)""", RegexOption.IGNORE_CASE), "/master.m3u8")
-            ?.takeIf { it != sdkStream }
-        if (hlsMaster != null) {
+        // Odysee exposes several official HLS shapes. Validate each in order,
+        // then publish only the first real playlist to avoid duplicate entries.
+        val hlsCandidates = linkedSetOf<String>()
+        sdkStream?.replace(Regex("""\.mp4(?=\?|$)""", RegexOption.IGNORE_CASE), "/master.m3u8")
+            ?.takeIf { it != sdkStream }?.let(hlsCandidates::add)
+        if (!claimId.isNullOrBlank() && !sdHash.isNullOrBlank() && mediaType?.startsWith("video/", true) == true) {
+            hlsCandidates.add("https://player.odycdn.com/v6/streams/${encodeSegment(claimId)}/${encodeSegment(sdHash)}/master.m3u8")
+            val claimName = claimPath.substringAfterLast('/').substringBeforeLast(':').takeIf { it.isNotBlank() }
+            if (!claimName.isNullOrBlank()) {
+                hlsCandidates.add("https://player.odycdn.com/api/v4/streams/tc/${encodeSegment(claimName)}/${encodeSegment(claimId)}/${encodeSegment(sdHash)}/master.m3u8")
+            }
+        }
+        for (hlsMaster in hlsCandidates) {
             val hlsLinks = try {
                 M3u8Helper.generateM3u8(name, hlsMaster, siteReferer, headers = mediaHeaders)
             } catch (cancelled: CancellationException) {
@@ -276,6 +283,15 @@ class OdyseeExtractor(
             if (hlsLinks.isNotEmpty()) {
                 hlsLinks.forEach(callback)
                 return
+            }
+        }
+        // If no HLS rendition is available, retain signed and distinct direct
+        // routes, including the legacy v4 MP4 route used by Odysee's own clients.
+        val claimName = claimPath.substringAfterLast('/').substringBeforeLast(':').takeIf { it.isNotBlank() }
+        if (!claimId.isNullOrBlank() && !sdHash.isNullOrBlank() && !claimName.isNullOrBlank()) {
+            val v4Direct = "https://player.odycdn.com/api/v4/streams/free/${encodeSegment(claimName)}/${encodeSegment(claimId)}/${encodeSegment(sdHash.take(6))}"
+            validUrl(v4Direct)?.takeIf { it !in streams.values }?.let {
+                streams["Odysee CDN (v4 MP4)"] = it
             }
         }
         streams.forEach { (label, stream) ->
