@@ -92,6 +92,12 @@ class AnimeCubeDirectoryTests(unittest.TestCase):
         self.assertNotIn('MainPageData("Hot This Week"', SOURCE)
         self.assertNotIn('MainPageData("Top Rated"', SOURCE)
 
+    def test_schedule_rows_are_built_from_real_upcoming_rsc_records(self):
+        self.assertIn('private fun upcomingCards(html: String', SOURCE)
+        self.assertIn('Regex("\"upcoming\":\\\\{")', SOURCE)
+        self.assertIn('upcomingCards(document.html(), entries)', SOURCE)
+        self.assertNotIn('section(document, listOf("Schedule"))', SOURCE)
+
 
 if __name__ == "__main__":
     unittest.main()

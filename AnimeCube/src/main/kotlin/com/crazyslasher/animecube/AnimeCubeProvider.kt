@@ -196,6 +196,48 @@ class AnimeCubeProvider : MainAPI() {
         return found ?: document
     }
 
+    private fun rscText(html: String): String {
+        val pattern = Regex("""self\.__next_f\.push\(\[1,"(.*?)"\]\)""", setOf(RegexOption.DOT_MATCHES_ALL))
+        return pattern.findAll(html).mapNotNull { match ->
+            runCatching {
+                animeCubeJson.readValue("\"" + match.groupValues[1] + "\"", String::class.java)
+            }.getOrNull()
+        }.joinToString("\n")
+    }
+
+    private fun lastJsonString(text: String, key: String): String? {
+        val pattern = Regex("\"" + Regex.escape(key) + "\":\"([^\"]*)\"")
+        return pattern.findAll(text).lastOrNull()?.groupValues?.get(1)
+            ?.takeIf(String::isNotBlank)
+    }
+
+    /**
+     * The homepage's Schedule cards are RSC upcoming records, not watch links.
+     * Read their actual animeCode/title/cover from the server payload so
+     * upcoming titles are not lost or replaced by duplicate Recently Updated cards.
+     */
+    private fun upcomingCards(html: String, entries: List<CatalogEntry>): List<SearchResponse> {
+        val decoded = rscText(html)
+        val markers = Regex("\"upcoming\":\\{").findAll(decoded)
+        val out = linkedMapOf<String, SearchResponse>()
+        for (marker in markers) {
+            val start = (marker.range.first - 25000).coerceAtLeast(0)
+            val before = decoded.substring(start, marker.range.first)
+            val code = lastJsonString(before, "animeCode") ?: lastJsonString(before, "id") ?: continue
+            val title = lastJsonString(before, "title") ?: continue
+            val posterFromPage = lastJsonString(before, "coverImage")
+            val entry = entries.firstOrNull { it.code == code }
+            val target = mainUrl + "/title/" + code
+            val type = if (entry?.cardKind.equals("movie", true)) TvType.AnimeMovie else TvType.Anime
+            val poster = entry?.poster ?: posterFromPage
+            out.putIfAbsent(target.lowercase(), newAnimeSearchResponse(title, target, type) {
+                posterUrl = poster
+                addDubStatus(dubExist = false, subExist = true)
+            })
+        }
+        return out.values.toList()
+    }
+
     private fun route(data: String, page: Int): String =
         when (data) {
             "latest", "schedule" -> if (page == 1) mainUrl + "/" else mainUrl + "/?page=" + page
@@ -212,11 +254,10 @@ class AnimeCubeProvider : MainAPI() {
 
         val url = route(request.data, page)
         val document = app.get(url, headers = headers, timeout = 25).document
-        val root = when (request.data) {
-            "latest" -> section(document, listOf("Recently Updated"))
-            "schedule" -> section(document, listOf("Schedule"))
-            else -> document
+        if (request.data == "schedule") {
+            return newHomePageResponse(request.name, upcomingCards(document.html(), entries), hasNext = false)
         }
+        val root = section(document, listOf("Recently Updated"))
         val items = cards(root, url, entries)
         val nextLinks = document.select("a[rel=next][href],a[aria-label*=Next][href],a[title*=Next][href]")
         val hasNext = nextLinks.any { anchor ->
