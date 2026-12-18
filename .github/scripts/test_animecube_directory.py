@@ -77,7 +77,7 @@ class AnimeCubeDirectoryTests(unittest.TestCase):
         self.assertIn('"X-Obf" to obf', SOURCE)
         self.assertIn('animeCubeDecrypt(encrypted, obf)', SOURCE)
         self.assertIn('val id = videoId.ifBlank { privateId }', SOURCE)
-        self.assertIn('https://geo.dailymotion.com/player/x1h6z6.html?video=', SOURCE)
+        self.assertIn('https://www.dailymotion.com/video/', SOURCE)
         self.assertIn('https://rumble.com/embed/', SOURCE)
 
     def test_homepage_rows_recognize_real_watch_card_routes(self):

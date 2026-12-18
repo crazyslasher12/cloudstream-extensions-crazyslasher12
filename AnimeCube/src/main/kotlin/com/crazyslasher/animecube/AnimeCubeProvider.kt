@@ -141,7 +141,7 @@ class AnimeCubeProvider : MainAPI() {
      * Homepage cards point to /watch/{episodeCode}. Map those real episode
      * routes back to their catalogue title, preserving the site's row order.
      */
-    private fun cards(root: Element, base: String, entries: List<CatalogEntry>): List<SearchResponse> {
+    private suspend fun cards(root: Element, base: String, entries: List<CatalogEntry>): List<SearchResponse> {
         val byWatchCode = linkedMapOf<String, CatalogEntry>()
         entries.forEach { entry ->
             entry.primaryWatchCode?.let { byWatchCode.putIfAbsent(it, entry) }
@@ -158,15 +158,22 @@ class AnimeCubeProvider : MainAPI() {
             if (watchCode.isBlank()) continue
 
             val entry = byWatchCode[watchCode]
+            val contextAnime = if (entry == null) animeCubeContext(watchCode)?.path("anime") else null
             val card = anchor.closest("article,li,.card,.anime-card,.group,.grid-item,[class*=card]")
                 ?: anchor.parent() ?: anchor
-            val title = entry?.title ?: card.cardTitle().ifBlank { anchor.attr("title") }.trim()
+            val contextTitle = contextAnime?.path("title")?.asText()?.takeIf(String::isNotBlank)
+            val title = entry?.title ?: contextTitle ?: card.cardTitle().ifBlank { anchor.attr("title") }.trim()
             if (title.isBlank() || title.length > 160 || title.matches(Regex("(?i)^(?:ep|episode)\\s*\\d+.*"))) continue
 
-            val target = entry?.let { mainUrl + "/title/" + it.code } ?: url
-            val poster = entry?.poster ?: card.img(base) ?: anchor.img(base)
+            val animeCode = entry?.code ?: contextAnime?.path("animeCode")?.asText()?.takeIf(String::isNotBlank)
+            val target = animeCode?.let { mainUrl + "/title/" + it } ?: url
+            val poster = entry?.poster
+                ?: contextAnime?.path("coverImage")?.asText()?.takeIf { it.startsWith("http") }
+                ?: card.img(base) ?: anchor.img(base)
+            val cardKind = entry?.cardKind ?: contextAnime?.path("cardKind")?.asText().orEmpty()
+            val type = if (cardKind.equals("movie", true)) TvType.AnimeMovie else TvType.Anime
             out.putIfAbsent(target.substringBefore("?").trimEnd('/').lowercase(),
-                newAnimeSearchResponse(title, target, TvType.Anime) {
+                newAnimeSearchResponse(title, target, type) {
                     posterUrl = poster
                     addDubStatus(dubExist = false, subExist = true)
                 })
@@ -422,7 +429,7 @@ class AnimeCubeProvider : MainAPI() {
                 "dailymotion" -> {
                     val id = videoId.ifBlank { privateId }
                     if (id.isNotBlank()) {
-                        embeds.add("https://geo.dailymotion.com/player/x1h6z6.html?video=" + URLEncoder.encode(id, "UTF-8"))
+                        embeds.add("https://www.dailymotion.com/video/" + URLEncoder.encode(id, "UTF-8"))
                     }
                 }
                 "rumble" -> {

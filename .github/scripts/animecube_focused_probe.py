@@ -278,6 +278,13 @@ def main():
                                    "status":response["status"],"final_url":response["url"],
                                    "bytes":len(response["body"]),"error":response["error"]})
         results["dailymotion_embed_probes"]=probes
+        for item in results["dailymotion_embed_probes"]:
+            if item["status"] == 200 and item["url"].startswith("https://www.dailymotion.com/video/"):
+                # Record page title so the public video ID can be distinguished from privateId.
+                response=get(item["url"],{"Accept":"text/html"})
+                title=re.search(r"<title[^>]*>(.*?)</title>",response["body"],re.I|re.S)
+                item["page_title"]=unescape(title.group(1)).strip() if title else ""
+
     except Exception as e:
         results["dailymotion_embed_probe_error"]=str(e)
     with open("animecube-diagnostic/report.json","w",encoding="utf-8") as f: json.dump(results,f,indent=2)
