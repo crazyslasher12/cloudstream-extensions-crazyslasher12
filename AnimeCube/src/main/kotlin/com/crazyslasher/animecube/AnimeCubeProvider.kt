@@ -54,7 +54,7 @@ class AnimeCubeProvider : MainAPI() {
   val now=System.currentTimeMillis()
   animeCubeCatalogueCache?.takeIf{now-animeCubeCatalogueCacheAt<6*60*60*1000L}?.let{return it}
   val root=runCatching{app.get("$mainUrl/sitemap.xml",headers=headers,timeout=25).text}.getOrDefault("")
-  val sitemapUrls=Regex("""<loc>\\s*(https?://[^<]+)\\s*</loc>""",RegexOption.IGNORE_CASE)
+  val sitemapUrls=Regex("""<loc>\s*(https?://[^<]+)\s*</loc>""",RegexOption.IGNORE_CASE)
    .findAll(root).map{it.groupValues[1].trim()}
    .filter{it.endsWith(".xml",true)||it.contains("sitemap",true)}
    .distinct().take(16).toList()
@@ -63,7 +63,7 @@ class AnimeCubeProvider : MainAPI() {
    val body=runCatching{app.get(sitemap,headers=headers,timeout=25).text}.getOrNull()
    if(!body.isNullOrBlank())payloads.add(body)
   }
-  val pattern=Regex("""https?://(?:www\\.)?animecube\\.live/anime/([a-z0-9-]+)(?:[/?#<]|$)""",RegexOption.IGNORE_CASE)
+  val pattern=Regex("""https?://(?:www\.)?animecube\.live/anime/([a-z0-9-]+)(?:[/?#<]|$)""",RegexOption.IGNORE_CASE)
   val slugs=payloads.flatMap{body->pattern.findAll(body).map{it.groupValues[1].lowercase()}.toList()}
    .filter{it.isNotBlank()&&it!="anime"&&!it.contains("episode")}
    .distinct()
@@ -73,7 +73,7 @@ class AnimeCubeProvider : MainAPI() {
  private fun animeCubeRscCatalogueMetadata(html:String):Map<String,Pair<String,String?>> {
   val joined=buildString{rscPushRegex.findAll(html).forEach{append(unescapeRscString(it.groupValues[2]))}}
   val out=linkedMapOf<String,Pair<String,String?>>()
-  val cardPattern=Regex("""\\{[^{}]*?"slug":"[a-z0-9-]+"[^{}]*?\\}""",RegexOption.IGNORE_CASE)
+  val cardPattern=Regex("""\{[^{}]*?"slug":"[a-z0-9-]+"[^{}]*?\\}""",RegexOption.IGNORE_CASE)
   for(match in cardPattern.findAll(joined)) {
    val node=runCatching{animeCubeJson.readTree(match.value)}.getOrNull()?:continue
    val slug=node.path("slug").asText().lowercase()
