@@ -563,7 +563,26 @@ override suspend fun loadLinks(
                     }
                 }
             }.trim()
-            if (hasLanguageControls && !isEnglishOrMulti(label)) continue
+            // Only filter controls that explicitly represent a language choice.
+            // Generic player/server tabs (including Dailymotion/Rumble selectors) must
+            // remain eligible even when the page also has English/Indonesian language tabs.
+            val controlMetadata = (
+                control.classNames().joinToString(" ") + " " +
+                    control.id() + " " +
+                    control.attr("data-language") + " " +
+                    control.attr("data-lang") + " " +
+                    label
+                ).lowercase()
+            val explicitLanguageChoice =
+                control.hasAttr("data-language") || control.hasAttr("data-lang") ||
+                    controlMetadata.contains("language") ||
+                    controlMetadata.contains("lang-option") ||
+                    controlMetadata.contains("subtitle") ||
+                    controlMetadata.contains("english") ||
+                    controlMetadata.contains("indo") ||
+                    controlMetadata.contains("bahasa") ||
+                    controlMetadata.contains("multi sub")
+            if (hasLanguageControls && explicitLanguageChoice && !isEnglishOrMulti(label)) continue
 
             val payloads = (listOf(
                 "value", "data-src", "data-url", "data-embed", "data-player", "data-content",
@@ -612,6 +631,31 @@ override suspend fun loadLinks(
                     .ifBlank { element.attr("data-lazy-src") }
                 absoluteUrl(raw, pageUrl)?.let { candidates.add(it) }
             }
+        }
+
+        // Some pages expose their server tabs as JavaScript controls while the
+        // actual iframe is already present in a hidden panel. Collect those real
+        // embeds too, excluding panels explicitly marked as Indonesian-only.
+        doc.select(
+            "iframe[src], iframe[data-src], iframe[data-lazy-src], video[src], " +
+                "video source[src], source[src], embed[src], embed[data-src]"
+        ).forEach { frame ->
+            val panelMetadata = (
+                frame.id() + " " + frame.classNames().joinToString(" ") + " " +
+                    frame.parent()?.id().orEmpty() + " " +
+                    frame.parent()?.classNames()?.joinToString(" ").orEmpty() + " " +
+                    frame.parents().take(4).joinToString(" ") { ancestor ->
+                        ancestor.id() + " " + ancestor.classNames().joinToString(" ")
+                    }
+                ).lowercase()
+            val explicitlyIndonesianOnly =
+                (panelMetadata.contains("indo") || panelMetadata.contains("indonesian") ||
+                    panelMetadata.contains("bahasa")) &&
+                    !panelMetadata.contains("english") && !panelMetadata.contains("multi")
+            if (explicitlyIndonesianOnly) return@forEach
+            val raw = frame.attr("src").ifBlank { frame.attr("data-src") }
+                .ifBlank { frame.attr("data-lazy-src") }
+            absoluteUrl(raw, pageUrl)?.let { candidates.add(it) }
         }
 
         doc.select("track[src], track[data-src]").forEach { track ->
