@@ -38,7 +38,7 @@ class AnimeCubeProvider : MainAPI() {
   }
   return out.values.toList()
  }
- private fun route(d:String,p:Int)=when(d){"latest","schedule","hot","top"->if(p==1)"$mainUrl/" else "$mainUrl/?page=$p";else->"$mainUrl/anime"+if(p>1)"?page=$p" else ""}
+ private fun route(d:String,p:Int)=when(d){"latest","schedule","hot","top"->if(p==1)"$mainUrl/" else "$mainUrl/?page=$p";else->"$mainUrl/catalog"+if(p>1)"?page=$p" else ""}
  private fun section(doc:org.jsoup.nodes.Document,labels:List<String>):org.jsoup.nodes.Element {
   val heading=doc.select("h1,h2,h3,h4").firstOrNull{h->labels.any{h.text().contains(it,true)}}?:return doc
   var node:org.jsoup.nodes.Element?=heading
