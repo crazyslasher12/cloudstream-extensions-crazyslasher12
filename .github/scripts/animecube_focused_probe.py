@@ -15,7 +15,7 @@ ROUTES = {
     "home": BASE + "/",
     "catalog": BASE + "/catalog",
     "sitemap": BASE + "/sitemap.xml",
-    "series_guess": BASE + "/anime/swallowed-star",
+    "title_sample": BASE + "/title/2m47gzmafc",
     "watch_sample": BASE + "/watch/ku4bd3t",
 }
 
@@ -163,10 +163,42 @@ def main():
         version_info["json_error"]=str(e)
     results["source_versions_api"]=version_info
 
+    # Probe the live replacement API used by the current client bundle.
+    obf_watch=secrets.token_hex(16)
+    api_headers={"X-Obf":obf_watch,"Accept":"application/json"}
+    catalog_api=get(BASE+"/api/catalog",{"Accept":"application/json"})
+    context_api=get(BASE+"/api/watch/ku4bd3t/context",{"Accept":"application/json"})
+    sources_api=get(BASE+"/api/watch/ku4bd3t/sources",api_headers)
+    def api_summary(res):
+        item={"status":res["status"],"url":res["url"],"error":res["error"],
+              "content_type":res["headers"].get("Content-Type"),
+              "core_state":res["headers"].get("X-Anime-Core-State"),
+              "release_id":res["headers"].get("X-Anime-Core-Release-Id"),
+              "core_version":res["headers"].get("X-Anime-Core-Version"),
+              "body_prefix":res["body"][:1800]}
+        try:
+            data=json.loads(res["body"])
+            item["json_keys"]=sorted(data) if isinstance(data,dict) else []
+            if isinstance(data,dict):
+                payload=data.get("data",data)
+                if isinstance(payload,dict):
+                    item["payload_keys"]=sorted(payload)
+                    catalog_items=payload.get("items",[])
+                    if isinstance(catalog_items,list):
+                        item["catalog_item_count"]=len(catalog_items)
+                        item["catalog_items_sample"]=catalog_items[:5]
+                    item["sources"]=payload.get("sources")
+                    item["encrypted_d_present"]=bool(payload.get("d"))
+        except Exception as e: item["json_error"]=str(e)
+        return item
+    results["catalog_api"]=api_summary(catalog_api)
+    results["watch_context_api"]=api_summary(context_api)
+    results["watch_sources_api"]=api_summary(sources_api)
+
     # Search all fetched page markup for actual player/API hints without treating
     # translated labels such as "Dailymotion quality" as a player URL.
     hints=[]
-    for name in ("watch_sample","series_guess","catalog"):
+    for name in ("watch_sample","title_sample","catalog"):
         body=raw[name]["body"]
         decoded=rsc_decode(body)
         for term in ("dailymotion","videoId","primaryTabId","episodeId","/api/","sources","player"):
