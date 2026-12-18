@@ -155,7 +155,13 @@ async def main():
               if obj.get("@type")=="VideoObject" and obj.get("contentUrl"):
                 jsonld_url=obj["contentUrl"]
             except Exception: pass
-        v6_url=(f"https://player.odycdn.com/v6/streams/{claim_id}/{sd_hash}.mp4"
+        media_type = source.get("media_type") if isinstance(source, dict) else None
+        media_extension = "webm" if media_type == "video/webm" else "m3u8" if media_type in (
+          "application/vnd.apple.mpegurl", "application/x-mpegurl"
+        ) else "mp4"
+        # Match Odysee's own generateDownloadUrl(): only the first six sd_hash
+        # characters belong in the v6 path.
+        v6_url=(f"https://player.odycdn.com/v6/streams/{claim_id}/{sd_hash[:6]}.{media_extension}"
                 if claim_id and sd_hash else None)
         report["claim_resolution"]={"claim_uri":claim_uri,"claim_id":claim_id,
                                      "sd_hash":sd_hash,"v3_url":safe_url(content_url),
@@ -175,6 +181,10 @@ async def main():
             candidate = media_item.get("currentSrc", "")
             if ".mp4" in candidate.lower() and "secure.odycdn.com" not in candidate.lower():
               discovered_mp4.append(candidate)
+        # JSON-LD contentUrl is a site-published unsigned MP4 candidate even
+        # when the browser player never initializes a <video> element.
+        if jsonld_url and ".mp4" in jsonld_url.lower():
+          discovered_mp4.append(jsonld_url)
         known = {safe_url(x) for x in (jsonld_url, content_url, v6_url) if x}
         for index, media_url in enumerate(dict.fromkeys(discovered_mp4)):
           if safe_url(media_url) in known: continue
