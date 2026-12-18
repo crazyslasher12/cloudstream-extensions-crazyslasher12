@@ -57,13 +57,17 @@ class AnimeCubeProvider : MainAPI() {
    else->d
   }
   val items=cards(root,u)
+  fun pageParam(uri:URI?):Int?=uri?.rawQuery?.split("&")?.firstNotNullOfOrNull{part->
+   val pair=part.split("=",limit=2)
+   if(pair.size==2&&pair[0]=="page")pair[1].toIntOrNull() else null
+  }
   val current=runCatching{URI(u)}.getOrNull()
-  val currentPage=current?.getQueryParameter("page")?.toIntOrNull()?:page
+  val currentPage=pageParam(current)?:page
   val nextLinks=d.select("a[rel=next][href],a[aria-label*=Next][href],a[title*=Next][href]")
   val hasNext=nextLinks.any{a->
    val next=abs(a.attr("href"),u)?:return@any false
    val nextUri=runCatching{URI(next)}.getOrNull()?:return@any false
-   val nextPage=nextUri.getQueryParameter("page")?.toIntOrNull()
+   val nextPage=pageParam(nextUri)
    next!=u && (nextPage==null || nextPage>currentPage)
   }
   return newHomePageResponse(request.name,items,hasNext=hasNext)
