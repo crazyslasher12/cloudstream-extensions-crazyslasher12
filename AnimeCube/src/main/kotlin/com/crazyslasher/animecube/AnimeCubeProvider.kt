@@ -63,6 +63,7 @@ class AnimeCubeProvider : MainAPI() {
  }
  private fun emit(raw:String,ref:String,cb:(ExtractorLink)->Unit){val u=raw.replace("\\/","/").replace("&amp;","&").trim().trim('"','\\'');if(!u.startsWith("http"))return;val q=Regex("(2160|1440|1080|720|540|480)").find(u)?.groupValues?.get(1)?.toIntOrNull()?:Qualities.Unknown.value;val type=if(u.substringBefore("?").contains(".m3u8",true))ExtractorLinkType.M3U8 else ExtractorLinkType.VIDEO;cb(newExtractorLink(name,"AnimeCube "+if(q>0)q.toString()+"p" else "Auto",u,type){referer=ref;quality=q;headers=mapOf("Referer" to ref,"User-Agent" to this@AnimeCubeProvider.headers.getValue("User-Agent"))})}
  override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(SubtitleFile)->Unit,callback:(ExtractorLink)->Unit):Boolean{val p=abs(data)?:return false;val r=app.get(p,headers=headers,timeout=30);val d=r.document;val html=r.text;var count=0
+ com.crazyslasher.common.SiteSubtitleDiscovery.emitFromHtml(html,p,subtitleCallback)
  fun sub(raw:String,label:String){val u=abs(raw,p)?:return;if(!u.substringBefore("?").matches(Regex("(?i).*\\.(vtt|srt|ass|ssa)$")))return;subtitleCallback(newSubtitleFile(label.ifBlank{if(u.contains("en",true))"English" else "Subtitle"},u))}
  d.select("track[src],track[data-src],track[kind=subtitles]").forEach{t->sub(t.attr("src").ifBlank{t.attr("data-src")},t.attr("label").ifBlank{t.attr("srclang")})}
  val subRegex=Regex("""(?is)["'](?:file|url|src)["']\s*[:=]\s*["']([^"']+\.(?:vtt|srt|ass|ssa)(?:\?[^"']*)?)["']""")
