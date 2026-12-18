@@ -850,7 +850,7 @@ class PlayerScriptProbeTests(unittest.TestCase):
         root = pathlib.Path(__file__).parents[2]
         source = (root / "AnimeCube/src/main/kotlin/com/crazyslasher/animecube/AnimeCubeProvider.kt").read_text(encoding="utf-8")
         self.assertIn("private fun rscEpisodes(html:String)", source)
-        self.assertIn('"episodeCode"', source)
+        self.assertIn("episodePattern=Regex(", source)
         self.assertIn('newEpisode("$mainUrl/watch/"+ep.code)', source)
         self.assertIn("episode=ep.number", source)
         self.assertIn("season=ep.season", source)
