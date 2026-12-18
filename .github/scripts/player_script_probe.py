@@ -39,7 +39,7 @@ SCRIPT_PATH = re.compile(r"(player|video|embed|server|theme|custom|widget|main|a
 ENDPOINT = re.compile(
     r"""(?i)(?:(?:ajaxurl|playerUrl|embedUrl)\s*[:=]\s*|["'](?:url|endpoint)["']\s*:\s*)["']([^"']*(?:admin-ajax\.php|wp-json/|/ajax/|/player/|/embed/)[^"']*)["']"""
 )
-URL_PATTERN = re.compile(r"""(?i)(?:https?:)?//[^\s"'<>\\]+""")
+URL_PATTERN = re.compile(r"""(?i)(?:https?:)?//[^\s"'<>\]+""")
 SOURCES = (
     ("AnimeCube", "https://animecube.live/watch/ku4bd3t"),
     ("DonghuaFun", "https://donghuafun.com/index.php/vod/detail/id/25.html"),
@@ -268,7 +268,7 @@ def probe_next_chunks(origin, body, referer):
     # Next.js App Router pages reference numeric shared chunks in the route
     # bundle's webpack runtime. The HTML already lists the hashed filenames;
     # join those two sources to inspect the actual client-side player resolver.
-    all_paths = sorted(set(re.findall(r"""["']?(/?_next/static/chunks/[^"'\\s]+\\.js)""", decode_rsc(body))))
+    all_paths = sorted(set(re.findall(r"""["']?(/?_next/static/chunks/[^"'\s]+\.js)""", decode_rsc(body))))
     all_paths = [p.lstrip("/") for p in all_paths]
     paths = [
         path for path in hints["chunk_paths"]
@@ -287,7 +287,7 @@ def probe_next_chunks(origin, body, referer):
         url = urljoin(origin.rstrip("/") + "/_next/", path)
         response = get(url, referer)
         script = response["body"]
-        api_paths = sorted(set(re.findall(r"""["'](/api/[^"'\\s]+)""", script)))
+        api_paths = sorted(set(re.findall(r"""["'](/api/[^"'\s]+)""", script)))
         snippets = []
         for term in ("primaryTabId", "seasonId", "episodeCode", "releaseId",
                      "coreVersion", "videoId", "dailymotion", "fetch(", "sources",
@@ -299,13 +299,13 @@ def probe_next_chunks(origin, body, referer):
                     "text": script[max(0, match.start() - 220):match.start() + 700],
                 })
         chunk_ids = []
-        for match in re.finditer(r"e\\.O\\(0,\\[([^\\]]+)\\]", script):
-            chunk_ids.extend(re.findall(r"\\d+", match.group(1)))
+        for match in re.finditer(r"e\.O\(0,\[([^\]]+)\]", script):
+            chunk_ids.extend(re.findall(r"\d+", match.group(1)))
         # Map the route's numeric webpack chunk IDs to the hashed filenames
         # explicitly embedded in this same page's HTML.
         for chunk_id in dict.fromkeys(chunk_ids):
             candidate = next((p for p in all_paths
-                              if re.search(rf"/{re.escape(chunk_id)}-[^/]+\\.js$", "/" + p)), None)
+                              if re.search(rf"/{re.escape(chunk_id)}-[^/]+\.js$", "/" + p)), None)
             if candidate and candidate not in fetched:
                 pending.append(candidate)
         results.append({
@@ -1060,7 +1060,7 @@ def inspect(name, page_url):
             for term in ("okru", "dailymotion", "admin-ajax", "ajaxurl", "player", "server"):
                 match = re.search(term, body, re.I)
                 if match:
-                    hints.append(re.sub(r"\\s+", " ", body[max(0, match.start()-90):match.end()+160])[:260])
+                    hints.append(re.sub(r"\s+", " ", body[max(0, match.start()-90):match.end()+160])[:260])
             if hints:
                 result["inline_player_hints"].extend(hints[:8])
     candidates = set()
