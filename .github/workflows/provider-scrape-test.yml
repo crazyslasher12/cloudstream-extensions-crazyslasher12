@@ -57,7 +57,7 @@ jobs:
           missing = sorted(modules - probed)
           stale = sorted(probed - modules)
           print(f"Native modules: {len(modules)}; live probe fixtures: {len(probed)}")
-          if missing or stale or len(modules) != 12:
+          if missing or stale or len(modules) != 14:
               raise SystemExit(f"Provider fixture mismatch. Missing={missing}; stale={stale}; modules={sorted(modules)}")
           print("PASS: every native provider has exactly one live scrape fixture.")
           PY
@@ -70,7 +70,7 @@ jobs:
       - name: Run catalogue regression fixtures
         run: python3 .github/scripts/test_catalogue_regressions.py
 
-      - name: Check all twelve provider homepages and catalogue routes
+      - name: Check all fourteen provider homepages and catalogue routes
         run: python3 .github/scripts/source_monitor.py
 
       - name: Scrape every provider episode page and inspect player candidates
