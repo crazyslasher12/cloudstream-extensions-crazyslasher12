@@ -294,11 +294,11 @@ class AnimeCubeProvider : MainAPI() {
 
         val episodes = episodesByCode.values
             .sortedWith(compareBy<EpisodeEntry>({ it.season ?: 0 }, { it.number }, { it.code }))
-            .map { episode ->
-                newEpisode(mainUrl + "/watch/" + episode.code) {
-                    name = episode.title
-                    episode = episode.number
-                    season = episode.season
+            .map { episodeEntry ->
+                newEpisode(mainUrl + "/watch/" + episodeEntry.code) {
+                    name = episodeEntry.title
+                    episode = episodeEntry.number
+                    season = episodeEntry.season
                     posterUrl = poster
                 }
             }
