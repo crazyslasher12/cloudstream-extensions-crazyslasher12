@@ -558,6 +558,8 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertIn('val getResult = sdkCall("get", getParams)', source)
         self.assertIn('val metadata = sdkCall("resolve", JSONObject().put("urls", JSONArray().put(claimUri)))', source)
         self.assertIn("M3u8Helper.generateM3u8", source)
+        self.assertIn('"Odysee direct fallback"', source)
+        self.assertIn("val directFallback = sdkStream ?: validUrl(cdnStream) ?: embedStream", source)
         self.assertIn("/v6/streams/${encodeSegment(claimId)}/${encodeSegment(sdHash)}/master.m3u8", source)
         self.assertIn("/api/v4/streams/tc/", source)
         self.assertIn("/api/v4/streams/free/", source)
