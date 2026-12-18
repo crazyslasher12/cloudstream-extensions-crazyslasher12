@@ -1,4 +1,4 @@
-version = 56
+version = 57
 cloudstream {
  description = "ChineseAnimeTV catalogue and site-provided episode mirrors."
  authors = listOf("crazyslasher12")
