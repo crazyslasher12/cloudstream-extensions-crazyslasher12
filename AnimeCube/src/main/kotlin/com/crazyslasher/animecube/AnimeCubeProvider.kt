@@ -47,6 +47,60 @@ class AnimeCubeProvider : MainAPI() {
   return out.values.toList()
  }
  private fun route(d:String,p:Int)=when(d){"latest","schedule","hot","top"->if(p==1)"$mainUrl/" else "$mainUrl/?page=$p";else->"$mainUrl/catalog"+if(p>1)"?page=$p" else ""}
+ private var animeCubeCatalogueCache:List<String>?=null
+ private var animeCubeCatalogueCacheAt=0L
+ private fun titleFromCatalogueSlug(slug:String):String=slug.replace('-', ' ').split(' ').filter{it.isNotBlank()}.joinToString(" "){it.replaceFirstChar{c->c.uppercase()}}
+ private suspend fun animeCubeCatalogueSlugs():List<String> {
+  val now=System.currentTimeMillis()
+  animeCubeCatalogueCache?.takeIf{now-animeCubeCatalogueCacheAt<6*60*60*1000L}?.let{return it}
+  val root=runCatching{app.get("$mainUrl/sitemap.xml",headers=headers,timeout=25).text}.getOrDefault("")
+  val sitemapUrls=Regex("""<loc>\\s*(https?://[^<]+)\\s*</loc>""",RegexOption.IGNORE_CASE)
+   .findAll(root).map{it.groupValues[1].trim()}
+   .filter{it.endsWith(".xml",true)||it.contains("sitemap",true)}
+   .distinct().take(16).toList()
+  val payloads=mutableListOf(root)
+  for(sitemap in sitemapUrls) {
+   val body=runCatching{app.get(sitemap,headers=headers,timeout=25).text}.getOrNull()
+   if(!body.isNullOrBlank())payloads.add(body)
+  }
+  val pattern=Regex("""https?://(?:www\\.)?animecube\\.live/anime/([a-z0-9-]+)(?:[/?#<]|$)""",RegexOption.IGNORE_CASE)
+  val slugs=payloads.flatMap{body->pattern.findAll(body).map{it.groupValues[1].lowercase()}.toList()}
+   .filter{it.isNotBlank()&&it!="anime"&&!it.contains("episode")}
+   .distinct()
+  if(slugs.isNotEmpty()){animeCubeCatalogueCache=slugs;animeCubeCatalogueCacheAt=now}
+  return slugs
+ }
+ private fun animeCubeRscCatalogueMetadata(html:String):Map<String,Pair<String,String?>> {
+  val joined=buildString{rscPushRegex.findAll(html).forEach{append(unescapeRscString(it.groupValues[2]))}}
+  val out=linkedMapOf<String,Pair<String,String?>>()
+  val cardPattern=Regex("""\\{[^{}]*?"slug":"[a-z0-9-]+"[^{}]*?\\}""",RegexOption.IGNORE_CASE)
+  for(match in cardPattern.findAll(joined)) {
+   val node=runCatching{animeCubeJson.readTree(match.value)}.getOrNull()?:continue
+   val slug=node.path("slug").asText().lowercase()
+   if(slug.isBlank())continue
+   val title=node.path("title").asText().ifBlank{titleFromCatalogueSlug(slug)}
+   val image=node.path("coverImage").asText().ifBlank{node.path("poster").asText()}
+   out.putIfAbsent(slug,title to image.takeIf{it.startsWith("http")||it.startsWith("/")})
+  }
+  return out
+ }
+ private suspend fun animeCubeCatalogue(html:String,base:String):List<SearchResponse> {
+  val slugs=animeCubeCatalogueSlugs().ifEmpty{
+   Regex("""(?i)/anime/([a-z0-9-]+)""").findAll(html).map{it.groupValues[1].lowercase()}.distinct().toList()
+  }
+  if(slugs.isEmpty())return emptyList()
+  val metadata=animeCubeRscCatalogueMetadata(html)
+  return slugs.mapNotNull{slug->
+   if(!slug.matches(Regex("[a-z0-9-]+"))||slug=="anime"||slug.contains("episode"))return@mapNotNull null
+   val meta=metadata[slug]
+   val title=meta?.first?.takeIf{it.isNotBlank()}?:titleFromCatalogueSlug(slug)
+   val poster=meta?.second?.let{abs(it,base)}
+   newAnimeSearchResponse(title,"$mainUrl/anime/$slug",TvType.Anime){
+    posterUrl=poster
+    addDubStatus(dubExist=false,subExist=true)
+   }
+  }.distinctBy{it.url.substringBefore('?').trimEnd('/').lowercase()}
+ }
  private fun section(doc:org.jsoup.nodes.Document,labels:List<String>):org.jsoup.nodes.Element {
   val heading=doc.select("h1,h2,h3,h4").firstOrNull{h->labels.any{h.text().contains(it,true)}}?:return doc
   var node:org.jsoup.nodes.Element?=heading
@@ -64,7 +118,8 @@ class AnimeCubeProvider : MainAPI() {
    "top"->section(d,listOf("Top rated","Top Rated"))
    else->d
   }
-  val items=cards(root,u)
+  val allDirectory=if(request.data=="catalogue")animeCubeCatalogue(d.html(),u) else emptyList()
+  val items=if(request.data=="catalogue")allDirectory.drop((page-1).coerceAtLeast(0)*24).take(24) else cards(root,u)
   fun pageParam(uri:URI?):Int?=uri?.rawQuery?.split("&")?.firstNotNullOfOrNull{part->
    val pair=part.split("=",limit=2)
    if(pair.size==2&&pair[0]=="page")pair[1].toIntOrNull() else null
@@ -72,7 +127,7 @@ class AnimeCubeProvider : MainAPI() {
   val current=runCatching{URI(u)}.getOrNull()
   val currentPage=pageParam(current)?:page
   val nextLinks=d.select("a[rel=next][href],a[aria-label*=Next][href],a[title*=Next][href]")
-  val hasNext=nextLinks.any{a->
+  val hasNext=if(request.data=="catalogue")allDirectory.size>page*24 else nextLinks.any{a->
    val next=abs(a.attr("href"),u)?:return@any false
    val nextUri=runCatching{URI(next)}.getOrNull()?:return@any false
    val nextPage=pageParam(nextUri)
