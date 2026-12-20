@@ -491,48 +491,36 @@ class AnimeCubeProvider : MainAPI() {
         val masterText = runCatching {
             app.get(master, headers = requestHeaders, timeout = 25).text
         }.getOrNull().orEmpty()
+        // Keep the master playlist intact. Dailymotion can declare audio-only
+        // renditions in EXT-X-MEDIA:TYPE=AUDIO entries and connect them to video
+        // variants with AUDIO="...". Emitting a child variant URI discards those
+        // declarations, which makes CloudStream play silent video for these
+        // embed-authorized/private-ID uploads. ExoPlayer must receive the master.
         val lines = masterText.lineSequence().map(String::trim).toList()
-        var emitted = false
-        for (index in lines.indices) {
-            val line = lines[index]
-            if (!line.startsWith("#EXT-X-STREAM-INF", true)) continue
-            val rawVariant = lines.getOrNull(index + 1).orEmpty()
-            if (rawVariant.isBlank() || rawVariant.startsWith("#")) continue
-            val variant = abs(rawVariant.substringBefore("#cell="), master) ?: continue
-            val namedQuality = Regex("""(?i)NAME="?(\d{3,4})"?""")
-                .find(line)?.groupValues?.get(1)?.toIntOrNull()
-            val height = Regex("""RESOLUTION=\d+x(\d+)""", RegexOption.IGNORE_CASE)
-                .find(line)?.groupValues?.get(1)?.toIntOrNull()
-            val hinted = Regex("""\d{3,4}""").find(qualityHint.orEmpty())
-                ?.value?.toIntOrNull()
-            val quality = namedQuality ?: height ?: hinted ?: Qualities.Unknown.value
-            val label = if (quality > 0) "${quality}p" else "Auto"
-            callback(newExtractorLink(name, "AnimeCube Dailymotion $label", variant, ExtractorLinkType.M3U8) {
-                this.referer = geoReferer
-                this.quality = quality
-                this.headers = requestHeaders
-            })
-            emitted = true
+        val heights = lines.filter { it.startsWith("#EXT-X-STREAM-INF", true) }
+            .mapNotNull { line ->
+                Regex("""RESOLUTION=\\d+x(\\d+)""", RegexOption.IGNORE_CASE)
+                    .find(line)?.groupValues?.get(1)?.toIntOrNull()
+            }
+        val hinted = Regex("""\\d{3,4}""").find(qualityHint.orEmpty())
+            ?.value?.toIntOrNull()
+        val quality = heights.maxOrNull() ?: hinted ?: Qualities.Unknown.value
+        val hasAudioRenditions = lines.any {
+            it.startsWith("#EXT-X-MEDIA:", true) && it.contains("TYPE=AUDIO", true)
         }
-
-        // Some episodes expose a media playlist directly, or a master whose
-        // variant list is temporarily unavailable. Keep the real master as fallback.
-        if (!emitted) {
-            val quality = Regex("""\d{3,4}""").find(qualityHint.orEmpty())
-                ?.value?.toIntOrNull() ?: Qualities.Unknown.value
-            callback(newExtractorLink(
-                name,
-                "AnimeCube Dailymotion " + if (quality > 0) "${quality}p" else "Auto",
-                master,
-                ExtractorLinkType.M3U8
-            ) {
-                this.referer = geoReferer
-                this.quality = quality
-                this.headers = requestHeaders
-            })
-            emitted = true
-        }
-        return emitted
+        callback(newExtractorLink(
+            name,
+            "AnimeCube Dailymotion " + if (quality > 0) "${quality}p" else "Auto",
+            master,
+            ExtractorLinkType.M3U8
+        ) {
+            this.referer = geoReferer
+            this.quality = quality
+            this.headers = requestHeaders
+        })
+        // A master without a separate audio group is still the correct HLS entry
+        // point; audio may be muxed into its selected media playlist.
+        return true
     }
 
     /** Collect the site's real private Dailymotion IDs without replacing other player paths. */
