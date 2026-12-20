@@ -160,7 +160,7 @@ class AnimeCubeProvider : MainAPI() {
                 ?: anchor.parent() ?: anchor
             val contextTitle = contextAnime?.path("title")?.asText()?.takeIf(String::isNotBlank)
             val title = entry?.title ?: contextTitle ?: card.cardTitle().ifBlank { anchor.attr("title") }.trim()
-            if (title.isBlank() || title.length > 160 || title.matches(Regex("(?i)^(?:ep|episode)\\s*\\d+.*"))) continue
+            if (title.isBlank() || title.length > 160 || title.matches(Regex("(?i)^(?:ep|episode)\\s*\d+.*"))) continue
 
             val animeCode = entry?.code ?: contextAnime?.path("animeCode")?.asText()?.takeIf(String::isNotBlank)
             val target = animeCode?.let { mainUrl + "/title/" + it } ?: url
@@ -499,10 +499,10 @@ class AnimeCubeProvider : MainAPI() {
         val lines = masterText.lineSequence().map(String::trim).toList()
         val heights = lines.filter { it.startsWith("#EXT-X-STREAM-INF", true) }
             .mapNotNull { line ->
-                Regex("""RESOLUTION=\\d+x(\\d+)""", RegexOption.IGNORE_CASE)
+                Regex("""RESOLUTION=\d+x(\d+)""", RegexOption.IGNORE_CASE)
                     .find(line)?.groupValues?.get(1)?.toIntOrNull()
             }
-        val hinted = Regex("""\\d{3,4}""").find(qualityHint.orEmpty())
+        val hinted = Regex("""\d{3,4}""").find(qualityHint.orEmpty())
             ?.value?.toIntOrNull()
         val quality = heights.maxOrNull() ?: hinted ?: Qualities.Unknown.value
         callback(newExtractorLink(
