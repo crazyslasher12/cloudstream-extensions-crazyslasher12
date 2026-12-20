@@ -505,9 +505,6 @@ class AnimeCubeProvider : MainAPI() {
         val hinted = Regex("""\\d{3,4}""").find(qualityHint.orEmpty())
             ?.value?.toIntOrNull()
         val quality = heights.maxOrNull() ?: hinted ?: Qualities.Unknown.value
-        val hasAudioRenditions = lines.any {
-            it.startsWith("#EXT-X-MEDIA:", true) && it.contains("TYPE=AUDIO", true)
-        }
         callback(newExtractorLink(
             name,
             "AnimeCube Dailymotion " + if (quality > 0) "${quality}p" else "Auto",
