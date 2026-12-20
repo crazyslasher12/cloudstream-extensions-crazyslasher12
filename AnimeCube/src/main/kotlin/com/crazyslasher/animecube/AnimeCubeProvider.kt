@@ -160,7 +160,7 @@ class AnimeCubeProvider : MainAPI() {
                 ?: anchor.parent() ?: anchor
             val contextTitle = contextAnime?.path("title")?.asText()?.takeIf(String::isNotBlank)
             val title = entry?.title ?: contextTitle ?: card.cardTitle().ifBlank { anchor.attr("title") }.trim()
-            if (title.isBlank() || title.length > 160 || title.matches(Regex("(?i)^(?:ep|episode)\\s*\d+.*"))) continue
+            if (title.isBlank() || title.length > 160 || title.matches(Regex("""(?i)^(?:ep|episode)\s*\d+.*"""))) continue
 
             val animeCode = entry?.code ?: contextAnime?.path("animeCode")?.asText()?.takeIf(String::isNotBlank)
             val target = animeCode?.let { mainUrl + "/title/" + it } ?: url
@@ -662,8 +662,10 @@ class AnimeCubeProvider : MainAPI() {
         // Prefer AnimeCube's embed-authorized Dailymotion GEO HLS variants. If
         // this site-specific route fails, retain the original native extractor
         // candidate below as a fallback; all other real players remain untouched.
+        var emittedDailymotion = false
         for ((privateId, quality) in dailymotionSources) {
             val emitted = emitAnimeCubeDailymotion(privateId, page, quality) { callback(it) }
+            emittedDailymotion = emittedDailymotion || emitted
             if (emitted) embeds.remove("https://www.dailymotion.com/video/$privateId")
         }
         val resolved = com.crazyslasher.common.CloudStreamLinkResolver.resolveCandidatesBounded(
@@ -679,6 +681,6 @@ class AnimeCubeProvider : MainAPI() {
                 callback = links
             )
         }
-        return direct.isNotEmpty() || resolved
+        return direct.isNotEmpty() || emittedDailymotion || resolved
     }
 }
