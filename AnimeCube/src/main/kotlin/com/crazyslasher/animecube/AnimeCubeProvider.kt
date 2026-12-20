@@ -461,6 +461,109 @@ class AnimeCubeProvider : MainAPI() {
         })
     }
 
+    /**
+     * AnimeCube Dailymotion uploads are embed-restricted. Resolve the private ID
+     * through Dailymotion's GEO endpoint using the exact AnimeCube watch page as
+     * embedder, then emit media playlists (not the cross-host master playlist).
+     * This preserves the audio-bearing HLS variant and its required request headers.
+     */
+    private suspend fun emitAnimeCubeDailymotion(
+        privateId: String,
+        embedder: String,
+        qualityHint: String?,
+        callback: (ExtractorLink) -> Unit
+    ): Boolean {
+        if (privateId.isBlank()) return false
+        val geoReferer = "https://geo.dailymotion.com/"
+        val userAgent = headers.getValue("User-Agent")
+        val requestHeaders = mapOf("User-Agent" to userAgent, "Referer" to geoReferer)
+        val encodedId = URLEncoder.encode(privateId, "UTF-8")
+        val encodedEmbedder = URLEncoder.encode(embedder, "UTF-8")
+        val geoUrl = "https://geo.dailymotion.com/video/$encodedId.json?legacy=true&embedder=$encodedEmbedder"
+        val geoText = runCatching {
+            app.get(geoUrl, headers = requestHeaders, timeout = 25).text
+        }.getOrNull() ?: return false
+        val geo = runCatching { animeCubeJson.readTree(geoText) }.getOrNull() ?: return false
+        if (geo.has("error")) return false
+        val master = geo.path("qualities").path("auto").firstOrNull()
+            ?.path("url")?.asText()?.takeIf { it.startsWith("http") } ?: return false
+
+        val masterText = runCatching {
+            app.get(master, headers = requestHeaders, timeout = 25).text
+        }.getOrNull().orEmpty()
+        val lines = masterText.lineSequence().map(String::trim).toList()
+        var emitted = false
+        for (index in lines.indices) {
+            val line = lines[index]
+            if (!line.startsWith("#EXT-X-STREAM-INF", true)) continue
+            val rawVariant = lines.getOrNull(index + 1).orEmpty()
+            if (rawVariant.isBlank() || rawVariant.startsWith("#")) continue
+            val variant = abs(rawVariant.substringBefore("#cell="), master) ?: continue
+            val namedQuality = Regex("""(?i)NAME="?(d{3,4})"?""")
+                .find(line)?.groupValues?.get(1)?.toIntOrNull()
+            val height = Regex("""RESOLUTION=d+x(d+)""", RegexOption.IGNORE_CASE)
+                .find(line)?.groupValues?.get(1)?.toIntOrNull()
+            val hinted = Regex("""d{3,4}""").find(qualityHint.orEmpty())
+                ?.value?.toIntOrNull()
+            val quality = namedQuality ?: height ?: hinted ?: Qualities.Unknown.value
+            val label = if (quality > 0) "${quality}p" else "Auto"
+            callback(newExtractorLink(name, "AnimeCube Dailymotion $label", variant, ExtractorLinkType.M3U8) {
+                this.referer = geoReferer
+                this.quality = quality
+                this.headers = requestHeaders
+            })
+            emitted = true
+        }
+
+        // Some episodes expose a media playlist directly, or a master whose
+        // variant list is temporarily unavailable. Keep the real master as fallback.
+        if (!emitted) {
+            val quality = Regex("""d{3,4}""").find(qualityHint.orEmpty())
+                ?.value?.toIntOrNull() ?: Qualities.Unknown.value
+            callback(newExtractorLink(
+                name,
+                "AnimeCube Dailymotion " + if (quality > 0) "${quality}p" else "Auto",
+                master,
+                ExtractorLinkType.M3U8
+            ) {
+                this.referer = geoReferer
+                this.quality = quality
+                this.headers = requestHeaders
+            })
+            emitted = true
+        }
+        return emitted
+    }
+
+    /** Collect the site's real private Dailymotion IDs without replacing other player paths. */
+    private fun animeCubeDailymotionCandidates(payload: JsonNode): List<Pair<String, String?>> {
+        val found = linkedMapOf<String, String?>()
+        fun visit(node: JsonNode) {
+            if (node.isArray) {
+                node.forEach(::visit)
+                return
+            }
+            if (!node.isObject) return
+            val platform = node.path("platform").asText().lowercase()
+            if (platform == "dailymotion" || platform == "dm") {
+                val privateId = node.path("privateId").asText().ifBlank { node.path("private_id").asText() }
+                val videoId = node.path("videoId").asText().ifBlank { node.path("video_id").asText() }
+                val id = privateId.ifBlank { videoId }
+                if (id.isNotBlank()) {
+                    val quality = node.path("quality").asText().takeIf(String::isNotBlank)
+                    found.putIfAbsent(id, quality)
+                }
+            }
+            val fields = node.fields()
+            while (fields.hasNext()) {
+                val value = fields.next().value
+                if (value.isContainerNode) visit(value)
+            }
+        }
+        visit(payload)
+        return found.map { it.key to it.value }
+    }
+
     /** Collect real player URLs exposed directly by the watch HTML and its inline scripts. */
     private fun animeCubePageCandidates(html: String, page: String): Pair<Set<String>, Set<String>> {
         val direct = linkedSetOf<String>()
@@ -556,6 +659,7 @@ class AnimeCubeProvider : MainAPI() {
 
         val direct = linkedSetOf<String>()
         val embeds = linkedSetOf<String>()
+        val dailymotionSources = mutableListOf<Pair<String, String?>>()
 
         // API source registry is primary, but HTML and inline Next/player payloads
         // are independent real discovery paths and must still run if the API fails.
@@ -563,12 +667,20 @@ class AnimeCubeProvider : MainAPI() {
             val (apiDirect, apiEmbeds) = animeCubeSourceCandidates(payload)
             direct.addAll(apiDirect)
             embeds.addAll(apiEmbeds)
+            dailymotionSources.addAll(animeCubeDailymotionCandidates(payload))
         }
         val (pageDirect, pageEmbeds) = animeCubePageCandidates(pageResponse.text, page)
         direct.addAll(pageDirect)
         embeds.addAll(pageEmbeds)
 
         direct.forEach { emitDirect(it, page, callback) }
+        // Prefer AnimeCube's embed-authorized Dailymotion GEO HLS variants. If
+        // this site-specific route fails, retain the original native extractor
+        // candidate below as a fallback; all other real players remain untouched.
+        for ((privateId, quality) in dailymotionSources) {
+            val emitted = emitAnimeCubeDailymotion(privateId, page, quality) { callback(it) }
+            if (emitted) embeds.remove("https://www.dailymotion.com/video/$privateId")
+        }
         val resolved = com.crazyslasher.common.CloudStreamLinkResolver.resolveCandidatesBounded(
             embeds.toList(),
             subtitleCallback,
