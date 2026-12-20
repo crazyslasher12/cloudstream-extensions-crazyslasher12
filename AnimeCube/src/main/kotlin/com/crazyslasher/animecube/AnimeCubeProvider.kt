@@ -499,11 +499,11 @@ class AnimeCubeProvider : MainAPI() {
             val rawVariant = lines.getOrNull(index + 1).orEmpty()
             if (rawVariant.isBlank() || rawVariant.startsWith("#")) continue
             val variant = abs(rawVariant.substringBefore("#cell="), master) ?: continue
-            val namedQuality = Regex("""(?i)NAME="?(d{3,4})"?""")
+            val namedQuality = Regex("""(?i)NAME="?(\d{3,4})"?""")
                 .find(line)?.groupValues?.get(1)?.toIntOrNull()
-            val height = Regex("""RESOLUTION=d+x(d+)""", RegexOption.IGNORE_CASE)
+            val height = Regex("""RESOLUTION=\d+x(\d+)""", RegexOption.IGNORE_CASE)
                 .find(line)?.groupValues?.get(1)?.toIntOrNull()
-            val hinted = Regex("""d{3,4}""").find(qualityHint.orEmpty())
+            val hinted = Regex("""\d{3,4}""").find(qualityHint.orEmpty())
                 ?.value?.toIntOrNull()
             val quality = namedQuality ?: height ?: hinted ?: Qualities.Unknown.value
             val label = if (quality > 0) "${quality}p" else "Auto"
@@ -518,7 +518,7 @@ class AnimeCubeProvider : MainAPI() {
         // Some episodes expose a media playlist directly, or a master whose
         // variant list is temporarily unavailable. Keep the real master as fallback.
         if (!emitted) {
-            val quality = Regex("""d{3,4}""").find(qualityHint.orEmpty())
+            val quality = Regex("""\d{3,4}""").find(qualityHint.orEmpty())
                 ?.value?.toIntOrNull() ?: Qualities.Unknown.value
             callback(newExtractorLink(
                 name,
