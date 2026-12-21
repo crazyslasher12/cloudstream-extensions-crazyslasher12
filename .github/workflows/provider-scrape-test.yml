@@ -9,6 +9,9 @@ on:
     paths:
       - ".github/scripts/player_script_probe.py"
       - ".github/scripts/source_monitor.py"
+      - ".github/workflows/provider-scrape-test.yml"
+      - "*/src/main/kotlin/**/*.kt"
+      - "common/src/main/kotlin/**/*.kt"
 
 permissions:
   contents: read
