@@ -1049,6 +1049,200 @@ def animecube_api_summary(page_url):
     return summary
 
 
+def decode_packed_player_script(script):
+    """Decode the bounded Dean Edwards Packer form used by the 9anime JWPlayer."""
+    start = (script or "").find("eval(function(p,a,c,k,e,d)")
+    if start < 0:
+        return None
+    return_end = script.find("return p}", start)
+    if return_end < 0:
+        return None
+
+    cursor = return_end + len("return p}")
+
+    def skip_spaces():
+        nonlocal cursor
+        while cursor < len(script) and script[cursor].isspace():
+            cursor += 1
+
+    def read_js_string():
+        nonlocal cursor
+        skip_spaces()
+        if cursor >= len(script) or script[cursor] != "'":
+            return None
+        cursor += 1
+        out = []
+        while cursor < len(script):
+            ch = script[cursor]
+            if ch == "\\" and cursor + 1 < len(script):
+                out.extend((ch, script[cursor + 1]))
+                cursor += 2
+            elif ch == "'":
+                cursor += 1
+                return "".join(out)
+            else:
+                out.append(ch)
+                cursor += 1
+        return None
+
+    def read_int():
+        nonlocal cursor
+        skip_spaces()
+        begin = cursor
+        while cursor < len(script) and script[cursor].isdigit():
+            cursor += 1
+        return int(script[begin:cursor]) if cursor > begin else None
+
+    def consume_comma():
+        nonlocal cursor
+        skip_spaces()
+        if cursor >= len(script) or script[cursor] != ",":
+            return False
+        cursor += 1
+        return True
+
+    def unescape_js(value):
+        out = []
+        index = 0
+        while index < len(value):
+            if value[index] != "\\" or index + 1 >= len(value):
+                out.append(value[index])
+                index += 1
+                continue
+            nxt = value[index + 1]
+            if nxt in ("\\", "/", "'", '"'):
+                out.append(nxt)
+                index += 2
+            elif nxt in ("n", "r", "t"):
+                out.append({"n": "\n", "r": "\r", "t": "\t"}[nxt])
+                index += 2
+            elif nxt == "u" and index + 6 <= len(value):
+                try:
+                    out.append(chr(int(value[index + 2:index + 6], 16)))
+                    index += 6
+                except ValueError:
+                    out.append(nxt)
+                    index += 2
+            elif nxt == "x" and index + 4 <= len(value):
+                try:
+                    out.append(chr(int(value[index + 2:index + 4], 16)))
+                    index += 4
+                except ValueError:
+                    out.append(nxt)
+                    index += 2
+            else:
+                out.append(nxt)
+                index += 2
+        return "".join(out)
+
+    skip_spaces()
+    if cursor >= len(script) or script[cursor] != "(":
+        return None
+    cursor += 1
+    packed_raw = read_js_string()
+    if packed_raw is None or not consume_comma():
+        return None
+    radix = read_int()
+    if radix is None or radix < 2 or radix > 62 or not consume_comma():
+        return None
+    count = read_int()
+    if count is None or count < 1 or count > 500 or not consume_comma():
+        return None
+    tokens_raw = read_js_string()
+    if tokens_raw is None:
+        return None
+
+    def token_name(value):
+        if value >= radix:
+            return token_name(value // radix) + token_name(value % radix)
+        return chr(value + 29) if value > 35 else format(value, "x" if radix <= 16 else "x") if value >= 10 else str(value)
+
+    tokens = unescape_js(tokens_raw).split("|")
+    decoded = unescape_js(packed_raw)
+    for index in range(count - 1, -1, -1):
+        token = tokens[index] if index < len(tokens) else ""
+        if not token:
+            continue
+        key = token_name(index)
+        decoded = re.sub(r"\\b" + re.escape(key) + r"\\b", lambda _match, value=token: value, decoded)
+    return decoded
+
+
+def nineanime_player_summary(player_url, html):
+    """Decode the actual JWPlayer source, worker pool, and caption URLs."""
+    page_probe = PageProbe()
+    page_probe.feed(html or "")
+    packed_scripts = [
+        body for body in page_probe.script_bodies
+        if "eval(function(p,a,c,k,e,d)" in body
+    ]
+    decoded = next(
+        (value for value in (decode_packed_player_script(body) for body in packed_scripts)
+         if value and "/media/v1." in value and "tracks" in value),
+        None,
+    )
+    if not decoded:
+        return {"decoded": False, "packed_script_count": len(packed_scripts)}
+
+    source_section = decoded.split("tracks", 1)[0]
+    source_file = re.search(r"""['"]file['"]\\s*:\\s*['"]([^'"]+)""", source_section)
+    source_type = re.search(r"""['"]type['"]\\s*:\\s*['"]([^'"]+)""", source_section)
+    source_label = re.search(r"""['"]label['"]\\s*:\\s*['"]([^'"]+)""", source_section)
+    source_url = source_file.group(1).replace("\\/", "/") if source_file else ""
+    media_path = urlsplit(source_url).path if source_url else ""
+    pool_origins = list(dict.fromkeys(re.findall(
+        r"https?://[A-Za-z0-9.-]+\\.workers\\.dev", html or ""
+    )))
+    media_urls = [origin.rstrip("/") + media_path for origin in pool_origins if media_path]
+
+    tracks = []
+    for block in re.findall(r"\\{[^{}]{0,4096}\\}", decoded):
+        if not re.search(r"""['"]?kind['"]?\\s*:\\s*['"]captions['"]""", block, re.I):
+            continue
+        file_match = re.search(r"""['"]?file['"]?\\s*:\\s*['"]([^'"]+)""", block, re.I)
+        label_match = re.search(r"""['"]?label['"]?\\s*:\\s*['"]([^'"]+)""", block, re.I)
+        if not file_match:
+            continue
+        subtitle_path = file_match.group(1).replace("\\/", "/").replace(" ", "%20")
+        subtitle_url = urljoin(player_url, subtitle_path)
+        tracks.append({
+            "label": label_match.group(1) if label_match else "Unknown",
+            "url": subtitle_url,
+        })
+
+    english = next((track for track in tracks if "english" in track["label"].lower()), None)
+    english_probe = None
+    if english:
+        response = get(english["url"], player_url)
+        english_probe = {
+            "status": response["status"],
+            "content_type": response["type"],
+            "srt_format": bool(re.search(r"(?m)^\\d+\\s*$", response["body"]) and "-->" in response["body"]),
+            "preview": response["body"][:220],
+        }
+
+    mirror_results = []
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        mirror_results = list(pool.map(
+            lambda url: {"url": url, **probe_stream(url, player_url)},
+            media_urls,
+        ))
+
+    return {
+        "decoded": True,
+        "source_count": 1 if source_url else 0,
+        "source_type": source_type.group(1).replace("\\/", "/") if source_type else "",
+        "quality": source_label.group(1) if source_label else "",
+        "source_url": source_url,
+        "worker_mirror_count": len(media_urls),
+        "worker_mirror_results": mirror_results,
+        "subtitle_track_count": len(tracks),
+        "subtitle_labels": [track["label"] for track in tracks],
+        "english_subtitle_url": english["url"] if english else "",
+        "english_subtitle_probe": english_probe,
+    }
+
+
 def inspect(name, page_url):
     page = load_sample_page(name, page_url)
     result = {
@@ -1284,6 +1478,8 @@ def inspect(name, page_url):
         if media_probe is not None:
             probe_result["direct_media_probe"] = media_probe
         probe_result["dead_player_message"] = has_dead_player_message(response["body"])
+        if host(candidate).endswith("9anime.cx") and response["status"] == 200 and response["body"]:
+            probe_result["nineanime_player"] = nineanime_player_summary(candidate, response["body"])
         video_match = re.search(r"[?&]video=([kx][A-Za-z0-9]+)", candidate, re.I)
         if not video_match:
             video_match = re.search(r"/(?:video|embed/video)/([kx][A-Za-z0-9]+)", candidate, re.I)
