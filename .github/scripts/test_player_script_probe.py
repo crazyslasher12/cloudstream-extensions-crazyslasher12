@@ -876,8 +876,8 @@ class PlayerScriptProbeTests(unittest.TestCase):
         root = pathlib.Path(__file__).parents[2]
         helper = (root / "common/src/main/kotlin/com/crazyslasher/common/DailymotionPrivateIdResolver.kt").read_text(encoding="utf-8")
         self.assertIn("privateId", helper)
-        self.assertIn("private_id", helper)
-        self.assertIn("video_id", helper)
+        self.assertIn("private[_-]?id", helper)
+        self.assertIn("video[_-]?id", helper)
         self.assertIn("geo.dailymotion.com/video/$encodedId.json", helper)
         self.assertIn("embedder=$encodedEmbedder", helper)
         self.assertIn('qualities.opt("auto")', helper)
