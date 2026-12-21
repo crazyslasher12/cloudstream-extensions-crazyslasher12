@@ -8,7 +8,30 @@ from playwright.async_api import async_playwright
 BASE = "https://animecube.live"
 
 def discover_target_episode():
-    headers = {"User-Agent": "Mozilla/5.0", "Accept": "application/json", "Referer": BASE + "/"}
+    # The preceding focused API probe already resolves the exact live episode
+    # and writes its verified episode code. Reuse that evidence so this browser
+    # phase does not make a second, differently fingerprinted catalog request.
+    evidence_path = Path("animecube-diagnostic/report.json")
+    if evidence_path.exists():
+        try:
+            evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+            target = evidence.get("soul_land_2_episode_178") or {}
+            episode = target.get("episode_178") or {}
+            code = episode.get("episodeCode")
+            if code:
+                return {"url": BASE + "/watch/" + code, "episode_code": code,
+                        "number": 178, "series_title": target.get("title") or
+                        "Soul Land 2: The Peerless Tang Clan"}
+        except Exception:
+            pass
+
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+        "Accept": "application/json, text/plain, */*",
+        "Accept-Language": "en-US,en;q=0.9",
+        "Referer": BASE + "/",
+        "Origin": BASE
+    }
     def fetch_json(url):
         req = urllib.request.Request(url, headers=headers)
         with urllib.request.urlopen(req, timeout=25) as response:
