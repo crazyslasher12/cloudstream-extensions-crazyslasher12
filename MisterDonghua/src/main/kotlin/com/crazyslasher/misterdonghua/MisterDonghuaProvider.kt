@@ -127,8 +127,8 @@ class MisterDonghuaProvider : MainAPI() {
         // The live homepage hero uses paired "Watch episode" and "Details" links.
         // Resolve the Details link so CloudStream opens the series, not one episode.
         return doc.select("a[href*='/anime/']").filter { anchor ->
-            anchor.text().trim().equals("Details", true) ||
-                anchor.attr("title").trim().equals("Details", true)
+            anchor.text().contains("Details", true) ||
+                anchor.attr("title").contains("Details", true)
         }.mapNotNull { anchor ->
             val card = anchor.parents().firstOrNull { parent ->
                 parent.select("a[href]").any { it.text().contains("Watch episode", true) }
