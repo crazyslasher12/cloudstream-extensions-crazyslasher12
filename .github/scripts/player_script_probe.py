@@ -41,7 +41,7 @@ ENDPOINT = re.compile(
 )
 URL_PATTERN = re.compile(r"""(?i)(?:https?:)?//[^\s"'<>\\]+""")
 SOURCES = (
-    ("AnimeCube", "https://animecube.live/watch/wf94nbg"),
+    ("AnimeCube", "https://animecube.live/anime/the-great-ruler?episode=the-great-ruler-tab-1767923442764-ep-21&from=home&season=tab-1767923442764"),
     ("DonghuaFun", "https://donghuafun.com/index.php/vod/detail/id/25.html"),
     ("Anime4i", "https://anime4i.com/beyond-times-gaze-episode-52-english-subtitles"),
     ("ChineseAnime", "https://chineseanime.in/2026/12/13/martial-master-episode-717-multiple-subtitles/"),
