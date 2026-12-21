@@ -530,14 +530,17 @@ class AnimeCubeProvider : MainAPI() {
             }
             if (!node.isObject) return
             val platform = node.path("platform").asText().lowercase()
-            if (platform == "dailymotion" || platform == "dm") {
-                val privateId = node.path("privateId").asText().ifBlank { node.path("private_id").asText() }
-                val videoId = node.path("videoId").asText().ifBlank { node.path("video_id").asText() }
-                val id = privateId.ifBlank { videoId }
-                if (id.isNotBlank()) {
-                    val quality = node.path("quality").asText().takeIf(String::isNotBlank)
-                    found.putIfAbsent(id, quality)
-                }
+            val privateId = node.path("privateId").asText().ifBlank { node.path("private_id").asText() }
+            val videoId = node.path("videoId").asText().ifBlank { node.path("video_id").asText() }
+            // The current sources API can omit its platform/type label while
+            // still returning the embed-authorized private Dailymotion ID.
+            // A k-prefixed privateId is authoritative on its own; public IDs
+            // are accepted only when the source explicitly identifies Dailymotion.
+            val id = privateId.takeIf { it.startsWith("k", true) }
+                ?: if (platform == "dailymotion" || platform == "dm") videoId else ""
+            if (id.isNotBlank()) {
+                val quality = node.path("quality").asText().takeIf(String::isNotBlank)
+                found.putIfAbsent(id, quality)
             }
             val fields = node.fields()
             while (fields.hasNext()) {
@@ -652,7 +655,13 @@ class AnimeCubeProvider : MainAPI() {
             val (apiDirect, apiEmbeds) = animeCubeSourceCandidates(payload)
             direct.addAll(apiDirect)
             embeds.addAll(apiEmbeds)
-            dailymotionSources.addAll(animeCubeDailymotionCandidates(payload))
+            val privateCandidates = animeCubeDailymotionCandidates(payload)
+            dailymotionSources.addAll(privateCandidates)
+            // Keep the ordinary CloudStream extractor as a fallback if the
+            // GEO private-ID endpoint is temporarily unavailable.
+            privateCandidates.forEach { (id, _) ->
+                embeds.add("https://www.dailymotion.com/video/$id")
+            }
         }
         val (pageDirect, pageEmbeds) = animeCubePageCandidates(pageResponse.text, page)
         direct.addAll(pageDirect)
