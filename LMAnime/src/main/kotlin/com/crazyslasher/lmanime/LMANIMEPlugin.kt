@@ -4,6 +4,7 @@ import com.crazyslasher.common.OdyseeExtractor
 import com.lagradost.cloudstream3.extractors.Dailymotion
 import com.lagradost.cloudstream3.extractors.Geodailymotion
 import com.lagradost.cloudstream3.extractors.Odnoklassniki
+import com.lagradost.cloudstream3.extractors.VidHidePro
 import com.lagradost.cloudstream3.plugins.CloudstreamPlugin
 import com.lagradost.cloudstream3.plugins.BasePlugin
 
@@ -18,6 +19,7 @@ class LMANIMEPlugin : BasePlugin() {
         registerExtractorAPI(Odnoklassniki())
         registerExtractorAPI(OkRuExtractor())
         registerExtractorAPI(SiteRumbleExtractor())
+        registerExtractorAPI(MorenciusExtractor())
         registerMainAPI(LMANIMEProvider())
     }
 }
@@ -66,4 +68,10 @@ class SiteRumbleExtractor : com.lagradost.cloudstream3.utils.ExtractorApi() {
             ))
         }
     }
+}
+
+/** Morencius uses the VidHidePro packed-JWPlayer protocol. */
+class MorenciusExtractor : VidHidePro() {
+    override val name = "Morencius"
+    override val mainUrl = "https://morencius.com"
 }
