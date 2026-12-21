@@ -17,6 +17,7 @@ ROUTES = {
     "sitemap": BASE + "/sitemap.xml",
     "title_sample": BASE + "/title/2m47gzmafc",
     "watch_sample": BASE + "/watch/ku4bd3t",
+    "soul_land_2_ep178_watch": BASE + "/watch/scnz676",
 }
 
 class Links(HTMLParser):
@@ -113,7 +114,9 @@ def main():
 
     # Fetch the exact Next.js bundles loaded by the watch route. The page keeps
     # the player resolver in client code, so HTML-only extraction is insufficient.
-    watch_parser=Links(); watch_parser.feed(raw["watch_sample"]["body"])
+    watch_parser=Links()
+    for watch_name in ("watch_sample","soul_land_2_ep178_watch"):
+        watch_parser.feed(raw[watch_name]["body"])
     script_urls=list(dict.fromkeys(urljoin(BASE,p) for p in watch_parser.scripts
                                    if p.startswith("/") and "_next/static/chunks/" in p))
     os.makedirs("animecube-diagnostic/scripts",exist_ok=True)
@@ -344,6 +347,52 @@ def main():
                             item["body_prefix"]=metadata["body"][:1000]
                         dm_reports.append(item)
                     target_result["dailymotion_reports"]=dm_reports
+                    # Probe the site's embed-authorized GEO endpoint (the
+                    # exact path used by the provider) separately from the
+                    # public metadata endpoint. Check actual English tracks
+                    # and whether the returned master manifest retains audio.
+                    geo_reports=[]
+                    for source in dm_sources:
+                        private_id=source.get("privateId") or source.get("private_id") or source.get("videoId")
+                        if not private_id: continue
+                        from urllib.parse import quote
+                        embedder=BASE+"/watch/"+code
+                        geo_url=("https://geo.dailymotion.com/video/"+quote(private_id,safe="")+
+                                 ".json?legacy=true&embedder="+quote(embedder,safe=""))
+                        geo_response=get(geo_url,{"Accept":"application/json",
+                                                  "Referer":"https://geo.dailymotion.com/"})
+                        geo_item={"id":private_id,"status":geo_response["status"],
+                                  "error":geo_response["error"]}
+                        try:
+                            geo=json.loads(geo_response["body"])
+                            geo_item["error_payload"]=geo.get("error")
+                            geo_item["subtitle_labels"]=sorted((geo.get("subtitles") or {}).keys())
+                            geo_item["english_subtitles"]=[
+                                {"label":label,"urls":entry.get("urls",[])}
+                                for label,entry in (geo.get("subtitles") or {}).items()
+                                if "english" in label.lower() or label.lower() in ("en","eng")
+                            ]
+                            auto=(((geo.get("qualities") or {}).get("auto") or [{}])[0])
+                            master=auto.get("url") if isinstance(auto,dict) else None
+                            geo_item["master_url_present"]=bool(master)
+                            if master:
+                                playlist=get(master,{"Accept":"application/vnd.apple.mpegurl",
+                                                     "Referer":"https://geo.dailymotion.com/",
+                                                     "User-Agent":UA})
+                                lines=playlist["body"].splitlines()
+                                geo_item["master_playlist"]={
+                                    "status":playlist["status"],
+                                    "content_type":playlist["headers"].get("Content-Type"),
+                                    "has_audio_group":any("#EXT-X-MEDIA:" in line and "TYPE=AUDIO" in line for line in lines),
+                                    "variant_count":sum(line.startswith("#EXT-X-STREAM-INF") for line in lines),
+                                    "audio_group_lines":[line for line in lines if "#EXT-X-MEDIA:" in line and "TYPE=AUDIO" in line][:8],
+                                    "body_prefix":playlist["body"][:1200] if playlist["status"]!=200 else ""
+                                }
+                        except Exception as e:
+                            geo_item["parse_error"]=str(e)
+                            geo_item["body_prefix"]=geo_response["body"][:1200]
+                        geo_reports.append(geo_item)
+                    target_result["dailymotion_geo_reports"]=geo_reports
                 except Exception as e:
                     target_result["sources_parse_error"]=str(e)
                     target_result["sources_body_prefix"]=src_response["body"][:1400]
@@ -354,7 +403,7 @@ def main():
     # Search all fetched page markup for actual player/API hints without treating
     # translated labels such as "Dailymotion quality" as a player URL.
     hints=[]
-    for name in ("watch_sample","title_sample","catalog"):
+    for name in ("watch_sample","soul_land_2_ep178_watch","title_sample","catalog"):
         body=raw[name]["body"]
         decoded=rsc_decode(body)
         for term in ("dailymotion","videoId","primaryTabId","episodeId","/api/","sources","player"):
