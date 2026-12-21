@@ -745,6 +745,44 @@ def xianxia_stream_urls(body):
     ))
 
 
+def hls_manifest_summary(body):
+    text = body.decode("utf-8", "replace") if isinstance(body, bytes) else str(body or "")
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    audio_tracks = []
+    subtitle_tracks = []
+    variant_count = 0
+
+    def attributes(line):
+        result = {}
+        for match in re.finditer(r'([A-Z0-9-]+)=("(?:[^"]*)"|[^,]*)', line):
+            result[match.group(1)] = match.group(2).strip('"')
+        return result
+
+    for line in lines:
+        if line.startswith("#EXT-X-STREAM-INF:"):
+            variant_count += 1
+        elif line.startswith("#EXT-X-MEDIA:"):
+            item = attributes(line)
+            kind = item.get("TYPE", "").upper()
+            track = {
+                "name": item.get("NAME", ""),
+                "language": item.get("LANGUAGE", ""),
+                "default": item.get("DEFAULT", "").upper() == "YES",
+                "autoselect": item.get("AUTOSELECT", "").upper() == "YES",
+                "uri": item.get("URI", ""),
+            }
+            if kind == "AUDIO":
+                audio_tracks.append(track)
+            elif kind == "SUBTITLES":
+                subtitle_tracks.append(track)
+
+    return {
+        "variant_count": variant_count,
+        "audio_tracks": audio_tracks,
+        "subtitle_tracks": subtitle_tracks,
+    }
+
+
 def probe_stream(url, referer):
     headers = {
         "User-Agent": UA,
@@ -755,15 +793,17 @@ def probe_stream(url, referer):
     try:
         with urlopen(Request(url, headers=headers), timeout=12) as response:
             body = response.read(65536)
+            is_hls = body.lstrip().startswith(b"#EXTM3U")
             return {
                 "status": response.status,
                 "content_type": response.headers.get("Content-Type", ""),
-                "hls_manifest": body.lstrip().startswith(b"#EXTM3U"),
+                "hls_manifest": is_hls,
+                "hls_details": hls_manifest_summary(body) if is_hls else None,
             }
     except HTTPError as exc:
-        return {"status": exc.code, "content_type": exc.headers.get("Content-Type", ""), "hls_manifest": False}
+        return {"status": exc.code, "content_type": exc.headers.get("Content-Type", ""), "hls_manifest": False, "hls_details": None}
     except (URLError, TimeoutError, OSError, HTTPException):
-        return {"status": 0, "content_type": "", "hls_manifest": False}
+        return {"status": 0, "content_type": "", "hls_manifest": False, "hls_details": None}
 
 
 def xianxia_config_summary(body):
@@ -1243,6 +1283,85 @@ def nineanime_player_summary(player_url, html):
     }
 
 
+def yurn_player_summary(player_url, html):
+    """Decode Yurn's packed JWPlayer config, HLS mirrors, audio groups, and captions."""
+    page_probe = PageProbe()
+    page_probe.feed(html or "")
+    packed_scripts = [
+        body for body in page_probe.script_bodies
+        if "eval(function(p,a,c,k,e,d)" in body
+    ]
+    decoded = next(
+        (value for value in (decode_packed_player_script(body) for body in packed_scripts)
+         if value and "jwplayer" in value and "links" in value and "sources" in value),
+        None,
+    )
+    if not decoded:
+        return {"decoded": False, "packed_script_count": len(packed_scripts)}
+
+    links_block = re.search(r"""links\s*=\s*\{([^}]+)\}""", decoded, re.S)
+    hls_urls = []
+    if links_block:
+        hls_urls = list(dict.fromkeys(re.findall(
+            r"""['"]hls\d+['"]\s*:\s*['"]([^'"]+)""",
+            links_block.group(1),
+        )))
+
+    tracks = []
+    for block in re.findall(r"\{[^{}]{0,4096}\}", decoded):
+        if not re.search(r"""['"]?kind['"]?\s*:\s*['"]captions['"]""", block, re.I):
+            continue
+        file_match = re.search(r"""['"]?file['"]?\s*:\s*['"]([^'"]+)""", block, re.I)
+        label_match = re.search(r"""['"]?label['"]?\s*:\s*['"]([^'"]+)""", block, re.I)
+        if not file_match:
+            continue
+        track_url = file_match.group(1).replace("\\/", "/")
+        track_url = urljoin(player_url, track_url)
+        tracks.append({
+            "label": label_match.group(1) if label_match else "Unknown",
+            "url": track_url,
+        })
+
+    hls_probes = [
+        {"url": stream_url, **probe_stream(stream_url, player_url)}
+        for stream_url in hls_urls
+    ]
+    subtitle_probes = []
+    for track in tracks:
+        response = get(track["url"], player_url)
+        subtitle_probes.append({
+            "label": track["label"],
+            "url": track["url"],
+            "status": response["status"],
+            "content_type": response["type"],
+            "vtt_format": response["body"].lstrip().startswith("WEBVTT"),
+        })
+
+    return {
+        "decoded": True,
+        "hls_source_count": len(hls_urls),
+        "hls_sources": hls_probes,
+        "audio_tracks": [
+            item
+            for source in hls_probes
+            for item in ((source.get("hls_details") or {}).get("audio_tracks") or [])
+        ],
+        "manifest_subtitle_tracks": [
+            item
+            for source in hls_probes
+            for item in ((source.get("hls_details") or {}).get("subtitle_tracks") or [])
+        ],
+        "jwplayer_subtitle_track_count": len(tracks),
+        "jwplayer_subtitle_labels": [track["label"] for track in tracks],
+        "subtitle_asset_probes": subtitle_probes,
+        "english_audio_selected_by_page": bool(
+            re.search(r"""audio_set\(['"]English['"]\)""", decoded)
+            or re.search(r"""set_audio_track\(['"]English['"]\)""", decoded)
+        ),
+        "quality_labels": re.findall(r"""['"]\d+['"]\s*:\s*['"]([^'"]+p)['"]""", decoded),
+    }
+
+
 def inspect(name, page_url):
     page = load_sample_page(name, page_url)
     result = {
@@ -1480,6 +1599,8 @@ def inspect(name, page_url):
         probe_result["dead_player_message"] = has_dead_player_message(response["body"])
         if host(candidate).endswith("9anime.cx") and response["status"] == 200 and response["body"]:
             probe_result["nineanime_player"] = nineanime_player_summary(candidate, response["body"])
+        if host(candidate) == "yurn.online" and response["status"] == 200 and response["body"]:
+            probe_result["yurn_player"] = yurn_player_summary(candidate, response["body"])
         video_match = re.search(r"[?&]video=([kx][A-Za-z0-9]+)", candidate, re.I)
         if not video_match:
             video_match = re.search(r"/(?:video|embed/video)/([kx][A-Za-z0-9]+)", candidate, re.I)
