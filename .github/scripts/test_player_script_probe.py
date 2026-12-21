@@ -919,6 +919,24 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertIn('URLEncoder.encode(privateId, "UTF-8")', helper)
 
 
+    def test_packed_player_decoder_unpacks_base36_tokens(self):
+        script = "eval(function(p,a,c,k,e,d){return p}('0 1',36,2,'hello|world'.split('|'),0,{}))"
+        self.assertEqual(PROBE.decode_packed_player_script(script), "hello world")
+
+    def test_hls_manifest_summary_preserves_audio_and_subtitle_groups(self):
+        manifest = """#EXTM3U
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="English",LANGUAGE="en",DEFAULT=YES,AUTOSELECT=YES,URI="audio-en.m3u8"
+#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="Japanese",LANGUAGE="ja",DEFAULT=NO,AUTOSELECT=YES,URI="audio-ja.m3u8"
+#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="English",LANGUAGE="en",DEFAULT=YES,URI="subs-en.vtt"
+#EXT-X-STREAM-INF:BANDWIDTH=2500000,AUDIO="audio",SUBTITLES="subs"
+video-1080p.m3u8
+"""
+        summary = PROBE.hls_manifest_summary(manifest)
+        self.assertEqual(summary["variant_count"], 1)
+        self.assertEqual([track["name"] for track in summary["audio_tracks"]], ["English", "Japanese"])
+        self.assertEqual([track["name"] for track in summary["subtitle_tracks"]], ["English"])
+        self.assertTrue(summary["audio_tracks"][0]["default"])
+
     def test_packed_player_decoder_unpacks_base62_tokens(self):
         script = "eval(function(p,a,c,k,e,d){return p}('0 1',62,2,'hello|world'.split('|'),0,{}))"
         self.assertEqual(PROBE.decode_packed_player_script(script), "hello world")
