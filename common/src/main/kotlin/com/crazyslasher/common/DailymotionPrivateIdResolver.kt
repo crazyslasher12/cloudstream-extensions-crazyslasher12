@@ -87,7 +87,7 @@ object DailymotionPrivateIdResolver {
         return resolution ?: hinted ?: Qualities.Unknown.value
     }
 
-    private fun emitSubtitles(root: JSONObject, subtitleCallback: (SubtitleFile) -> Unit, headers: Map<String, String>) {
+    private suspend fun emitSubtitles(root: JSONObject, subtitleCallback: (SubtitleFile) -> Unit, headers: Map<String, String>) {
         val subtitles = root.optJSONObject("subtitles") ?: return
         val keys = subtitles.keys()
         while (keys.hasNext()) {
