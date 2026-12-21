@@ -28,11 +28,12 @@ class LMANIMEProvider : MainAPI() {
     override val supportedTypes = setOf(TvType.Anime, TvType.AnimeMovie)
 
     override val mainPage = listOf(
+        MainPageData("Featured Series", "featured-home", false),
         MainPageData("Latest Release", "latest", false),
         MainPageData("Completed Series", "completed-home", false),
-        MainPageData("Recommendation", "recommendation", false),
+        MainPageData("Ongoing Series", "ongoing-home", false),
         MainPageData("Popular Catalogue", "anime/?status=&type=&order=popular", false),
-        MainPageData("Ongoing", "ongoing/", false),
+        MainPageData("Ongoing Catalogue", "ongoing/", false),
         MainPageData("Completed Catalogue", "anime/?status=completed&type=&order=update", false),
         MainPageData("Upcoming", "upcoming/", false),
         MainPageData("Schedule", "schedule/", false),
@@ -85,15 +86,28 @@ class LMANIMEProvider : MainAPI() {
         return cards.mapNotNull { it.toResult() }.distinctBy { it.url }
     }
 
+    private fun featuredResults(document: org.jsoup.nodes.Document): List<SearchResponse> {
+        val cards = document.select(
+            ".swiper-slide, .owl-carousel .owl-item, #slider .item, .slider .item, " +
+                ".featured .item, .featured-item, .hero .item"
+        )
+        return cards.mapNotNull { card ->
+            val anchor = card.selectFirst("a[href]") ?: return@mapNotNull null
+            val result = anchor.toResult() ?: card.toResult()
+            result?.takeIf { !it.url.contains("-episode-", true) }
+        }.distinctBy { it.url }
+    }
+
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
         val homeHeading = when (request.data) {
             "latest" -> "Latest Release"
             "completed-home" -> "Completed Series"
-            "recommendation" -> "Recommendation"
+            "ongoing-home" -> "Ongoing Series"
             else -> null
         }
+        val isHomeRow = request.data in setOf("featured-home", "latest", "completed-home", "ongoing-home")
         val target = when {
-            homeHeading != null && page == 1 -> "$mainUrl/"
+            isHomeRow -> "$mainUrl/"
             request.data == "latest" -> "$mainUrl/anime/?order=update&status=&type=&page=$page"
             else -> {
                 val path = request.data.trimStart('/')
@@ -106,11 +120,17 @@ class LMANIMEProvider : MainAPI() {
         }
         val document = app.get(target, referer = mainUrl).document
 
-        if (homeHeading != null && page == 1) {
-            val section = document.select("div.bixbox").firstOrNull { box ->
-                box.selectFirst("h2, h3")?.text()?.contains(homeHeading, true) == true
+        if (isHomeRow && page == 1) {
+            val items = when (request.data) {
+                "featured-home" -> featuredResults(document)
+                else -> {
+                    val section = document.select("div.bixbox, div.section, section, .widget").firstOrNull { box ->
+                        box.selectFirst("h2, h3, h4, .section-title, .widget-title")
+                            ?.text()?.contains(homeHeading.orEmpty(), true) == true
+                    }
+                    section?.toResults().orEmpty()
+                }
             }
-            val items = section?.toResults().orEmpty()
             return newHomePageResponse(request.name, items, hasNext = false)
         }
 
@@ -205,7 +225,17 @@ class LMANIMEProvider : MainAPI() {
             com.crazyslasher.common.cancellableRunCatching { app.get(seriesUrl, referer = mainUrl).document }.getOrNull() ?: document
         } else document
 
-        val episodes = parseEpisodes(seriesDocument, seriesUrl).ifEmpty { parseEpisodes(document, url) }
+        // The series page can lag behind the episode post's own archive.
+        // LMANIME's Beyond Time's Gaze page, for example, lists only 39 entries
+        // while the Episode 52 post exposes the complete 1–52 archive. Merge both
+        // sources so a stale series page cannot truncate the CloudStream season.
+        val archiveEpisodes = parseEpisodes(seriesDocument, seriesUrl)
+        val postArchiveEpisodes = if (isEpisode && document !== seriesDocument) {
+            parseEpisodes(document, url)
+        } else emptyList()
+        val episodes = (archiveEpisodes + postArchiveEpisodes)
+            .distinctBy { it.episode ?: it.data }
+            .sortedBy { it.episode ?: Int.MAX_VALUE }
         val title = pageTitle(seriesDocument)
             .replace(Regex("(?i)\\s+Episode\\s+\\d+.*$"), "")
             .trim()
