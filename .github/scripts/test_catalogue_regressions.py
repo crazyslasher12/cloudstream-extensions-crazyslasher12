@@ -236,6 +236,11 @@ class CatalogueRegressionTests(unittest.TestCase):
                 'MainPageData("Arriving Today", "arriving-today", false)',
                 '"arriving-today" -> parseArrivingToday(doc, pageUrl)',
             ],
+            "MyDonghua/src/main/kotlin/com/crazyslasher/mydonghua/MyDonghuaProvider.kt": [
+                "coerceAtMost(100)",
+                "episodeDocs.add(nextDoc)",
+                "sortedWith(compareBy<Episode>",
+            ],
         }
         for relative_path, needles in checks.items():
             source = (root / relative_path).read_text(encoding="utf-8")
