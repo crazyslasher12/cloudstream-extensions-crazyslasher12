@@ -237,8 +237,8 @@ class CatalogueRegressionTests(unittest.TestCase):
                 'if(p=="featured")',
             ],
             "XiaoBhai/src/main/kotlin/com/crazyslasher/xiaobhai/XiaoBhaiProvider.kt": [
-                'MainPageData("Arriving Today", "arriving-today", false)',
-                '"arriving-today" -> parseArrivingToday(doc, pageUrl)',
+                'MainPageData("Popular Series Weekly", "trending-weekly", false)',
+                'MainPageData("New Movie", "new-movie", false)',
             ],
             "MyDonghua/src/main/kotlin/com/crazyslasher/mydonghua/MyDonghuaProvider.kt": [
                 "coerceAtMost(100)",
