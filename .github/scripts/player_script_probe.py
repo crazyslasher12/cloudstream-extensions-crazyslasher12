@@ -59,6 +59,13 @@ SOURCES = (
     ("XiaoBhai", "https://xiaobhaidonghua.com/martial-master-episode-717-subtitle-multi/"),
 )
 
+TARGETED_EPISODE_SAMPLES = (
+    ("MisterDonghua target Soul Land 2 episode 178",
+     "https://misterdonghua.com/soul-land-2-the-peerless-tang-sect-episode-178-mister-donghua/"),
+    ("Anime4i target Soul Land 2 episode 178",
+     "https://anime4i.com/soul-land-2-the-peerless-tang-sect-episode-178-english-subtitles"),
+)
+
 
 class VisibleTextParser(HTMLParser):
     HIDDEN = {"script", "style", "template", "noscript"}
@@ -1499,7 +1506,7 @@ def inspect(name, page_url):
 
 def expanded_samples():
     """Audit the configured episode plus two current episode links from each live homepage."""
-    samples = list(SOURCES)
+    samples = list(SOURCES) + list(TARGETED_EPISODE_SAMPLES)
     for provider, sample_url in SOURCES:
         slug = re.sub(r"[^a-z0-9]+", "_", provider.lower()).strip("_")
         home_path = Path("monitor-output") / "pages" / (slug + "_home.html")
