@@ -27,7 +27,7 @@ object DailymotionPrivateIdResolver {
         """(?i)(?:dailymotion\.com/(?:embed/)?video/|geo\.dailymotion\.com/video/|[?&]video=)(k[a-z0-9]{5,})"""
     )
     private val providerConfigId = Regex(
-        """(?is)["'](?:platform|from)["']\\s*[:=]\\s*["'](?:dailymotion|dm)["'][\\s\\S]{0,600}?["'](?:url|id)["']\\s*[:=]\\s*["'](k[a-z0-9]{5,})["']"""
+        """(?is)["'](?:platform|from)["']\s*[:=]\s*["'](?:dailymotion|dm)["'][\s\S]{0,600}?["'](?:url|id)["']\s*[:=]\s*["'](k[a-z0-9]{5,})["']"""
     )
     private val userAgent =
         "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36"
