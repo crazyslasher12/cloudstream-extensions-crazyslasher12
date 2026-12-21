@@ -1034,7 +1034,7 @@ def animecube_api_summary(page_url):
         summary["animecube_source_urls"] = extract_urls(payload, page_url, allow_unknown=True)[:30]
         text_payload = json.dumps(payload, ensure_ascii=False)
         summary["animecube_dailymotion_private_ids"] = sorted(set(re.findall(
-            r"""(?i)(?:videoId|privateId|dailymotionId|dailymotion_id)["']?\\s*[:=]\\s*["'](k[a-z0-9]{5,})""",
+            r"""(?i)(?:videoId|privateId|dailymotionId|dailymotion_id)["']?\s*[:=]\s*["'](k[a-z0-9]{5,})""",
             text_payload,
         )))
     except Exception as exc:
