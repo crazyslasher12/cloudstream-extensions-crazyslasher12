@@ -36,7 +36,6 @@ class DonghuaNationProvider : MainAPI() {
         MainPageData("Recently Updated", "recent", false),
         MainPageData("Popular Episodes", "popular-episodes", false),
         MainPageData("New Donghua", "new-donghua", false),
-        MainPageData("Future Releases", "future-releases", false),
         MainPageData("Top Trending", "trending", false),
         MainPageData("Completed Donghua", "completed", false),
         MainPageData("Recommendations", "recommendation", false),
@@ -126,7 +125,7 @@ class DonghuaNationProvider : MainAPI() {
                 it.selectFirst("a[href*='/watch/'], a[href*='/anime/']")
             }
             panel == "spotlight" -> doc.select(".dn-spotlight__content a[href*='/watch/'], .dn-spotlight__content a[href*='/anime/']").toList()
-            panel == "weekly-schedule" -> doc.select(".wsch-mode-panel.is-active a[href*='/watch/'], .wsch-mode-panel.is-active a[href*='/anime/']").toList()
+            panel == "weekly-schedule" -> doc.select(".wsch-mode-panel a[href*='/watch/'], .wsch-mode-panel a[href*='/anime/']").toList()
             panel == "schedule" -> doc.select("a[href*='/watch/'], a[href*='/anime/']").toList()
             else -> {
                 val heading = doc.select("h1, h2, h3, h4").firstOrNull {
