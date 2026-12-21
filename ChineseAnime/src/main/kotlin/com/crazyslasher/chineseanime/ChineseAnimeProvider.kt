@@ -102,7 +102,7 @@ class ChineseAnimeProvider : MainAPI() {
         return cards.mapNotNull { it.toResult() }
     }
 
-    private fun Document.featuredResults(): List<SearchResponse> {
+    private fun org.jsoup.nodes.Document.featuredResults(): List<SearchResponse> {
         val heroCards = select(".swiper-slide, .owl-item, .featured .item, .hero .item")
         val cards = heroCards.ifEmpty { select(".serieslist li").take(8) }
         return cards.mapNotNull { it.toResult() }.distinctBy { it.url }
