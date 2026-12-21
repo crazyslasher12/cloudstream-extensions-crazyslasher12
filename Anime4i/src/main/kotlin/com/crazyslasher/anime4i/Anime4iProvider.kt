@@ -204,7 +204,17 @@ class Anime4iProvider : MainAPI() {
             com.crazyslasher.common.cancellableRunCatching { app.get(seriesUrl, referer = url).document }.getOrNull() ?: document
         else document
         val seriesTitle = title(seriesDocument).replace(Regex("(?i)\\s+Episode\\s+\\d+.*$"), "").trim()
-        val episodes = parseEpisodes(seriesDocument, seriesUrl).ifEmpty {
+        // Episode posts can carry a more complete archive than the linked series
+        // page. Merge both lists instead of using the post only when the series
+        // parser returns nothing; otherwise stale series pages silently truncate seasons.
+        val seriesEpisodes = parseEpisodes(seriesDocument, seriesUrl)
+        val postEpisodes = if (episodePost && document !== seriesDocument) {
+            parseEpisodes(document, url)
+        } else emptyList()
+        val mergedEpisodes = (seriesEpisodes + postEpisodes)
+            .distinctBy { it.episode ?: it.data }
+            .sortedBy { it.episode ?: Int.MAX_VALUE }
+        val episodes = mergedEpisodes.ifEmpty {
             if (episodePost) {
                 val number = episodeNumber(url, title(document))
                 listOf(newEpisode(url) {
