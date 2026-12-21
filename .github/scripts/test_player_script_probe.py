@@ -919,6 +919,11 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertIn('URLEncoder.encode(privateId, "UTF-8")', helper)
 
 
+    def test_packed_player_decoder_accepts_larger_base36_dictionaries(self):
+        tokens = "|".join(["hello"] + [""] * 500)
+        script = f"eval(function(p,a,c,k,e,d){{return p}}('0',36,501,'{tokens}'.split('|'),0,{{}}))"
+        self.assertEqual(PROBE.decode_packed_player_script(script), "hello")
+
     def test_packed_player_decoder_unpacks_base36_tokens(self):
         script = "eval(function(p,a,c,k,e,d){return p}('0 1',36,2,'hello|world'.split('|'),0,{}))"
         self.assertEqual(PROBE.decode_packed_player_script(script), "hello world")
