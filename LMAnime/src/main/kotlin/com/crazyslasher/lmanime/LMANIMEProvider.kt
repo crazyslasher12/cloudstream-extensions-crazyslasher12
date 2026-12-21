@@ -93,7 +93,7 @@ class LMANIMEProvider : MainAPI() {
         )
         return cards.mapNotNull { card ->
             val anchor = card.selectFirst("a[href]") ?: return@mapNotNull null
-            val result = anchor.toResult() ?: card.toResult()
+            val result = card.toResult() ?: anchor.toResult()
             result?.takeIf { !it.url.contains("-episode-", true) }
         }.distinctBy { it.url }
     }
