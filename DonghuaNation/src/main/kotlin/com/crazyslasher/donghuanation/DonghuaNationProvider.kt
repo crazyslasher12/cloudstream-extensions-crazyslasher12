@@ -546,7 +546,7 @@ override suspend fun loadLinks(
         val doc = app.get(watchUrl, referer = mainUrl, timeout = 15).document
         com.crazyslasher.common.SiteSubtitleDiscovery.emitFromHtml(doc.html(), watchUrl, subtitleCallback)
 
-com.crazyslasher.common.DailymotionPrivateIdResolver.resolveFromHtml(doc.html(), watchUrl, subtitleCallback, callback)
+val privateIdResolved = com.crazyslasher.common.DailymotionPrivateIdResolver.resolveFromHtml(doc.html(), watchUrl, subtitleCallback, callback)
 
 com.crazyslasher.common.DailymotionPrivateIdResolver.resolveFromHtml(doc.html(), watchUrl, subtitleCallback, callback)
         // Only use actual visible player buttons. Ignore hidden/config wrapper elements
@@ -625,7 +625,7 @@ com.crazyslasher.common.DailymotionPrivateIdResolver.resolveFromHtml(doc.html(),
                 false
             }
         }
-        return found
+        return found || privateIdResolved
     }
     /**
      * CloudStream's loadExtractor() may return true when a host is recognised
