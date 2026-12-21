@@ -16,6 +16,7 @@ PLAYER_HOSTS = (
     "dailymotion.com", "dai.ly", "ok.ru", "odnoklassniki.ru", "okcdn.ru",
     "rumble.com", "rumble.cloud", "odysee.com", "odycdn.com", "bysejikuar.com",
     "abyssplayer.com", "lplaygo.com", "morencius.com", "mp4upload.com",
+    "xianxiaplayer.online", "d.tube", "googlevideo.com",
     "9anime.cx", "vidhide", "filemoon", "streamwish", "streamtape",
     "vidmoly", "filelions", "doodstream", "mixdrop", "voe.sx", "streamsb",
     "streamhub", "gdriveplayer", "uqload", "vidplay", "mycloud", "vidguard",
