@@ -184,19 +184,19 @@ class CatalogueRegressionTests(unittest.TestCase):
         self.assertEqual(len(items), 3)
 
     def test_merges_episode_post_archive_when_series_index_is_stale(self):
-        # LMANIME's live Beyond Time's Gaze series index currently exposes 1–39,
-        # while the Episode 52 post's Related Episodes archive exposes 1–52.
+        # ChineseAnime's live Beyond Time's Gaze series page exposes 1–51,
+        # while its Episode 53 post's Related Episodes archive exposes 1–53.
         series_index = [
             {"number": float(n), "url": f"/beyond-times-gaze-episode-{n}/"}
-            for n in range(1, 40)
+            for n in range(1, 52)
         ]
         episode_post_archive = [
             {"number": float(n), "url": f"/beyond-times-gaze-episode-{n}/"}
-            for n in range(1, 53)
+            for n in range(1, 54)
         ]
         merged = merge_episode_archives(series_index, episode_post_archive)
-        self.assertEqual(len(merged), 52)
-        self.assertEqual([int(item["number"]) for item in merged], list(range(1, 53)))
+        self.assertEqual(len(merged), 53)
+        self.assertEqual([int(item["number"]) for item in merged], list(range(1, 54)))
         self.assertEqual(missing_episode_numbers(merged), [])
 
     def test_provider_homepage_rows_and_archive_merges_are_wired(self):
@@ -246,6 +246,11 @@ class CatalogueRegressionTests(unittest.TestCase):
                 "continue",
                 "episodeDocs.add(nextDoc)",
                 "sortedWith(compareBy<Episode>",
+            ],
+            "DonghuaFun/src/main/kotlin/com/crazyslasher/donghuafun/DonghuaFunProvider.kt": [
+                'MainPageData("Trending Donghua","trending-home")',
+                'trendingHomeCards(d,u)',
+                'Trending Donghua",true)',
             ],
         }
         for relative_path, needles in checks.items():
