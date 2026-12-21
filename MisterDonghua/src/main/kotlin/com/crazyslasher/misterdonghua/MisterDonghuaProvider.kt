@@ -502,7 +502,8 @@ class MisterDonghuaProvider : MainAPI() {
         }
 
         val trackBlocks = Regex("""\{[^{}]{0,4096}\}""").findAll(decoded)
-        for (block in trackBlocks) {
+        for (match in trackBlocks) {
+            val block = match.value
             if (!Regex("""(?i)["']?kind["']?\s*:\s*["']captions["']""").containsMatchIn(block)) {
                 continue
             }
