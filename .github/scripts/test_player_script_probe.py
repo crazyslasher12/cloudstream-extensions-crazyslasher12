@@ -539,6 +539,16 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertIn('Regex("""(?i)\\b(2160|1440|1080|720|480|360|240)p\\b""")', extractor)
         self.assertIn("parsed.userInfo != null || parsed.host.isNullOrBlank()", extractor)
 
+    def test_misterdonghua_routes_yurn_through_custom_hls_and_subtitle_resolver(self):
+        root = pathlib.Path(__file__).parents[2]
+        source = (root / "MisterDonghua/src/main/kotlin/com/crazyslasher/misterdonghua/MisterDonghuaProvider.kt").read_text(encoding="utf-8")
+        self.assertIn('playerUrl.contains("yurn.online/embed/"', source)
+        self.assertIn("loadYurnLinks(playerUrl, data, subtitles, links)", source)
+        self.assertIn("private suspend fun loadYurnLinks", source)
+        self.assertIn("M3u8Helper.generateM3u8", source)
+        self.assertIn("newSubtitleFile(label, subtitleUrl)", source)
+        self.assertIn("count in 1..10000", source)
+
     def test_common_odysee_resolver_emits_signed_embed_sdk_and_v6_routes(self):
         root = pathlib.Path(__file__).parents[2]
         source = (root / "common/src/main/kotlin/com/crazyslasher/common/OdyseeExtractor.kt").read_text(encoding="utf-8")
