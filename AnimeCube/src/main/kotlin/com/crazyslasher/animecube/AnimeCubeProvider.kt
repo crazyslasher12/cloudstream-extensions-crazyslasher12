@@ -555,7 +555,10 @@ class AnimeCubeProvider : MainAPI() {
             // still returning the embed-authorized private Dailymotion ID.
             // A k-prefixed privateId is authoritative on its own; public IDs
             // are accepted only when the source explicitly identifies Dailymotion.
-            val id = privateId.takeIf { it.startsWith("k", true) }
+            // Prefer an explicit privateId even when the API omits its platform
+            // label or the identifier does not use the usual k-prefix. When a
+            // platform is present, also accept its public videoId as a GEO fallback.
+            val id = privateId.takeIf { it.isNotBlank() }
                 ?: if (platform == "dailymotion" || platform == "dm") videoId else ""
             if (id.isNotBlank()) {
                 val quality = node.path("quality").asText().takeIf(String::isNotBlank)
@@ -569,6 +572,18 @@ class AnimeCubeProvider : MainAPI() {
         }
         visit(payload)
         return found.map { it.key to it.value }
+    }
+
+    /** Extract Dailymotion IDs from real player URLs found in API or page markup. */
+    private fun animeCubeDailymotionUrlCandidates(urls: Set<String>): List<Pair<String, String?>> {
+        val ids = linkedSetOf<String>()
+        val pattern = Regex("""(?i)(?:dailymotion\\.com|geo\\.dailymotion\\.com)/(?:embed/video/|video/)([a-z0-9]+)""")
+        urls.forEach { url ->
+            pattern.find(url)?.groupValues?.get(1)?.let { id ->
+                if (id.isNotBlank()) ids.add(id)
+            }
+        }
+        return ids.map { it to null }
     }
 
     /** Collect real player URLs exposed directly by the watch HTML and its inline scripts. */
@@ -686,12 +701,18 @@ class AnimeCubeProvider : MainAPI() {
         direct.addAll(pageDirect)
         embeds.addAll(pageEmbeds)
 
+        // Some episode records expose only a player URL (rather than structured
+        // platform/privateId fields). Try the same site-authorized GEO path for
+        // Dailymotion IDs extracted from those actual URLs before native fallback.
+        dailymotionSources.addAll(animeCubeDailymotionUrlCandidates(embeds))
+        val uniqueDailymotionSources = dailymotionSources.distinctBy { it.first }
+
         direct.forEach { emitDirect(it, page, callback) }
         // Prefer AnimeCube's embed-authorized Dailymotion GEO HLS variants. If
         // this site-specific route fails, retain the original native extractor
         // candidate below as a fallback; all other real players remain untouched.
         var emittedDailymotion = false
-        for ((privateId, quality) in dailymotionSources) {
+        for ((privateId, quality) in uniqueDailymotionSources) {
             val emitted = emitAnimeCubeDailymotion(privateId, page, quality, subtitleCallback) { callback(it) }
             emittedDailymotion = emittedDailymotion || emitted
             if (emitted) embeds.remove("https://www.dailymotion.com/video/$privateId")
