@@ -549,6 +549,15 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertIn("newSubtitleFile(label, subtitleUrl)", source)
         self.assertIn("it in 1..10000", source)
 
+    def test_browser_probe_captures_legacy_hash_player_api_payloads(self):
+        root = pathlib.Path(__file__).parents[2]
+        source = (root / ".github/scripts/provider_browser_probe.py").read_text(encoding="utf-8")
+        self.assertIn("MisterDonghua legacy hash player", source)
+        self.assertIn("https://misterdonghua.in/#hd9izx", source)
+        self.assertIn("same_site_api", source)
+        self.assertIn('{"xhr", "fetch"}', source)
+        self.assertIn("body_preview", source)
+
     def test_common_odysee_resolver_emits_signed_embed_sdk_and_v6_routes(self):
         root = pathlib.Path(__file__).parents[2]
         source = (root / "common/src/main/kotlin/com/crazyslasher/common/OdyseeExtractor.kt").read_text(encoding="utf-8")
