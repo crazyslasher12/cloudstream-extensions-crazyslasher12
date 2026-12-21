@@ -5,6 +5,7 @@ import com.lagradost.cloudstream3.SubtitleFile
 import com.lagradost.cloudstream3.app
 import com.lagradost.cloudstream3.newSubtitleFile
 import com.lagradost.cloudstream3.extractors.Odnoklassniki
+import com.lagradost.cloudstream3.extractors.VidHidePro
 import com.lagradost.cloudstream3.plugins.BasePlugin
 import com.lagradost.cloudstream3.plugins.CloudstreamPlugin
 import com.lagradost.cloudstream3.utils.*
@@ -63,7 +64,7 @@ private object DonghivePacker {
     }
 }
 
-class MorenciusExtractor : ExtractorApi() {
+class MorenciusExtractor : VidHidePro() {
     override val name = "Morencius"
     override val mainUrl = "https://morencius.com"
     override val requiresReferer = true
@@ -116,6 +117,15 @@ class MorenciusExtractor : ExtractorApi() {
                     referer = url,
                     headers = mapOf("Referer" to url)
                 ).forEach(callback)
+            }
+        }
+
+        // Keep the site's existing direct-HLS route, then let CloudStream's
+        // proven VidHidePro/JWPlayer parser discover packed MP4/HLS variants
+        // that are not exposed as a literal .m3u8 URL in the page source.
+        runCatching {
+            super.getUrl(url, playerReferer, subtitleCallback) { link ->
+                if (streams.none { it == link.url }) callback(link)
             }
         }
     }
