@@ -85,7 +85,7 @@ jobs:
           python3 -m pip install --disable-pip-version-check playwright
           python3 -m playwright install --with-deps chromium
 
-      - name: Open all fourteen episode pages and inspect player tabs, frames, and network handoffs
+      - name: Open all fourteen provider pages plus targeted Soul Land 2 fallback pages
         run: python3 .github/scripts/provider_browser_probe.py | tee provider-browser-console.txt
 
       - name: Upload provider scrape report
