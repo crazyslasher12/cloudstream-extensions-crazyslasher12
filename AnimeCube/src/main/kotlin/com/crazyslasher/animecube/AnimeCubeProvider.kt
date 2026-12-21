@@ -489,18 +489,39 @@ class AnimeCubeProvider : MainAPI() {
         // The GEO response carries the site's actual subtitle tracks. The
         // private-ID route must emit them too; otherwise the successful custom
         // HLS path bypasses the shared resolver's subtitle discovery.
-        val subtitleGroups = geo.path("subtitles")
+        val subtitleEnvelope = geo.path("subtitles")
+        // Dailymotion's GEO response has used both the legacy flat
+        // {language: { urls: [...] }} layout and the newer
+        // {data: {language: {label, urls: [...]}}, enable: ...} layout.
+        // Read the actual language map in either shape; iterating the newer
+        // envelope directly silently drops every subtitle track.
+        val subtitleGroups = subtitleEnvelope.path("data")
+            .takeIf { it.isObject } ?: subtitleEnvelope
         if (subtitleGroups.isObject) {
             val groups = subtitleGroups.fields()
             while (groups.hasNext()) {
                 val group = groups.next()
-                val urls = group.value.path("urls")
-                if (!urls.isArray) continue
-                urls.forEach { node ->
-                    val subtitleUrl = node.asText().takeIf { it.startsWith("http", true) } ?: return@forEach
-                    subtitleCallback(newSubtitleFile(group.key, subtitleUrl) {
-                        this.headers = requestHeaders
-                    })
+                val entry = group.value
+                val language = entry.path("label").asText()
+                    .takeIf(String::isNotBlank) ?: entry.path("language").asText()
+                    .takeIf(String::isNotBlank) ?: group.key
+                val urls = entry.path("urls")
+                if (urls.isArray) {
+                    urls.forEach { node ->
+                        val subtitleUrl = node.asText().takeIf { it.startsWith("http", true) }
+                            ?: return@forEach
+                        subtitleCallback(newSubtitleFile(language, subtitleUrl) {
+                            this.headers = requestHeaders
+                        })
+                    }
+                } else {
+                    val singleUrl = entry.path("url").asText()
+                        .takeIf { it.startsWith("http", true) }
+                    if (singleUrl != null) {
+                        subtitleCallback(newSubtitleFile(language, singleUrl) {
+                            this.headers = requestHeaders
+                        })
+                    }
                 }
             }
         }
