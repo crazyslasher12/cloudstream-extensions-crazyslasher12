@@ -7,7 +7,9 @@ and whether Dailymotion metadata actually exposes an HLS stream.
 """
 from __future__ import annotations
 import base64
+import hashlib
 import json
+import secrets
 from http.client import HTTPException
 from concurrent.futures import ThreadPoolExecutor
 import re
@@ -17,7 +19,7 @@ from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.parse import parse_qs, unquote, urljoin, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urljoin, urlsplit
 from urllib.request import Request, urlopen
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -201,7 +203,7 @@ class PageProbe(HTMLParser):
             self.controls.append({"label": label, "tag": tag, "attrs": control["attrs"]})
 
 
-def get(url, referer=None):
+def get(url, referer=None, extra_headers=None):
     headers = {
         "User-Agent": UA,
         "Accept": "text/html,application/json,*/*",
@@ -210,6 +212,8 @@ def get(url, referer=None):
     }
     if referer:
         headers["Referer"] = referer
+    if extra_headers:
+        headers.update(extra_headers)
     last_error = ""
     for attempt in range(2):
         try:
@@ -965,6 +969,79 @@ def load_sample_page(provider, page_url):
     return get(page_url)
 
 
+def animecube_api_summary(page_url):
+    """Exercise AnimeCube's live context/source APIs, including its X-Obf AES-GCM payload."""
+    parsed = urlsplit(page_url)
+    episode_code = parse_qs(parsed.query).get("episode", [None])[0]
+    if not episode_code and parsed.path.startswith("/watch/"):
+        episode_code = parsed.path.rstrip("/").split("/")[-1]
+    if not episode_code:
+        return {"animecube_episode_code": "", "animecube_api_note": "No episode query or legacy watch code."}
+
+    encoded_code = quote(episode_code, safe="")
+    context = get(
+        f"https://animecube.live/api/watch/{encoded_code}/context",
+        page_url,
+    )
+    summary = {
+        "animecube_episode_code": episode_code,
+        "animecube_context_status": context["status"],
+    }
+    try:
+        envelope = json.loads(context["body"])
+        data = envelope.get("data") if isinstance(envelope, dict) else None
+        summary["animecube_context_success"] = bool(envelope.get("success")) if isinstance(envelope, dict) else False
+        if isinstance(data, dict):
+            anime = data.get("anime") or {}
+            summary["animecube_context_title"] = anime.get("title", "") if isinstance(anime, dict) else ""
+            groups = data.get("episodeGroups") or []
+            summary["animecube_context_episode_count"] = sum(
+                len(group.get("episodes") or []) for group in groups if isinstance(group, dict)
+            ) if isinstance(groups, list) else 0
+    except (ValueError, TypeError, AttributeError):
+        summary["animecube_context_success"] = False
+
+    obf = secrets.token_hex(16)
+    source_response = get(
+        f"https://animecube.live/api/watch/{encoded_code}/sources",
+        page_url,
+        {"X-Obf": obf, "Accept": "application/json"},
+    )
+    summary["animecube_sources_status"] = source_response["status"]
+    try:
+        envelope = json.loads(source_response["body"])
+        data = envelope.get("data") if isinstance(envelope, dict) else None
+        if not isinstance(data, dict):
+            return summary
+        encrypted = data.get("d")
+        if isinstance(encrypted, str) and encrypted:
+            raw = base64.b64decode(encrypted)
+            if len(raw) <= 28:
+                raise ValueError("Encrypted source payload is too short.")
+            from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+            key = hashlib.sha256(obf.encode("utf-8")).digest()
+            decoded = AESGCM(key).decrypt(raw[:12], raw[12:], None).decode("utf-8")
+            payload = json.loads(decoded)
+        else:
+            payload = data
+        sources = payload.get("sources") if isinstance(payload, dict) else None
+        summary["animecube_sources_success"] = bool(envelope.get("success")) if isinstance(envelope, dict) else False
+        summary["animecube_source_count"] = len(sources) if isinstance(sources, list) else 0
+        summary["animecube_source_types"] = sorted({
+            str(item.get("provider") or item.get("type") or item.get("server") or "")
+            for item in sources if isinstance(item, dict)
+        }) if isinstance(sources, list) else []
+        summary["animecube_source_urls"] = extract_urls(payload, page_url, allow_unknown=True)[:30]
+        text_payload = json.dumps(payload, ensure_ascii=False)
+        summary["animecube_dailymotion_private_ids"] = sorted(set(re.findall(
+            r"""(?i)(?:videoId|privateId|dailymotionId|dailymotion_id)["']?\\s*[:=]\\s*["'](k[a-z0-9]{5,})""",
+            text_payload,
+        )))
+    except Exception as exc:
+        summary["animecube_sources_decode_error"] = str(exc)[:240]
+    return summary
+
+
 def inspect(name, page_url):
     page = load_sample_page(name, page_url)
     result = {
@@ -976,6 +1053,8 @@ def inspect(name, page_url):
         "control_labels": [], "control_details": [], "mirror_pages_followed": [], "mirror_page_results": [], "player_config_routes_followed": [], "player_config_results": [], "external_script_paths": [],
         "static_ajax_urls": [], "inline_player_hints": [], "maccms_player_config": {},
     }
+    if name.lower().startswith("animecube"):
+        result.update(animecube_api_summary(page_url))
     if page["status"] != 200 or not page["body"]:
         result["warnings"].append("Episode page did not return readable HTTP 200 HTML.")
         # The Blogger page can be rate-limited independently of its advertised
