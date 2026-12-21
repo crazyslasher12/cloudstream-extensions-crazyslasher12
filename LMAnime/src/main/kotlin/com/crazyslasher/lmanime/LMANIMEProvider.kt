@@ -31,7 +31,8 @@ class LMANIMEProvider : MainAPI() {
         MainPageData("Featured Series", "featured-home", false),
         MainPageData("Latest Release", "latest", false),
         MainPageData("Completed Series", "completed-home", false),
-        MainPageData("Ongoing Series", "ongoing-home", false),
+        MainPageData("Recommendation", "recommendation", false),
+        MainPageData("Latest Post", "latest-post", false),
         MainPageData("Popular Catalogue", "anime/?status=&type=&order=popular", false),
         MainPageData("Ongoing Catalogue", "ongoing/", false),
         MainPageData("Completed Catalogue", "anime/?status=completed&type=&order=update", false),
@@ -80,9 +81,9 @@ class LMANIMEProvider : MainAPI() {
     }
 
     private fun Element.toResults(): List<SearchResponse> {
-        val siteCards = select("div.listupd > article a.tip, div.listupd article.bs a[href]")
+        val siteCards = select("div.listupd > article a.tip, div.listupd article.bs a[href], .serieslist li a[href], .ongoingseries li a[href]")
         val cards = if (siteCards.isNotEmpty()) siteCards else
-            select("div.listupd .bsx a[href], div.listupd .bs a[href]")
+            select("div.listupd .bsx a[href], div.listupd .bs a[href], .serieslist li a[href], .ongoingseries li a[href]")
         return cards.mapNotNull { it.toResult() }.distinctBy { it.url }
     }
 
@@ -93,19 +94,46 @@ class LMANIMEProvider : MainAPI() {
         )
         return cards.mapNotNull { card ->
             val anchor = card.selectFirst("a[href]") ?: return@mapNotNull null
-            val result = card.toResult() ?: anchor.toResult()
-            result?.takeIf { !it.url.contains("-episode-", true) }
-        }.distinctBy { it.url }
+            val titleAnchor = card.selectFirst("h2 a[href], h3 a[href], h4 a[href], .title a[href]") ?: anchor
+            titleAnchor.toResult()
+        }.distinctBy { it.url }.ifEmpty {
+            // Some home themes render the hero as paired Watch Now/title links
+            // without the usual carousel wrapper classes.
+            document.select("a[href]").filter { it.text().trim().equals("Watch Now", true) }
+                .mapNotNull { watch ->
+                    val card = watch.parents().firstOrNull { parent ->
+                        parent.selectFirst("h2 a[href], h3 a[href], h4 a[href]") != null
+                    } ?: watch.parent() ?: watch
+                    val titleAnchor = card.selectFirst("h2 a[href], h3 a[href], h4 a[href]") ?: watch
+                    titleAnchor.toResult()
+                }.distinctBy { it.url }
+        }
+    }
+
+    private fun latestPostResults(document: org.jsoup.nodes.Document): List<SearchResponse> {
+        val heading = document.select("h1, h2, h3, h4").firstOrNull {
+            it.text().trim().equals("Latest Post", true)
+        } ?: return emptyList()
+        var node: Element? = heading
+        repeat(6) {
+            node = node?.parent()
+            val links = node?.select("ul li a[href]").orEmpty()
+            if (links.isNotEmpty() && links.size <= 20) {
+                return links.mapNotNull { it.toResult() }.distinctBy { it.url }
+            }
+        }
+        return emptyList()
     }
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
         val homeHeading = when (request.data) {
             "latest" -> "Latest Release"
             "completed-home" -> "Completed Series"
-            "ongoing-home" -> "Ongoing Series"
+            "recommendation" -> "Recommendation"
+            "latest-post" -> "Latest Post"
             else -> null
         }
-        val isHomeRow = request.data in setOf("featured-home", "latest", "completed-home", "ongoing-home")
+        val isHomeRow = request.data in setOf("featured-home", "latest", "completed-home", "recommendation", "latest-post")
         val target = when {
             isHomeRow -> "$mainUrl/"
             request.data == "latest" -> "$mainUrl/anime/?order=update&status=&type=&page=$page"
@@ -123,6 +151,7 @@ class LMANIMEProvider : MainAPI() {
         if (isHomeRow && page == 1) {
             val items = when (request.data) {
                 "featured-home" -> featuredResults(document)
+                "latest-post" -> latestPostResults(document)
                 else -> {
                     val section = document.select("div.bixbox, div.section, section, .widget").firstOrNull { box ->
                         box.selectFirst("h2, h3, h4, .section-title, .widget-title")
