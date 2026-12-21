@@ -544,6 +544,8 @@ override suspend fun loadLinks(
         val document = app.get(data, referer = mainUrl, timeout = 10).document
    com.crazyslasher.common.SiteSubtitleDiscovery.emitFromHtml(document.html(), data, subtitleCallback)
 
+   com.crazyslasher.common.DailymotionPrivateIdResolver.resolveFromHtml(document.html(), data, subtitleCallback, callback)
+
         // Collect every real mirror advertised by Mister Donghua. Put the site's
         // selected server first, then try its remaining server options in page order.
         // This exposes alternatives such as Dailymotion and Rumble without guessing
