@@ -330,7 +330,7 @@ override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(S
   val d=withTimeoutOrNull(12_000L) { app.get(u,referer=mainUrl).document } ?: return false
   com.crazyslasher.common.SiteSubtitleDiscovery.emitFromHtml(d.html(), u, subtitleCallback)
 
-  com.crazyslasher.common.DailymotionPrivateIdResolver.resolveFromHtml(d.html(), u, subtitleCallback, callback)
+val privateIdResolved = com.crazyslasher.common.DailymotionPrivateIdResolver.resolveFromHtml(d.html(), u, subtitleCallback, callback)
   val mirrors=linkedSetOf<String>()
   d.select("iframe[src],iframe[data-src],video[src],source[src],a[href],button,[data-em],[data-src],[data-url],[data-embed],[data-hash],[data-link],[data-iframe],[data-video],[data-server],[data-embed-url],[data-player],[data-host],[data-index],[onclick]").forEach { e ->
    if(e.isPlayerNoise()) return@forEach
@@ -374,7 +374,7 @@ override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(S
    }
   }
 
-  return found
+  return found || privateIdResolved
  }
     /**
      * CloudStream's loadExtractor() may return true when a host is recognised
