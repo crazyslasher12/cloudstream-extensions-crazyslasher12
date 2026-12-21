@@ -223,6 +223,8 @@ class CatalogueRegressionTests(unittest.TestCase):
                 'MainPageData("Weekly Schedule", "weekly-schedule", false)',
                 '.wsch-mode-panel a[href*=',
                 'MainPageData("Recently Updated", "recent", false)',
+                'slug.startsWith("$seriesSlug-episode-", true)',
+                'distinctBy { it.attr("href") }',
             ],
             "MisterDonghua/src/main/kotlin/com/crazyslasher/misterdonghua/MisterDonghuaProvider.kt": [
                 'MainPageData("Featured Series", "home-featured", false)',
