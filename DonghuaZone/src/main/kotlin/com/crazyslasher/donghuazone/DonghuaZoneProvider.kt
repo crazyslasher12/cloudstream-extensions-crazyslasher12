@@ -825,6 +825,8 @@ class DonghuaZoneProvider : MainAPI() {
         val pageUrl = absoluteUrl(data) ?: return false
         val doc = app.get(pageUrl, referer = mainUrl, timeout = 15).document
         com.crazyslasher.common.SiteSubtitleDiscovery.emitFromHtml(doc.html(), pageUrl, subtitleCallback)
+
+        com.crazyslasher.common.DailymotionPrivateIdResolver.resolveFromHtml(doc.html(), pageUrl, subtitleCallback, callback)
         val candidates = linkedSetOf<String>()
 
         // DonghuaZone's Blogger player presents separate Multi Sub, Indo Sub and
