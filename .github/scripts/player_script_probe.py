@@ -1186,7 +1186,7 @@ def decode_packed_player_script(script):
     if radix is None or radix < 2 or radix > 62 or not consume_comma():
         return None
     count = read_int()
-    if count is None or count < 1 or count > 500 or not consume_comma():
+    if count is None or count < 1 or count > 10000 or not consume_comma():
         return None
     tokens_raw = read_js_string()
     if tokens_raw is None:
