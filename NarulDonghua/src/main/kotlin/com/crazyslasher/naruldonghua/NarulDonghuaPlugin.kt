@@ -4,9 +4,6 @@ import com.crazyslasher.common.OdyseeExtractor
 import com.lagradost.cloudstream3.extractors.Dailymotion
 import com.lagradost.cloudstream3.extractors.Geodailymotion
 import com.lagradost.cloudstream3.extractors.Odnoklassniki
-import com.lagradost.cloudstream3.extractors.ByseSX
-import com.lagradost.cloudstream3.SubtitleFile
-import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.plugins.CloudstreamPlugin
 import com.lagradost.cloudstream3.plugins.BasePlugin
 
@@ -16,7 +13,6 @@ class NarulDonghuaPlugin : BasePlugin() {
         registerExtractorAPI(OdyseeExtractor())
         registerExtractorAPI(OdyseeExtractor("https://lbry.tv"))
         registerExtractorAPI(AbyssPlayerExtractor())
-        registerExtractorAPI(ByseJikuarExtractor())
         // Register all common site-provided mirrors; only links found on the page are offered.
         registerExtractorAPI(Dailymotion())
         registerExtractorAPI(Geodailymotion())
@@ -24,25 +20,6 @@ class NarulDonghuaPlugin : BasePlugin() {
         registerExtractorAPI(OkRuExtractor())
         registerExtractorAPI(SiteRumbleExtractor())
         registerMainAPI(NarulDonghuaProvider())
-    }
-}
-
-/** ByseJikuar is a ByseSX deployment with a slug after its real ID. */
-class ByseJikuarExtractor : ByseSX() {
-    override val name = "ByseJikuar"
-    override val mainUrl = "https://bysejikuar.com"
-
-    override suspend fun getUrl(
-        url: String,
-        referer: String?,
-        subtitleCallback: (SubtitleFile) -> Unit,
-        callback: (ExtractorLink) -> Unit
-    ) {
-        // Upstream ByseSX reads the last path segment as the video ID. This
-        // deployment uses /d/{id}/{slug}; normalize only the actual ID segment.
-        val normalized = Regex("""(?i)^(https?://[^/]+/(?:d|e)/[A-Za-z0-9_-]+)""")
-            .find(url)?.groupValues?.getOrNull(1) ?: url
-        super.getUrl(normalized, referer, subtitleCallback, callback)
     }
 }
 
