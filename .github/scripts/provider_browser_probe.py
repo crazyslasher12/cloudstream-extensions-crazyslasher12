@@ -22,11 +22,11 @@ PLAYER_HOSTS = (
     "streamruby", "streamup", "streamvid", "upstream", "workers.dev",
 )
 PLAYER_LABEL = re.compile(
-    r"(player|server|mirror|dailymotion|rumble|odysee|ok\\.?ru|odnoklassniki|"
+    r"(player|server|mirror|dailymotion|rumble|odysee|ok\.?ru|odnoklassniki|"
     r"byse|abyss|lplaygo|morencius|mp4upload|vid.?hide|multi.?sub|english|subtitles?)",
     re.I,
 )
-MEDIA_PATH = re.compile(r"\\.(?:m3u8|mpd|mp4|m4v|mkv|webm|aac|vtt|srt)(?:$|[?#])", re.I)
+MEDIA_PATH = re.compile(r"\.(?:m3u8|mpd|mp4|m4v|mkv|webm|aac|vtt|srt)(?:$|[?#])", re.I)
 UA = (
     "Mozilla/5.0 (Linux; Android 14; Pixel 8 Pro) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
@@ -126,7 +126,7 @@ def main() -> int:
                             continue
                         details = control.evaluate("""el => ({
                             tag: el.tagName.toLowerCase(),
-                            text: (el.innerText || el.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 100),
+                            text: (el.innerText || el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 100),
                             id: el.id || '',
                             cls: typeof el.className === 'string' ? el.className.slice(0, 120) : '',
                             href: el.getAttribute('href') || '',
@@ -182,7 +182,7 @@ def main() -> int:
 
         browser.close()
 
-    Path("provider-browser-probe.json").write_text(json.dumps(reports, indent=2) + "\\n", encoding="utf-8")
+    Path("provider-browser-probe.json").write_text(json.dumps(reports, indent=2) + "\n", encoding="utf-8")
     return 0
 
 
