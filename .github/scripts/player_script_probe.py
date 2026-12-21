@@ -1073,7 +1073,7 @@ def inspect(name, page_url):
     # provider's own resolution flow without crawling arbitrary site links.
     config_routes = player_config_routes(probe.controls, page_url)
     result["player_config_routes_followed"] = config_routes
-    for config_url in config_routes[:8]:
+    for config_url in config_routes[:12]:
         config = get(config_url, page_url)
         config_candidates = player_config_candidates(config["body"], page_url) if config["status"] == 200 else []
         result["player_config_results"].append({
@@ -1089,7 +1089,7 @@ def inspect(name, page_url):
 
     mirror_pages = mirror_page_routes(probe.controls, page_url)
     result["mirror_pages_followed"] = mirror_pages
-    for mirror_url in mirror_pages[:8]:
+    for mirror_url in mirror_pages[:20]:
         mirror = get(mirror_url, page_url)
         route_hosts = []
         if mirror["status"] == 200 and mirror["body"]:
@@ -1152,7 +1152,7 @@ def inspect(name, page_url):
             if host(endpoint) in allowed_script_hosts and not re.search(r"[$\{\}]", endpoint):
                 ajax_urls.append(endpoint)
 
-    ajax_urls = list(dict.fromkeys(ajax_urls))[:2]
+    ajax_urls = list(dict.fromkeys(ajax_urls))[:6]
     skipped_ajax_urls = [item for item in ajax_urls if not should_probe_ajax_endpoint(item)]
     ajax_urls = [item for item in ajax_urls if should_probe_ajax_endpoint(item)]
     result["static_ajax_urls"] = [urlsplit(item).path for item in ajax_urls]
@@ -1172,10 +1172,10 @@ def inspect(name, page_url):
     }
     candidates.update(maccms_candidates)
 
-    candidate_queue = sorted(candidates)[:8]
+    candidate_queue = sorted(candidates)[:24]
     probed_candidates = set()
     nested_candidates = set()
-    while candidate_queue and len(probed_candidates) < 12:
+    while candidate_queue and len(probed_candidates) < 24:
         candidate = candidate_queue.pop(0)
         if candidate in probed_candidates:
             continue
