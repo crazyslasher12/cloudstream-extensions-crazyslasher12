@@ -350,6 +350,7 @@ class NarulDonghuaProvider : MainAPI() {
 
 override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(SubtitleFile)->Unit,callback:(ExtractorLink)->Unit):Boolean {
   val start = abs(data) ?: return false
+  var privateIdResolved = false
   val playerHosts = listOf("dailymotion.com","dai.ly","rumble.com","ok.ru","odnoklassniki","filemoon","hlswish","streamwish","streamplay","gdriveplayer","drive.google","vidhide","mp4upload","dood","doodstream","streamtape","mixdrop","vidmoly","filelions","streamsb","streamhub","voe.sx","googlevideo","mega.nz","mega.co.nz","vidplay","mycloud","vidguard","streamruby","uqload","streamup","streamvid","upstream","bysejikuar.com","abyssplayer.com")
   fun isPlayer(raw:String):Boolean {
    val host = runCatching { URI(raw).host.orEmpty().lowercase() }.getOrDefault("")
@@ -381,7 +382,7 @@ override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(S
    val doc = com.crazyslasher.common.cancellableRunCatching { app.get(page,referer=if(page==start) mainUrl else start,timeout=12).document }.getOrNull() ?: return out
    com.crazyslasher.common.SiteSubtitleDiscovery.emitFromHtml(doc.html(), page, subtitleCallback)
 
-   com.crazyslasher.common.DailymotionPrivateIdResolver.resolveFromHtml(doc.html(), page, subtitleCallback, callback)
+privateIdResolved = com.crazyslasher.common.DailymotionPrivateIdResolver.resolveFromHtml(doc.html(), page, subtitleCallback, callback) || privateIdResolved
    doc.select("iframe,video,source,embed,object,track,select option,[data-em],[data-embed],[data-url],[data-link],[data-server],[data-player],[data-iframe],[data-video],[data-embed-url],[data-host],[data-id],[data-index],[data-type],[data-post],[data-hash],[onclick],a[href],button,[role=tab]").forEach { el ->
     if(el.isPlayerNoise()) return@forEach
     val attrs = (listOf("src","data-src","data-lazy-src","data-url","data-embed","data-em","data-link","data-iframe","data-video","data-server","data-embed-url","data-player","data-host","data-id","data-index","data-type","data-post","data-hash","data-content","value","href","onclick","content") + el.attributes().map { it.key }.filter { it.startsWith("data-") }).distinct()
@@ -466,7 +467,7 @@ override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(S
     }
    } ?: false
   }
-  return found
+  return found || privateIdResolved
 }
     /**
      * CloudStream's loadExtractor() may return true when a host is recognised
