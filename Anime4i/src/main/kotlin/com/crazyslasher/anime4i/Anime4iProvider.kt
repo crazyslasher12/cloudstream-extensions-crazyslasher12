@@ -443,6 +443,8 @@ class Anime4iProvider : MainAPI() {
         val pageUrl = fixUrlNull(data) ?: return false
         val document = app.get(pageUrl, referer = mainUrl, timeout = 15).document
         com.crazyslasher.common.SiteSubtitleDiscovery.emitFromHtml(document.html(), pageUrl, subtitleCallback)
+
+        com.crazyslasher.common.DailymotionPrivateIdResolver.resolveFromHtml(document.html(), pageUrl, subtitleCallback, callback)
         val candidates = linkedSetOf<String>()
         val playerHosts = listOf(
             "dailymotion.com", "dai.ly", "ok.ru", "odnoklassniki", "rumble.com", "odysee.com", "lbry.tv",
