@@ -842,7 +842,7 @@ def odysee_v6_direct_url(value):
         sd_hash = sd_hash[:-4]
     if not claim_id or not sd_hash:
         return ""
-    return f"https://player.odycdn.com/v6/streams/{claim_id}/{sd_hash}.mp4"
+    return f"https://player.odycdn.com/v6/streams/{claim_id}/{sd_hash[:6]}.mp4"
 
 
 def odysee_embedded_content_url(body):
@@ -1250,6 +1250,18 @@ def inspect(name, page_url):
         if "odysee.com" in host(candidate):
             params = odysee_request_params(candidate)
             if params:
+                resolve_payload = {
+                    "jsonrpc": "2.0",
+                    "method": "resolve",
+                    "params": {"urls": [params["uri"]]},
+                    "id": 1,
+                }
+                resolved = post_json(
+                    "https://api.na-backend.odysee.com/api/v1/proxy?m=resolve",
+                    resolve_payload,
+                    candidate,
+                )
+                probe_result["odysee_resolve_status"] = resolved["status"]
                 payload = {"jsonrpc": "2.0", "method": "get", "params": params, "id": 1}
                 metadata = post_json(
                     "https://api.na-backend.odysee.com/api/v1/proxy?m=get",
