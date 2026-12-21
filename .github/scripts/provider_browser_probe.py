@@ -62,6 +62,7 @@ def main() -> int:
                 "page_status": None,
                 "final_url": sample_url,
                 "clicked_controls": [],
+                "select_options": [],
                 "frames": [],
                 "player_network": [],
                 "errors": [],
@@ -156,16 +157,51 @@ def main() -> int:
                 for index in range(min(selects.count(), 6)):
                     select = selects.nth(index)
                     try:
-                        options = select.locator("option").evaluate_all(
-                            "els => els.map(e => ({value:e.value,text:(e.textContent||'').trim()}))"
-                        )
-                        choices = [o for o in options if PLAYER_LABEL.search(o["text"] + " " + o["value"])]
-                        for option in choices[:4]:
+                        select_details = select.evaluate("""el => ({
+                            name: el.name || '',
+                            id: el.id || '',
+                            hidden: !!(el.hidden || getComputedStyle(el).display === 'none' ||
+                                      getComputedStyle(el).visibility === 'hidden'),
+                            options: Array.from(el.options).map(o => ({
+                                value: o.value,
+                                text: (o.textContent || '').trim(),
+                                disabled: !!o.disabled
+                            }))
+                        })""")
+                        options = select_details["options"]
+                        choices = [o for o in options if not o["disabled"] and
+                                   PLAYER_LABEL.search(o["text"] + " " + o["value"])]
+                        report["select_options"].append({
+                            "name": select_details["name"],
+                            "id": select_details["id"],
+                            "hidden": select_details["hidden"],
+                            "choices": choices[:12]
+                        })
+                        for option in choices[:6]:
                             try:
-                                select.select_option(option["value"], timeout=1500)
-                                page.wait_for_timeout(900)
+                                # Some WordPress/MacCMS themes deliberately hide
+                                # the native select and render pill buttons instead.
+                                # Playwright's select_option rejects hidden selects,
+                                # but setting the real value and dispatching the same
+                                # bubbling events exercises the site's own handler.
+                                changed = select.evaluate("""(el, value) => {
+                                    const item = Array.from(el.options).find(o => o.value === value);
+                                    if (!item || item.disabled) return false;
+                                    el.value = value;
+                                    el.dispatchEvent(new Event('input', { bubbles: true }));
+                                    el.dispatchEvent(new Event('change', { bubbles: true }));
+                                    return true;
+                                }""", option["value"])
+                                if not changed:
+                                    raise RuntimeError("option value was not selectable")
+                                page.wait_for_timeout(1000)
                                 report["clicked_controls"].append({
-                                    "tag": "select-option", "text": option["text"], "value": option["value"]
+                                    "tag": "select-option",
+                                    "text": option["text"],
+                                    "value": option["value"],
+                                    "select_name": select_details["name"],
+                                    "select_id": select_details["id"],
+                                    "hidden_native_select": select_details["hidden"]
                                 })
                                 collect_frames()
                             except Exception as exc:
