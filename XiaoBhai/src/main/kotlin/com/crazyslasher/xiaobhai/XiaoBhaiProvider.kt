@@ -538,7 +538,7 @@ override suspend fun loadLinks(
         val doc = app.get(pageUrl, referer = mainUrl, timeout = 10).document
         com.crazyslasher.common.SiteSubtitleDiscovery.emitFromHtml(doc.html(), pageUrl, subtitleCallback)
 
-        com.crazyslasher.common.DailymotionPrivateIdResolver.resolveFromHtml(doc.html(), pageUrl, subtitleCallback, callback)
+val privateIdResolved = com.crazyslasher.common.DailymotionPrivateIdResolver.resolveFromHtml(doc.html(), pageUrl, subtitleCallback, callback)
         val candidates = linkedSetOf<String>()
         var hasLanguageControls = false
 
@@ -704,6 +704,6 @@ override suspend fun loadLinks(
             }
         }
 
-        return found
+        return found || privateIdResolved
     }
 }
