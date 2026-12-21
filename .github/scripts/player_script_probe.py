@@ -1155,7 +1155,7 @@ def decode_packed_player_script(script):
     def token_name(value):
         if value >= radix:
             return token_name(value // radix) + token_name(value % radix)
-        return chr(value + 29) if value > 35 else format(value, "x" if radix <= 16 else "x") if value >= 10 else str(value)
+        return chr(value + 29) if value > 35 else "0123456789abcdefghijklmnopqrstuvwxyz"[value]
 
     tokens = unescape_js(tokens_raw).split("|")
     decoded = unescape_js(packed_raw)
@@ -1164,7 +1164,7 @@ def decode_packed_player_script(script):
         if not token:
             continue
         key = token_name(index)
-        decoded = re.sub(r"\\b" + re.escape(key) + r"\\b", lambda _match, value=token: value, decoded)
+        decoded = re.sub(r"\b" + re.escape(key) + r"\\b", lambda _match, value=token: value, decoded)
     return decoded
 
 
@@ -1185,22 +1185,22 @@ def nineanime_player_summary(player_url, html):
         return {"decoded": False, "packed_script_count": len(packed_scripts)}
 
     source_section = decoded.split("tracks", 1)[0]
-    source_file = re.search(r"""['"]file['"]\\s*:\\s*['"]([^'"]+)""", source_section)
-    source_type = re.search(r"""['"]type['"]\\s*:\\s*['"]([^'"]+)""", source_section)
-    source_label = re.search(r"""['"]label['"]\\s*:\\s*['"]([^'"]+)""", source_section)
+    source_file = re.search(r"""['"]file['"]\s*:\s*['"]([^'"]+)""", source_section)
+    source_type = re.search(r"""['"]type['"]\s*:\s*['"]([^'"]+)""", source_section)
+    source_label = re.search(r"""['"]label['"]\s*:\s*['"]([^'"]+)""", source_section)
     source_url = source_file.group(1).replace("\\/", "/") if source_file else ""
     media_path = urlsplit(source_url).path if source_url else ""
     pool_origins = list(dict.fromkeys(re.findall(
-        r"https?://[A-Za-z0-9.-]+\\.workers\\.dev", html or ""
+        r"https?://[A-Za-z0-9.-]+\.workers\.dev", html or ""
     )))
     media_urls = [origin.rstrip("/") + media_path for origin in pool_origins if media_path]
 
     tracks = []
-    for block in re.findall(r"\\{[^{}]{0,4096}\\}", decoded):
-        if not re.search(r"""['"]?kind['"]?\\s*:\\s*['"]captions['"]""", block, re.I):
+    for block in re.findall(r"\{[^{}]{0,4096}\}", decoded):
+        if not re.search(r"""['"]?kind['"]?\s*:\s*['"]captions['"]""", block, re.I):
             continue
-        file_match = re.search(r"""['"]?file['"]?\\s*:\\s*['"]([^'"]+)""", block, re.I)
-        label_match = re.search(r"""['"]?label['"]?\\s*:\\s*['"]([^'"]+)""", block, re.I)
+        file_match = re.search(r"""['"]?file['"]?\s*:\s*['"]([^'"]+)""", block, re.I)
+        label_match = re.search(r"""['"]?label['"]?\s*:\s*['"]([^'"]+)""", block, re.I)
         if not file_match:
             continue
         subtitle_path = file_match.group(1).replace("\\/", "/").replace(" ", "%20")
@@ -1217,7 +1217,7 @@ def nineanime_player_summary(player_url, html):
         english_probe = {
             "status": response["status"],
             "content_type": response["type"],
-            "srt_format": bool(re.search(r"(?m)^\\d+\\s*$", response["body"]) and "-->" in response["body"]),
+            "srt_format": bool(re.search(r"(?m)^\d+\s*$", response["body"]) and "-->" in response["body"]),
             "preview": response["body"][:220],
         }
 
