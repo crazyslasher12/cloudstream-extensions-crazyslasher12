@@ -18,6 +18,10 @@ SAMPLES = [
     if sample[0] in _base_provider_names
     or "target Soul Land 2 episode 178" in sample[0]
 ]
+SAMPLES.append((
+    "MisterDonghua legacy hash player",
+    "https://misterdonghua.in/#hd9izx",
+))
 PLAYER_HOSTS = (
     "dailymotion.com", "dai.ly", "ok.ru", "odnoklassniki.ru", "okcdn.ru",
     "rumble.com", "rumble.cloud", "odysee.com", "odycdn.com", "bysejikuar.com",
@@ -82,26 +86,46 @@ def main() -> int:
                 page_host = host(sample_url)
                 seen = set()
 
-                def record(url: str, kind: str, status=None, content_type=""):
-                    if not relevant_url(url, page_host):
+                def record(url: str, kind: str, status=None, content_type="", body_preview=""):
+                    same_origin_api = host(url) == page_host and kind in {"xhr", "fetch"}
+                    if not relevant_url(url, page_host) and not same_origin_api:
                         return
                     key = (url, kind, status, content_type)
                     if key in seen:
                         return
                     seen.add(key)
-                    report["player_network"].append({
+                    event = {
                         "host": host(url),
                         "url": url,
                         "kind": kind,
                         "status": status,
                         "content_type": content_type,
-                    })
+                    }
+                    if body_preview:
+                        event["body_preview"] = body_preview[:6000]
+                    report["player_network"].append(event)
+
+                def record_response(res):
+                    content_type = res.headers.get("content-type", "")
+                    body_preview = ""
+                    if any(token in content_type.lower() for token in (
+                        "application/json", "application/vnd.apple.mpegurl",
+                        "application/x-mpegurl", "text/vtt"
+                    )):
+                        try:
+                            body_preview = res.text()[:6000]
+                        except Exception:
+                            body_preview = ""
+                    record(
+                        res.url,
+                        res.request.resource_type,
+                        res.status,
+                        content_type,
+                        body_preview,
+                    )
 
                 page.on("request", lambda req: record(req.url, req.resource_type))
-                page.on("response", lambda res: record(
-                    res.url, res.request.resource_type, res.status,
-                    res.headers.get("content-type", "")
-                ))
+                page.on("response", record_response)
                 page.on("pageerror", lambda exc: report["errors"].append(str(exc)[:300]))
 
                 try:
