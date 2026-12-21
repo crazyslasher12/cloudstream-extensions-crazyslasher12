@@ -6,6 +6,7 @@ duplicate suppression, gap reporting, and movie/series classification using
 representative site markup. They do not claim to live-test remote websites.
 """
 from html.parser import HTMLParser
+from pathlib import Path
 import re
 import unittest
 from urllib.parse import urljoin, urlsplit, urlunsplit
@@ -91,6 +92,15 @@ def normalize_catalogue(items):
     return sorted(unique.values(), key=lambda item: (item["number"], item["url"]))
 
 
+def merge_episode_archives(*archives):
+    """Merge a stale series index with a richer episode-post archive by number."""
+    by_number = {}
+    for archive in archives:
+        for item in archive:
+            by_number.setdefault(item["number"], item)
+    return sorted(by_number.values(), key=lambda item: item["number"])
+
+
 def missing_episode_numbers(items):
     numbers = sorted({int(item["number"]) for item in items
                       if float(item["number"]).is_integer()})
@@ -172,6 +182,32 @@ class CatalogueRegressionTests(unittest.TestCase):
         ]
         self.assertEqual(missing_episode_numbers(items), [3])
         self.assertEqual(len(items), 3)
+
+    def test_merges_episode_post_archive_when_series_index_is_stale(self):
+        # LMANIME's live Beyond Time's Gaze series index currently exposes 1–39,
+        # while the Episode 52 post's Related Episodes archive exposes 1–52.
+        series_index = [
+            {"number": float(n), "url": f"/beyond-times-gaze-episode-{n}/"}
+            for n in range(1, 40)
+        ]
+        episode_post_archive = [
+            {"number": float(n), "url": f"/beyond-times-gaze-episode-{n}/"}
+            for n in range(1, 53)
+        ]
+        merged = merge_episode_archives(series_index, episode_post_archive)
+        self.assertEqual(len(merged), 52)
+        self.assertEqual([int(item["number"]) for item in merged], list(range(1, 53)))
+        self.assertEqual(missing_episode_numbers(merged), [])
+
+    def test_lmanime_homepage_rows_and_archive_merge_are_wired(self):
+        provider = Path(__file__).resolve().parents[2] / (
+            "LMAnime/src/main/kotlin/com/crazyslasher/lmanime/LMANIMEProvider.kt"
+        )
+        source = provider.read_text(encoding="utf-8")
+        self.assertIn('MainPageData("Featured Series", "featured-home", false)', source)
+        self.assertIn('MainPageData("Ongoing Series", "ongoing-home", false)', source)
+        self.assertIn('parseEpisodes(document, url)', source)
+        self.assertIn('.distinctBy { it.episode ?: it.data }', source)
 
     def test_episode_evidence_prevents_movie_misclassification(self):
         self.assertEqual(
