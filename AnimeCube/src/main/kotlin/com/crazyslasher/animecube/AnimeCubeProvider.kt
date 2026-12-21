@@ -471,6 +471,7 @@ class AnimeCubeProvider : MainAPI() {
         privateId: String,
         embedder: String,
         qualityHint: String?,
+        subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         if (privateId.isBlank()) return false
@@ -485,6 +486,24 @@ class AnimeCubeProvider : MainAPI() {
         }.getOrNull() ?: return false
         val geo = runCatching { animeCubeJson.readTree(geoText) }.getOrNull() ?: return false
         if (geo.has("error")) return false
+        // The GEO response carries the site's actual subtitle tracks. The
+        // private-ID route must emit them too; otherwise the successful custom
+        // HLS path bypasses the shared resolver's subtitle discovery.
+        val subtitleGroups = geo.path("subtitles")
+        if (subtitleGroups.isObject) {
+            val groups = subtitleGroups.fields()
+            while (groups.hasNext()) {
+                val group = groups.next()
+                val urls = group.value.path("urls")
+                if (!urls.isArray) continue
+                urls.forEach { node ->
+                    val subtitleUrl = node.asText().takeIf { it.startsWith("http", true) } ?: return@forEach
+                    subtitleCallback(newSubtitleFile(group.key, subtitleUrl) {
+                        this.headers = requestHeaders
+                    })
+                }
+            }
+        }
         val master = geo.path("qualities").path("auto").firstOrNull()
             ?.path("url")?.asText()?.takeIf { it.startsWith("http") } ?: return false
 
@@ -673,7 +692,7 @@ class AnimeCubeProvider : MainAPI() {
         // candidate below as a fallback; all other real players remain untouched.
         var emittedDailymotion = false
         for ((privateId, quality) in dailymotionSources) {
-            val emitted = emitAnimeCubeDailymotion(privateId, page, quality) { callback(it) }
+            val emitted = emitAnimeCubeDailymotion(privateId, page, quality, subtitleCallback) { callback(it) }
             emittedDailymotion = emittedDailymotion || emitted
             if (emitted) embeds.remove("https://www.dailymotion.com/video/$privateId")
         }
