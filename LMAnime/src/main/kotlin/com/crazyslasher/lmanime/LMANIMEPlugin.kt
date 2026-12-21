@@ -82,32 +82,33 @@ class SiteRumbleExtractor : ExtractorApi() {
             }
         }
 
-        // Keep the legacy page-source route as a fallback for older Rumble embeds.
+        // Inspect the page as well: older embeds may expose direct files or captions
+        // there even when the embedJS API already returned HLS variants.
+        val pageHtml = try {
+            com.lagradost.cloudstream3.app.get(url, referer = referer ?: "$mainUrl/").text
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            ""
+        }
         if (streams.isEmpty()) {
-            val response = try {
-                com.lagradost.cloudstream3.app.get(url, referer = referer ?: "$mainUrl/").text
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                ""
-            }
             val sourceRegex = Regex(
                 """"file"\s*:\s*"(https?:[^"]+\.(?:mp4|m3u8)[^"]*)"""",
                 RegexOption.IGNORE_CASE
             )
-            for (match in sourceRegex.findAll(response)) {
+            for (match in sourceRegex.findAll(pageHtml)) {
                 val stream = match.groupValues[1].replace("\\/", "/")
                 streams.putIfAbsent(if (stream.contains(".m3u8", true)) "Auto" else "MP4", stream)
             }
-            val subtitleRegex = Regex(
-                """"file"\s*:\s*"(https?:[^"]+\.vtt[^"]*)"\s*,\s*"label"\s*:\s*"([^"]+)"""",
-                RegexOption.IGNORE_CASE
-            )
-            for (match in subtitleRegex.findAll(response)) {
-                subtitleCallback(com.lagradost.cloudstream3.newSubtitleFile(
-                    match.groupValues[2], match.groupValues[1].replace("\\/", "/")
-                ))
-            }
+        }
+        val subtitleRegex = Regex(
+            """"file"\s*:\s*"(https?:[^"]+\.vtt[^"]*)"\s*,\s*"label"\s*:\s*"([^"]+)"""",
+            RegexOption.IGNORE_CASE
+        )
+        for (match in subtitleRegex.findAll(pageHtml)) {
+            subtitleCallback(com.lagradost.cloudstream3.newSubtitleFile(
+                match.groupValues[2], match.groupValues[1].replace("\\/", "/")
+            ))
         }
 
         val headers = mapOf(
