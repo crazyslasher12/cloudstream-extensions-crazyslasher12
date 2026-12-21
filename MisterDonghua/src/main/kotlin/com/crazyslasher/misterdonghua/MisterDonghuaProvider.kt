@@ -663,6 +663,7 @@ override suspend fun loadLinks(
                     resolved || loadExtractorWithEmission(
                         playerUrl, referer = data, subtitleCallback = subtitles, callback = links
                     )
+                }
                 else -> loadExtractorWithEmission(
                     playerUrl, referer = data, subtitleCallback = subtitles, callback = links
                 )
