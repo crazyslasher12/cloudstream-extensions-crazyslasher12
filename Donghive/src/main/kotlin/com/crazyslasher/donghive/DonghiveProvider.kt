@@ -481,7 +481,7 @@ class DonghiveProvider : MainAPI() {
         val doc = app.get(page, headers = headers, timeout = 15).document
         com.crazyslasher.common.SiteSubtitleDiscovery.emitFromHtml(doc.html(), page, subtitleCallback)
 
-com.crazyslasher.common.DailymotionPrivateIdResolver.resolveFromHtml(doc.html(), page, subtitleCallback, callback)
+val privateIdResolved = com.crazyslasher.common.DailymotionPrivateIdResolver.resolveFromHtml(doc.html(), page, subtitleCallback, callback)
 
 com.crazyslasher.common.DailymotionPrivateIdResolver.resolveFromHtml(doc.html(), page, subtitleCallback, callback)
         val candidates = linkedSetOf<String>()
@@ -610,6 +610,6 @@ com.crazyslasher.common.DailymotionPrivateIdResolver.resolveFromHtml(doc.html(),
             links.forEach(callback)
             found = emitted || found
         }
-        return found
+        return found || privateIdResolved
     }
 }
