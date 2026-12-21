@@ -439,6 +439,7 @@ class MisterDonghuaProvider : MainAPI() {
     // Yurn is a real JWPlayer host used by Mister Donghua. Its packed config
     // exposes two live HLS mirrors and separate VTT tracks; preserve the master
     // playlists so any embedded audio rendition selection remains available.
+    // Fetch the player page on every load so its signed HLS URLs are never cached.
     private suspend fun loadYurnLinks(
         candidate: String,
         episodeUrl: String,
