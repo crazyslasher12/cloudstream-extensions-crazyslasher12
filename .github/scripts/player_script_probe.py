@@ -1406,9 +1406,41 @@ def inspect(name, page_url):
     return result
 
 
+def expanded_samples():
+    """Audit the configured episode plus two current episode links from each live homepage."""
+    samples = list(SOURCES)
+    for provider, sample_url in SOURCES:
+        slug = re.sub(r"[^a-z0-9]+", "_", provider.lower()).strip("_")
+        home_path = Path("monitor-output") / "pages" / (slug + "_home.html")
+        if not home_path.is_file():
+            continue
+        try:
+            home_html = home_path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        parser = PageProbe()
+        parser.feed(home_html)
+        homepage = urlsplit(sample_url)
+        home_url = f"{homepage.scheme}://{homepage.netloc}/"
+        candidates = []
+        seen = {sample_url.rstrip("/")}
+        for raw in parser.anchor_links:
+            url = normalize_internal_link(raw, home_url)
+            if not url or url.rstrip("/") in seen or not is_content_route(url):
+                continue
+            seen.add(url.rstrip("/"))
+            candidates.append(url)
+            if len(candidates) >= 2:
+                break
+        for index, url in enumerate(candidates, 1):
+            samples.append((f"{provider} sample {index}", url))
+    return samples
+
+
 def main():
+    samples = expanded_samples()
     with ThreadPoolExecutor(max_workers=6) as pool:
-        results = list(pool.map(lambda item: inspect(*item), SOURCES))
+        results = list(pool.map(lambda item: inspect(*item), samples))
     report = json.dumps(results, indent=2)
     with open("player-probe-output.json", "w", encoding="utf-8") as output:
         output.write(report + "\n")
