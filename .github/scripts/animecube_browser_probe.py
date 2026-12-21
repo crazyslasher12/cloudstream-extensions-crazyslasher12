@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Real Chromium execution probe for AnimeCube's dynamic player selector."""
-import asyncio, json, os, re, urllib.request
+import asyncio, base64, hashlib, json, os, re, secrets, urllib.request
 from pathlib import Path
+from urllib.parse import quote
 from playwright.async_api import async_playwright
 
 BASE = "https://animecube.live"
@@ -121,25 +122,98 @@ async def main():
       except Exception as e:
         report["click_attempts"].append({"target":"player option","index":i,"error":str(e)[:300]})
     await snapshot(page,"player_elements_after")
-    # Independently test the public videoId and privateId embed interpretations.
-    # These are probes only; record status/redirects, do not treat them as interchangeable.
-    for label, url in [
-      ("public_video_id", "https://www.dailymotion.com/video/xbsxfda"),
-      ("private_video_id", "https://www.dailymotion.com/video/k4e5YxgxKM2pHKMiGku"),
-      ("legacy_private_embed", "https://www.dailymotion.com/embed/video/k4e5YxgxKM2pHKMiGku"),
-      ("geo_private_id_actual_player", "https://geo.dailymotion.com/player/xtv3w.html?video=k4e5YxgxKM2pHKMiGku")
-    ]:
-      try:
-        tab=await context.new_page()
-        response=await tab.goto(url,wait_until="domcontentloaded",timeout=30000)
-        await tab.wait_for_timeout(2000)
-        report.setdefault("dailymotion_probe_results",[]).append({
-          "label":label,"requested_url":url,"status":response.status if response else None,
-          "final_url":tab.url,"title":await tab.title(),
-          "iframes":await tab.locator("iframe").evaluate_all("(es)=>es.map(e=>e.src).slice(0,20)")})
-        await tab.close()
-      except Exception as e:
-        report.setdefault("dailymotion_probe_results",[]).append({"label":label,"error":str(e)[:500]})
+    # Resolve the exact episode's encrypted source registry. Never reuse
+    # a private ID from a different title/episode: these IDs are episode-bound.
+    episode_code = TARGET["episode_code"]
+    obf = secrets.token_hex(16)
+    source_api_url = BASE + "/api/watch/" + episode_code + "/sources"
+    try:
+      api_response = await page.request.get(source_api_url, headers={
+        "X-Obf": obf, "Accept": "application/json", "Referer": WATCH,
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
+      }, timeout=30000)
+      envelope = await api_response.json()
+      encrypted = (envelope.get("data") or {}).get("d")
+      payload = envelope.get("data") or {}
+      if encrypted:
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        raw_bytes = base64.b64decode(encrypted)
+        key = hashlib.sha256(obf.encode()).digest()
+        payload = json.loads(AESGCM(key).decrypt(raw_bytes[:12], raw_bytes[12:], None).decode())
+      sources = payload.get("sources", []) if isinstance(payload, dict) else []
+      report["sources_api"] = {
+        "url": source_api_url, "status": api_response.status,
+        "success": bool(envelope.get("success")),
+        "decrypted": bool(encrypted), "source_count": len(sources),
+        "sources": sources,
+        "capability": payload.get("capability") if isinstance(payload, dict) else None
+      }
+      report["source_diagnostics"] = []
+      for source in sources:
+        if not isinstance(source, dict):
+          continue
+        private_id = source.get("privateId") or source.get("private_id")
+        video_id = source.get("videoId") or source.get("video_id")
+        if not private_id and not video_id:
+          continue
+        identifier = private_id or video_id
+        geo_url = ("https://geo.dailymotion.com/video/" + quote(identifier, safe="") +
+                   ".json?legacy=true&embedder=" + quote(WATCH, safe=""))
+        item = {"platform": source.get("platform"), "private_id": private_id,
+                "video_id": video_id, "quality": source.get("quality"),
+                "geo_url": geo_url}
+        try:
+          geo_response = await page.request.get(geo_url, headers={
+            "Accept": "application/json", "Referer": "https://geo.dailymotion.com/",
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
+          }, timeout=30000)
+          geo = await geo_response.json()
+          item["geo_status"] = geo_response.status
+          item["geo_error"] = geo.get("error")
+          subtitle_envelope = geo.get("subtitles") or {}
+          subtitle_data = subtitle_envelope.get("data") if isinstance(subtitle_envelope, dict) else None
+          if not isinstance(subtitle_data, dict):
+            subtitle_data = subtitle_envelope if isinstance(subtitle_envelope, dict) else {}
+          tracks = []
+          for language, entry in subtitle_data.items():
+            if not isinstance(entry, dict):
+              continue
+            label = str(entry.get("label") or entry.get("language") or language)
+            urls = entry.get("urls") or ([entry["url"]] if entry.get("url") else [])
+            tracks.append({"language_key": language, "label": label,
+                           "urls": [u for u in urls if isinstance(u, str) and u.startswith("http")]})
+          item["subtitle_enabled"] = subtitle_envelope.get("enable") if isinstance(subtitle_envelope, dict) else None
+          item["subtitle_tracks"] = tracks
+          item["english_subtitles"] = [
+            track for track in tracks
+            if "english" in track["label"].lower()
+            or track["language_key"].lower() in ("en", "eng")
+          ]
+          auto = ((geo.get("qualities") or {}).get("auto") or [])
+          master = auto[0].get("url") if auto and isinstance(auto[0], dict) else None
+          item["master_url_present"] = bool(master)
+          if master:
+            playlist_response = await page.request.get(master, headers={
+              "Accept": "application/vnd.apple.mpegurl",
+              "Referer": "https://geo.dailymotion.com/",
+              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
+            }, timeout=30000)
+            playlist = await playlist_response.text()
+            lines = [line.strip() for line in playlist.splitlines()]
+            item["master_playlist"] = {
+              "status": playlist_response.status,
+              "content_type": playlist_response.headers.get("content-type", ""),
+              "has_audio_group": any("#EXT-X-MEDIA:" in line and "TYPE=AUDIO" in line for line in lines),
+              "variant_count": sum(line.startswith("#EXT-X-STREAM-INF") for line in lines),
+              "audio_group_lines": [line for line in lines if "#EXT-X-MEDIA:" in line and "TYPE=AUDIO" in line][:8],
+              "body_prefix": playlist[:1000] if playlist_response.status != 200 else ""
+            }
+        except Exception as exc:
+          item["error"] = str(exc)[:1000]
+        report["source_diagnostics"].append(item)
+    except Exception as exc:
+      report["sources_api_error"] = str(exc)[:1500]
+
     # Probe all current frames for nested iframe/video URLs after the player tab is selected.
     for frame in page.frames:
       try:

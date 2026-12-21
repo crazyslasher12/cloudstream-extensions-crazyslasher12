@@ -366,11 +366,23 @@ def main():
                         try:
                             geo=json.loads(geo_response["body"])
                             geo_item["error_payload"]=geo.get("error")
-                            geo_item["subtitle_labels"]=sorted((geo.get("subtitles") or {}).keys())
+                            subtitle_envelope=geo.get("subtitles") or {}
+                            subtitle_data=subtitle_envelope.get("data") if isinstance(subtitle_envelope,dict) else None
+                            if not isinstance(subtitle_data,dict):
+                                subtitle_data=subtitle_envelope if isinstance(subtitle_envelope,dict) else {}
+                            tracks=[]
+                            for language,entry in subtitle_data.items():
+                                if not isinstance(entry,dict): continue
+                                label=str(entry.get("label") or entry.get("language") or language)
+                                urls=entry.get("urls") or ([entry["url"]] if entry.get("url") else [])
+                                tracks.append({"language_key":language,"label":label,
+                                               "urls":[u for u in urls if isinstance(u,str) and u.startswith("http")]})
+                            geo_item["subtitle_enabled"]=subtitle_envelope.get("enable") if isinstance(subtitle_envelope,dict) else None
+                            geo_item["subtitle_tracks"]=tracks
+                            geo_item["subtitle_labels"]=[track["label"] for track in tracks]
                             geo_item["english_subtitles"]=[
-                                {"label":label,"urls":entry.get("urls",[])}
-                                for label,entry in (geo.get("subtitles") or {}).items()
-                                if "english" in label.lower() or label.lower() in ("en","eng")
+                                track for track in tracks
+                                if "english" in track["label"].lower() or track["language_key"].lower() in ("en","eng")
                             ]
                             auto=(((geo.get("qualities") or {}).get("auto") or [{}])[0])
                             master=auto.get("url") if isinstance(auto,dict) else None

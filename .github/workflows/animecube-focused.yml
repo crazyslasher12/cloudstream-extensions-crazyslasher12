@@ -33,9 +33,13 @@ jobs:
           python -m pip install --disable-pip-version-check cryptography playwright
           python -m playwright install --with-deps chromium
       - name: Probe routes, client bundles and encrypted source API
-        run: python .github/scripts/animecube_focused_probe.py | tee animecube-focused-console.txt
+        run: |
+          set -o pipefail
+          python .github/scripts/animecube_focused_probe.py | tee animecube-focused-console.txt
       - name: Execute player page and click DM Player selector
-        run: python .github/scripts/animecube_browser_probe.py | tee animecube-browser-console.txt
+        run: |
+          set -o pipefail
+          python .github/scripts/animecube_browser_probe.py | tee animecube-browser-console.txt
       - name: Upload focused API and browser evidence
         if: always()
         uses: actions/upload-artifact@v7
