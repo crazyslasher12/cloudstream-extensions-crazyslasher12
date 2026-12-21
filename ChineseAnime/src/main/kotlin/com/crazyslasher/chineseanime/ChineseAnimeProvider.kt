@@ -451,6 +451,8 @@ override suspend fun loadLinks(
         com.crazyslasher.common.SiteSubtitleDiscovery.emitFromHtml(document.html(), data, subtitleCallback)
 
         com.crazyslasher.common.DailymotionPrivateIdResolver.resolveFromHtml(document.html(), data, subtitleCallback, callback)
+
+        com.crazyslasher.common.DailymotionPrivateIdResolver.resolveFromHtml(document.html(), data, subtitleCallback, callback)
         var found = false
         val embedUrls = linkedSetOf<String>()
 
