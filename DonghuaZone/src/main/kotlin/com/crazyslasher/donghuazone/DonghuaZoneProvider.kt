@@ -35,7 +35,11 @@ class DonghuaZoneProvider : MainAPI() {
     override val supportedTypes = setOf(TvType.Anime, TvType.AnimeMovie, TvType.OVA, TvType.Movie)
 
     override val mainPage = listOf(
-        MainPageData("Latest Episodes", "latest", false)
+        MainPageData("Latest Episodes", "latest", false),
+        MainPageData("Movies", "movies", false),
+        MainPageData("Latest Blog", "latest-blog", false),
+        MainPageData("Popular Donghua", "popular", false),
+        MainPageData("Donghua List", "catalogue", false)
     )
 
     private val postPath = Regex("""/20\d{2}/\d{1,2}/[^/?#]+\.html$""", RegexOption.IGNORE_CASE)
@@ -116,6 +120,54 @@ class DonghuaZoneProvider : MainAPI() {
         return results.values.toList()
     }
 
+
+    /**
+     * Parse only cards belonging to a named source-site homepage section.
+     * This keeps Movies, Latest Blog and Popular Donghua separate from the
+     * episode feed instead of flattening the entire Blogger homepage into one row.
+     */
+    private fun parseHomepageSection(
+        html: String,
+        pageUrl: String,
+        headingText: String,
+        moviesOnly: Boolean = false
+    ): List<SearchResponse> {
+        if (html.isBlank()) return emptyList()
+        val doc = Jsoup.parse(html, pageUrl)
+        val heading = doc.select("h1,h2,h3,h4").firstOrNull {
+            normalize(it.text()) == normalize(headingText) ||
+                normalize(it.text()).contains(normalize(headingText))
+        } ?: return emptyList()
+
+        var node: Element? = heading
+        var section: Element? = null
+        repeat(7) {
+            node = node?.parent()
+            if (section == null && node != null &&
+                node!!.select("a[href] img").size >= 2
+            ) section = node
+        }
+        val container = section ?: heading.parent() ?: return emptyList()
+        val results = linkedMapOf<String, SearchResponse>()
+        for (anchor in container.select("a[href]")) {
+            if (anchor.isCommunityElement()) continue
+            val href = postUrl(anchor.attr("href"), pageUrl) ?: continue
+            val card = anchor.parents().take(5).firstOrNull {
+                it.select("img").isNotEmpty() && it.text().length < 900
+            } ?: anchor.parent() ?: anchor
+            val title = cleanTitle(anchor.cardTitle().ifBlank {
+                card.selectFirst("h2,h3,h4,.post-title,.entry-title")?.text().orEmpty()
+            }.ifBlank { card.selectFirst("img")?.attr("alt").orEmpty() })
+            if (title.isBlank() || title.length > 180) continue
+            val type = if (moviesOnly) TvType.AnimeMovie else TvType.Anime
+            results.putIfAbsent(normalize(title), newAnimeSearchResponse(title, href, type) {
+                posterUrl = anchor.posterUrl(pageUrl) ?: card.posterUrl(pageUrl)
+                addDubStatus(dubExist = false, subExist = true)
+            })
+        }
+        return results.values.toList()
+    }
+
     private fun parseFeed(html: String, feedUrl: String, episodesOnly: Boolean = false): List<SearchResponse> {
         val feed = Jsoup.parse(html, feedUrl, Parser.xmlParser())
         val results = linkedMapOf<String, SearchResponse>()
@@ -153,14 +205,44 @@ class DonghuaZoneProvider : MainAPI() {
     }
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
-        // Use Blogger's Atom feed for stable pagination. The previous HTML
-        // fallback reused the same URL on every page and repeated page one.
+        // The latest episode archive remains Atom-paginated. Other rows are
+        // taken from their own named homepage sections so movies/blog/popular
+        // cards cannot leak into the episode archive.
+        if (request.data != "latest" && page > 1) {
+            return newHomePageResponse(request.name, emptyList(), hasNext = false)
+        }
+
+        if (request.data != "latest") {
+            val homeUrl = "$mainUrl/"
+            val homeHtml = com.crazyslasher.common.cancellableRunCatching {
+                app.get(homeUrl, referer = mainUrl, timeout = 20).text
+            }.getOrDefault("")
+            val results = when (request.data) {
+                "movies" -> parseHomepageSection(homeHtml, homeUrl, "Movie", moviesOnly = true)
+                "latest-blog" -> parseHomepageSection(homeHtml, homeUrl, "Latest Blog")
+                "popular" -> parseHomepageSection(homeHtml, homeUrl, "Popular Donghua")
+                "catalogue" -> {
+                    val catalogueUrl = "$mainUrl/p/donghua-list.html"
+                    val catalogueHtml = com.crazyslasher.common.cancellableRunCatching {
+                        app.get(catalogueUrl, referer = homeUrl, timeout = 20).text
+                    }.getOrDefault("")
+                    parseCards(catalogueHtml, catalogueUrl)
+                }
+                else -> emptyList()
+            }
+            return newHomePageResponse(request.name, results, hasNext = false)
+        }
+
         val pageSize = 50
         val startIndex = ((page - 1).coerceAtLeast(0) * pageSize) + 1
         val feedUrl = "$mainUrl/feeds/posts/default?alt=atom&orderby=published&max-results=$pageSize&start-index=$startIndex"
-        val feedHtml = com.crazyslasher.common.cancellableRunCatching { app.get(feedUrl, referer = mainUrl).text }.getOrDefault("")
+        val feedHtml = com.crazyslasher.common.cancellableRunCatching {
+            app.get(feedUrl, referer = mainUrl).text
+        }.getOrDefault("")
         val feedDocument = Jsoup.parse(feedHtml, feedUrl, Parser.xmlParser())
-        val feedResults = if (feedHtml.isNotBlank()) parseFeed(feedHtml, feedUrl, episodesOnly = true) else emptyList()
+        val feedResults = if (feedHtml.isNotBlank()) {
+            parseFeed(feedHtml, feedUrl, episodesOnly = true)
+        } else emptyList()
 
         val results = if (page <= 1 && feedResults.isEmpty()) {
             val homeUrl = "$mainUrl/"
