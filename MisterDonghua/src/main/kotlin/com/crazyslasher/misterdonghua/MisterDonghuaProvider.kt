@@ -436,6 +436,213 @@ class MisterDonghuaProvider : MainAPI() {
         return urls.toList()
     }
 
+    // Yurn is a real JWPlayer host used by Mister Donghua. Its packed config
+    // exposes two live HLS mirrors and separate VTT tracks; preserve the master
+    // playlists so any embedded audio rendition selection remains available.
+    private suspend fun loadYurnLinks(
+        candidate: String,
+        episodeUrl: String,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit
+    ): Boolean {
+        val html = com.crazyslasher.common.cancellableRunCatching {
+            app.get(candidate, referer = episodeUrl, timeout = 12).text
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: return false
+
+        val document = Jsoup.parse(html, candidate)
+        val packedScript = document.select("script")
+            .firstOrNull { it.data().contains("eval(function(p,a,c,k,e,d)") }
+            ?.data()
+            ?: html.takeIf { it.contains("eval(function(p,a,c,k,e,d)") }
+            ?: return false
+        val decoded = decodePackedPlayerScript(packedScript) ?: return false
+
+        val linksBlock = Regex("""(?is)\blinks\s*=\s*\{([^}]+)}""")
+            .find(decoded)?.groupValues?.getOrNull(1) ?: return false
+        val hlsUrls = Regex("""(?i)["']hls\d+["']\s*:\s*["'](https?://[^"']+)""")
+            .findAll(linksBlock)
+            .map { it.groupValues[1].replace("\\/", "/") }
+            .distinct()
+            .sortedBy {
+                when {
+                    it.contains("/hls3/", true) -> 0
+                    it.contains("/hls2/", true) -> 1
+                    else -> 2
+                }
+            }
+            .toList()
+        if (hlsUrls.isEmpty()) return false
+
+        val streamHeaders = mapOf("Referer" to candidate)
+        var emitted = false
+        for (streamUrl in hlsUrls) {
+            val generated = com.crazyslasher.common.cancellableRunCatching {
+                M3u8Helper.generateM3u8(
+                    name,
+                    streamUrl,
+                    candidate,
+                    headers = streamHeaders
+                )
+            }.getOrNull().orEmpty()
+            for (link in generated.distinctBy { it.url }) {
+                callback(link)
+                emitted = true
+            }
+        }
+
+        val trackBlocks = Regex("""\{[^{}]{0,4096}\}""").findAll(decoded)
+        for (block in trackBlocks) {
+            if (!Regex("""(?i)["']?kind["']?\s*:\s*["']captions["']""").containsMatchIn(block)) {
+                continue
+            }
+            val rawUrl = Regex("""(?i)["']?file["']?\s*:\s*["']([^"']+)""")
+                .find(block)?.groupValues?.getOrNull(1)?.replace("\\/", "/")
+                ?: continue
+            val subtitleUrl = fixUrlNull(rawUrl)?.takeIf {
+                it.startsWith("https://") || it.startsWith("http://")
+            } ?: continue
+            val label = Regex("""(?i)["']?label["']?\s*:\s*["']([^"']+)""")
+                .find(block)?.groupValues?.getOrNull(1)?.ifBlank { "Unknown" } ?: "Unknown"
+            subtitleCallback(newSubtitleFile(label, subtitleUrl) {
+                headers = streamHeaders
+            })
+        }
+
+        return emitted
+    }
+
+    // Bounded Dean Edwards Packer decoder for Yurn's JWPlayer configuration.
+    // The token table can be larger than the 9anime variant, so cap it at 10k.
+    private fun decodePackedPlayerScript(script: String): String? {
+        val start = script.indexOf("eval(function(p,a,c,k,e,d)")
+        if (start < 0) return null
+        val returnEnd = script.indexOf("return p}", start)
+        if (returnEnd < 0) return null
+        var cursor = returnEnd + "return p}".length
+
+        fun skipSpaces() {
+            while (cursor < script.length && script[cursor].isWhitespace()) cursor++
+        }
+
+        fun readJsString(): String? {
+            skipSpaces()
+            if (cursor >= script.length || script[cursor] != '\'') return null
+            cursor++
+            val out = StringBuilder()
+            while (cursor < script.length) {
+                val ch = script[cursor]
+                if (ch == '\\' && cursor + 1 < script.length) {
+                    out.append(ch).append(script[cursor + 1])
+                    cursor += 2
+                } else if (ch == '\'') {
+                    cursor++
+                    return out.toString()
+                } else {
+                    out.append(ch)
+                    cursor++
+                }
+            }
+            return null
+        }
+
+        fun readInt(): Int? {
+            skipSpaces()
+            val begin = cursor
+            while (cursor < script.length && script[cursor].isDigit()) cursor++
+            return if (cursor > begin) script.substring(begin, cursor).toIntOrNull() else null
+        }
+
+        fun consumeComma(): Boolean {
+            skipSpaces()
+            if (cursor >= script.length || script[cursor] != ',') return false
+            cursor++
+            return true
+        }
+
+        fun unescapeJs(value: String): String {
+            val out = StringBuilder()
+            var index = 0
+            while (index < value.length) {
+                if (value[index] != '\\' || index + 1 >= value.length) {
+                    out.append(value[index])
+                    index++
+                    continue
+                }
+                val next = value[index + 1]
+                when (next) {
+                    '\\', '/', '\'', '"' -> {
+                        out.append(next)
+                        index += 2
+                    }
+                    'n', 'r', 't' -> {
+                        out.append(when (next) {
+                            'n' -> '\n'
+                            'r' -> '\r'
+                            else -> '\t'
+                        })
+                        index += 2
+                    }
+                    'u' -> {
+                        val end = (index + 6).coerceAtMost(value.length)
+                        val code = value.substring(index + 2, end)
+                        val decoded = code.takeIf { it.length == 4 }?.toIntOrNull(16)
+                        if (decoded != null) {
+                            out.append(decoded.toChar())
+                            index += 6
+                        } else {
+                            out.append(next)
+                            index += 2
+                        }
+                    }
+                    'x' -> {
+                        val end = (index + 4).coerceAtMost(value.length)
+                        val code = value.substring(index + 2, end)
+                        val decoded = code.takeIf { it.length == 2 }?.toIntOrNull(16)
+                        if (decoded != null) {
+                            out.append(decoded.toChar())
+                            index += 4
+                        } else {
+                            out.append(next)
+                            index += 2
+                        }
+                    }
+                    else -> {
+                        out.append(next)
+                        index += 2
+                    }
+                }
+            }
+            return out.toString()
+        }
+
+        skipSpaces()
+        if (cursor >= script.length || script[cursor] != '(') return null
+        cursor++
+        val packed = readJsString() ?: return null
+        if (!consumeComma()) return null
+        val radix = readInt()?.takeIf { it in 2..62 } ?: return null
+        if (!consumeComma()) return null
+        val count = readInt()?.takeIf { it in 1..10000 } ?: return null
+        if (!consumeComma()) return null
+        val tokenTable = readJsString() ?: return null
+
+        fun tokenName(value: Int): String {
+            if (value >= radix) return tokenName(value / radix) + tokenName(value % radix)
+            return if (value > 35) (value + 29).toChar().toString() else value.toString(36)
+        }
+
+        val tokens = unescapeJs(tokenTable).split("|")
+        var decoded = unescapeJs(packed)
+        for (index in count - 1 downTo 0) {
+            val token = tokens.getOrNull(index).orEmpty()
+            if (token.isNotEmpty()) {
+                val key = tokenName(index)
+                decoded = decoded.replace(Regex("""\b\${Regex.escape(key)}\b""")) { token }
+            }
+        }
+        return decoded
+    }
+
     // Resolve Rumble through its own embedJS endpoint, mirroring the working
     // implementation already used by our ChineseAnime provider.
     private suspend fun loadRumbleLinks(candidate: String, callback: (ExtractorLink) -> Unit): Boolean {
@@ -659,6 +866,12 @@ override suspend fun loadLinks(
                 }
                 playerUrl.contains("dailymotion.com", true) || playerUrl.contains("dai.ly", true) -> {
                     val resolved = loadDailymotionLinks(playerUrl, subtitles, links)
+                    resolved || loadExtractorWithEmission(
+                        playerUrl, referer = data, subtitleCallback = subtitles, callback = links
+                    )
+                }
+                playerUrl.contains("yurn.online/embed/", true) -> {
+                    val resolved = loadYurnLinks(playerUrl, data, subtitles, links)
                     resolved || loadExtractorWithEmission(
                         playerUrl, referer = data, subtitleCallback = subtitles, callback = links
                     )
