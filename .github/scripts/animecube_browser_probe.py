@@ -14,7 +14,7 @@ def discover_target_episode():
             return json.loads(response.read().decode("utf-8", "replace"))
     catalog = fetch_json(BASE + "/api/catalog").get("data", {}).get("items", [])
     matches = [item for item in catalog if "soul land 2" in (
-        str(item.get("title", "")) + " " + " ".join(map(str, item.get("aliases", []))
+        str(item.get("title", "")) + " " + " ".join(map(str, item.get("aliases", [])))
     ).lower()]
     if not matches:
         raise RuntimeError("Soul Land 2 was not present in AnimeCube's live catalogue")
