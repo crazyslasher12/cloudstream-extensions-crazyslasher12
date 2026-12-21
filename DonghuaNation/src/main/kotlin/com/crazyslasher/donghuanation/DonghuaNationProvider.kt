@@ -269,13 +269,26 @@ class DonghuaNationProvider : MainAPI() {
             ?.trim()?.takeIf { it.isNotBlank() }
             ?: doc.selectFirst(".series-description, .description, .synopsis")?.text()?.trim()
 
-        // The current public detail page exposes episode anchors as .ep-pill.
-        // Only publish real watch URLs; never invent missing episode links.
-        var episodeAnchors = doc.select(".ep-pill[href*='/watch/']").filterNot { it.isCommunityElement() }
-        if (episodeAnchors.isEmpty()) {
-            episodeAnchors = doc.select("a[href*='/watch/']")
-                .filter { !it.isCommunityElement() && it.attr("href").contains(Regex("""-episode-\d+""", RegexOption.IGNORE_CASE)) }
-        }
+        // The public detail page styles the current range as .ep-pill, but
+        // older ranges can also remain in other hidden episode-list containers.
+        // Merge every same-series watch anchor found in the document; do not let
+        // the presence of the first visible range suppress the remaining archive.
+        val rawSlug = runCatching {
+            URI(pageUrl).path.orEmpty().trimEnd('/').substringAfterLast('/')
+        }.getOrDefault("")
+        val seriesSlug = rawSlug.replace(
+            Regex("""(?i)-episode-\d+(?:\.\d+)?$"""), ""
+        )
+        val episodeAnchors = (
+            doc.select(".ep-pill[href*='/watch/']") +
+                doc.select("a[href*='/watch/']").filter { anchor ->
+                    val href = absoluteUrl(anchor.attr("href"), pageUrl) ?: return@filter false
+                    val slug = runCatching {
+                        URI(href).path.orEmpty().trimEnd('/').substringAfterLast('/')
+                    }.getOrDefault("")
+                    slug.startsWith("$seriesSlug-episode-", true)
+                }
+            ).filterNot { it.isCommunityElement() }.distinctBy { it.attr("href") }
 
         val episodes = episodeAnchors.mapNotNull { anchor ->
             val episodeUrl = absoluteUrl(anchor.attr("href"), pageUrl) ?: return@mapNotNull null
