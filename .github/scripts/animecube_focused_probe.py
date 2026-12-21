@@ -250,6 +250,107 @@ def main():
     except Exception as e:
         results["watch_sources_api"]["decrypt_error"]=str(e)
 
+    # Exact user-reported regression: Soul Land 2 episode 178.
+    # Resolve the current episode code from the live catalogue/context rather
+    # than guessing a slug, then inspect the same encrypted sources API used
+    # by the site client and the real Dailymotion GEO metadata.
+    try:
+        catalog_items=json.loads(catalog_api["body"]).get("data",{}).get("items",[])
+        target=next((item for item in catalog_items
+                     if item.get("animeCode")=="h3fzbh6r6k"
+                     or any("soul land 2" in str(alias).lower()
+                            for alias in item.get("aliases",[]))),None)
+        target_result={"found":bool(target)}
+        if target:
+            target_result.update({
+                "anime_code":target.get("animeCode"),
+                "title":target.get("title"),
+                "latest_watch_code":target.get("latestWatchEpisodeCode"),
+                "available_episode_count":target.get("availableEpisodeCount")
+            })
+            latest=target.get("latestWatchEpisodeCode") or target.get("primaryWatchEpisodeCode")
+            ctx_response=get(BASE+"/api/watch/"+latest+"/context",{"Accept":"application/json"})
+            target_result["context_status"]=ctx_response["status"]
+            ctx=json.loads(ctx_response["body"]).get("data",{})
+            target_result["context_title"]=ctx.get("anime",{}).get("title")
+            target_result["episode_groups"]=[]
+            episode178=None
+            for group in ctx.get("episodeGroups",[]) if isinstance(ctx.get("episodeGroups"),list) else []:
+                eps=group.get("episodes",[]) if isinstance(group,dict) else []
+                target_result["episode_groups"].append({
+                    "label":group.get("label"),"season":group.get("officialSeasonNumber"),
+                    "count":len(eps),
+                    "first":eps[:2],"last":eps[-2:]
+                })
+                for ep in eps:
+                    if str(ep.get("number"))=="178":
+                        episode178=ep
+            target_result["episode_178"]=episode178
+            if episode178 and episode178.get("episodeCode"):
+                code=episode178["episodeCode"]
+                target_result["episode_178_watch_url"]=BASE+"/watch/"+code
+                obf178=secrets.token_hex(16)
+                src_response=get(BASE+"/api/watch/"+code+"/sources",
+                                 {"X-Obf":obf178,"Accept":"application/json"})
+                target_result["sources_status"]=src_response["status"]
+                target_result["sources_error"]=src_response["error"]
+                try:
+                    envelope=json.loads(src_response["body"])
+                    encrypted=envelope.get("data",{}).get("d")
+                    payload=envelope.get("data",{})
+                    if encrypted:
+                        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+                        rawbytes=base64.b64decode(encrypted)
+                        key=hashlib.sha256(obf178.encode()).digest()
+                        payload=json.loads(AESGCM(key).decrypt(rawbytes[:12],rawbytes[12:],None).decode())
+                    target_result["sources_decrypted"]=bool(encrypted)
+                    target_result["source_payload_keys"]=sorted(payload) if isinstance(payload,dict) else []
+                    target_result["sources"]=payload.get("sources",[]) if isinstance(payload,dict) else []
+                    target_result["capability"]=payload.get("capability") if isinstance(payload,dict) else None
+                    dm_sources=[x for x in target_result["sources"] if isinstance(x,dict)
+                                and (x.get("platform")=="dailymotion" or x.get("privateId") or x.get("private_id"))]
+                    target_result["dailymotion_candidates"]=dm_sources
+                    dm_reports=[]
+                    for source in dm_sources:
+                        private_id=source.get("privateId") or source.get("private_id") or source.get("videoId")
+                        if not private_id: continue
+                        metadata=get("https://www.dailymotion.com/player/metadata/video/"+private_id,
+                                     {"Accept":"application/json"})
+                        item={"id":private_id,"status":metadata["status"],"error":metadata["error"]}
+                        try:
+                            meta=json.loads(metadata["body"])
+                            qualities=meta.get("qualities",{})
+                            auto=qualities.get("auto",[]) if isinstance(qualities,dict) else []
+                            item["auto_streams"]=[{"type":q.get("type"),"url":q.get("url")}
+                                                  for q in auto if isinstance(q,dict)]
+                            subs=meta.get("subtitles",{}).get("data",{})
+                            item["subtitle_tracks"]=[
+                                {"label":v.get("label"),"urls":v.get("urls",[])}
+                                for v in subs.values() if isinstance(v,dict)
+                            ] if isinstance(subs,dict) else []
+                            for stream in item["auto_streams"]:
+                                media_url=stream.get("url")
+                                if media_url and ".m3u8" in media_url:
+                                    playlist=get(media_url,{"Accept":"application/vnd.apple.mpegurl"})
+                                    lines=playlist["body"].splitlines()
+                                    item["master_playlist"]={
+                                        "status":playlist["status"],
+                                        "has_audio_group":any("#EXT-X-MEDIA:" in line and "TYPE=AUDIO" in line for line in lines),
+                                        "variant_count":sum(line.startswith("#EXT-X-STREAM-INF") for line in lines),
+                                        "audio_group_lines":[line for line in lines if "#EXT-X-MEDIA:" in line and "TYPE=AUDIO" in line][:8]
+                                    }
+                        except Exception as e:
+                            item["metadata_error"]=str(e)
+                            item["body_prefix"]=metadata["body"][:1000]
+                        dm_reports.append(item)
+                    target_result["dailymotion_reports"]=dm_reports
+                except Exception as e:
+                    target_result["sources_parse_error"]=str(e)
+                    target_result["sources_body_prefix"]=src_response["body"][:1400]
+        results["soul_land_2_episode_178"]=target_result
+    except Exception as e:
+        results["soul_land_2_episode_178"]={"error":str(e)}
+
     # Search all fetched page markup for actual player/API hints without treating
     # translated labels such as "Dailymotion quality" as a player URL.
     hints=[]
