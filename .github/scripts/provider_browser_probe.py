@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import sync_playwright
 
-SOURCES = runpy.run_path(".github/scripts/player_script_probe.py")["SOURCES"]
+SAMPLES = runpy.run_path(".github/scripts/player_script_probe.py")["expanded_samples"]()
 PLAYER_HOSTS = (
     "dailymotion.com", "dai.ly", "ok.ru", "odnoklassniki.ru", "okcdn.ru",
     "rumble.com", "rumble.cloud", "odysee.com", "odycdn.com", "bysejikuar.com",
@@ -53,7 +53,7 @@ def main() -> int:
     reports = []
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True, args=["--autoplay-policy=no-user-gesture-required"])
-        for provider, sample_url in SOURCES:
+        for provider, sample_url in SAMPLES:
             report = {
                 "provider": provider,
                 "sample_url": sample_url,
