@@ -539,15 +539,17 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertIn('Regex("""(?i)\\b(2160|1440|1080|720|480|360|240)p\\b""")', extractor)
         self.assertIn("parsed.userInfo != null || parsed.host.isNullOrBlank()", extractor)
 
-    def test_misterdonghua_routes_yurn_through_custom_hls_and_subtitle_resolver(self):
+    def test_misterdonghua_routes_yurn_through_native_cloudstream_extractor(self):
         root = pathlib.Path(__file__).parents[2]
         source = (root / "MisterDonghua/src/main/kotlin/com/crazyslasher/misterdonghua/MisterDonghuaProvider.kt").read_text(encoding="utf-8")
-        self.assertIn('playerUrl.contains("yurn.online/embed/"', source)
-        self.assertIn("loadYurnLinks(playerUrl, data, subtitles, links)", source)
-        self.assertIn("private suspend fun loadYurnLinks", source)
-        self.assertIn("M3u8Helper.generateM3u8", source)
-        self.assertIn("newSubtitleFile(label, subtitleUrl)", source)
-        self.assertIn("it in 1..10000", source)
+        # Yurn is an ordinary advertised mirror now: preserve its URL and let
+        # CloudStream's native extractor handle it instead of maintaining a
+        # provider-specific HLS/subtitle implementation.
+        self.assertIn("resolveMirrorPage(mirrorValue, data)", source)
+        self.assertIn("else -> loadExtractorWithEmission(", source)
+        self.assertIn("private suspend fun loadExtractorWithEmission(", source)
+        self.assertNotIn("loadYurnLinks", source)
+        self.assertNotIn('playerUrl.contains("yurn.online/embed/"', source)
 
     def test_browser_probe_captures_legacy_hash_player_api_payloads(self):
         root = pathlib.Path(__file__).parents[2]
