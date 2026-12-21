@@ -5,6 +5,14 @@ import com.lagradost.cloudstream3.extractors.Dailymotion
 import com.lagradost.cloudstream3.extractors.Geodailymotion
 import com.lagradost.cloudstream3.extractors.Odnoklassniki
 import com.lagradost.cloudstream3.extractors.VidHidePro
+import com.lagradost.cloudstream3.utils.ExtractorApi
+import com.lagradost.cloudstream3.utils.ExtractorLink
+import com.lagradost.cloudstream3.utils.ExtractorLinkType
+import com.lagradost.cloudstream3.utils.M3u8Helper
+import com.lagradost.cloudstream3.utils.Qualities
+import com.lagradost.cloudstream3.utils.newExtractorLink
+import kotlinx.coroutines.CancellationException
+import org.json.JSONObject
 import com.lagradost.cloudstream3.plugins.CloudstreamPlugin
 import com.lagradost.cloudstream3.plugins.BasePlugin
 
@@ -31,7 +39,7 @@ class OkRuExtractor : Odnoklassniki() {
 }
 
 
-class SiteRumbleExtractor : com.lagradost.cloudstream3.utils.ExtractorApi() {
+class SiteRumbleExtractor : ExtractorApi() {
     override val name = "Rumble"
     override val mainUrl = "https://rumble.com"
     override val requiresReferer = true
@@ -40,32 +48,95 @@ class SiteRumbleExtractor : com.lagradost.cloudstream3.utils.ExtractorApi() {
         url: String,
         referer: String?,
         subtitleCallback: (com.lagradost.cloudstream3.SubtitleFile) -> Unit,
-        callback: (com.lagradost.cloudstream3.utils.ExtractorLink) -> Unit
+        callback: (ExtractorLink) -> Unit
     ) {
-        val response = com.lagradost.cloudstream3.app.get(url, referer = referer ?: "${mainUrl}/")
-        val script = response.document.selectFirst("script:containsData(jwplayer)")?.data() ?: response.text
-        val sourceRegex = Regex(
-            """"file"\s*:\s*"(https?:[^"]+\.(?:mp4|m3u8)[^"]*)"""",
-            RegexOption.IGNORE_CASE
-        )
-        for (match in sourceRegex.findAll(script)) {
-            val mediaUrl = match.groupValues[1].replace("\\/", "/")
-            if (mediaUrl.contains(".m3u8", true)) {
-                com.lagradost.cloudstream3.utils.M3u8Helper.generateM3u8(name, mediaUrl, mainUrl).forEach(callback)
-            } else {
-                callback(com.lagradost.cloudstream3.utils.newExtractorLink(
-                    name, name, mediaUrl, com.lagradost.cloudstream3.utils.ExtractorLinkType.VIDEO
-                ) { this.referer = referer ?: "${mainUrl}/" })
+        val embedId = Regex("""rumble\\.com/embed/(v[a-z0-9]+)""", RegexOption.IGNORE_CASE)
+            .find(url)?.groupValues?.getOrNull(1)
+        val streams = linkedMapOf<String, String>()
+        if (!embedId.isNullOrBlank()) {
+            val endpoint = "$mainUrl/embedJS/u3/?request=video&ver=2&v=$embedId"
+            val body = try {
+                com.lagradost.cloudstream3.app.get(endpoint, referer = "$mainUrl/").text.trim()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                ""
+            }
+            if (body.isNotBlank() && body != "false" && !body.startsWith("<")) {
+                val root = runCatching { JSONObject(body) }.getOrNull()
+                val variants = root?.optJSONObject("ua")?.optJSONObject("hls")
+                if (variants != null) {
+                    val keys = variants.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        val stream = variants.optJSONObject(key)?.optString("url").orEmpty()
+                        if (stream.startsWith("https://") || stream.startsWith("http://")) {
+                            streams.putIfAbsent(key.ifBlank { "Auto" }, stream)
+                        }
+                    }
+                }
+                val fallback = root?.optJSONObject("u")?.optJSONObject("hls")?.optString("url").orEmpty()
+                if (fallback.startsWith("https://") || fallback.startsWith("http://")) {
+                    streams.putIfAbsent("Auto", fallback)
+                }
             }
         }
-        val subtitleRegex = Regex(
-            """"file"\s*:\s*"(https?:[^"]+\.vtt[^"]*)"\s*,\s*"label"\s*:\s*"([^"]+)"""",
-            RegexOption.IGNORE_CASE
+
+        // Keep the legacy page-source route as a fallback for older Rumble embeds.
+        if (streams.isEmpty()) {
+            val response = try {
+                com.lagradost.cloudstream3.app.get(url, referer = referer ?: "$mainUrl/").text
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                ""
+            }
+            val sourceRegex = Regex(
+                """"file"\\s*:\\s*"(https?:[^"]+\\.(?:mp4|m3u8)[^"]*)"""",
+                RegexOption.IGNORE_CASE
+            )
+            for (match in sourceRegex.findAll(response)) {
+                val stream = match.groupValues[1].replace("\\/", "/")
+                streams.putIfAbsent(if (stream.contains(".m3u8", true)) "Auto" else "MP4", stream)
+            }
+            val subtitleRegex = Regex(
+                """"file"\\s*:\\s*"(https?:[^"]+\\.vtt[^"]*)"\\s*,\\s*"label"\\s*:\\s*"([^"]+)"""",
+                RegexOption.IGNORE_CASE
+            )
+            for (match in subtitleRegex.findAll(response)) {
+                subtitleCallback(com.lagradost.cloudstream3.newSubtitleFile(
+                    match.groupValues[2], match.groupValues[1].replace("\\/", "/")
+                ))
+            }
+        }
+
+        val headers = mapOf(
+            "User-Agent" to com.lagradost.cloudstream3.USER_AGENT,
+            "Origin" to mainUrl,
+            "Referer" to "$mainUrl/"
         )
-        for (match in subtitleRegex.findAll(script)) {
-            subtitleCallback(com.lagradost.cloudstream3.newSubtitleFile(
-                match.groupValues[2], match.groupValues[1].replace("\\/", "/")
-            ))
+        for ((label, stream) in streams) {
+            if (stream.contains(".m3u8", true)) {
+                val links = try {
+                    M3u8Helper.generateM3u8(name, stream, "$mainUrl/", headers = headers)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                if (links.isNotEmpty()) links.forEach(callback)
+                else callback(newExtractorLink(name, "Rumble $label", stream, ExtractorLinkType.M3U8) {
+                    referer = "$mainUrl/"
+                    this.headers = headers
+                    quality = Qualities.Unknown.value
+                })
+            } else {
+                callback(newExtractorLink(name, "Rumble $label", stream, ExtractorLinkType.VIDEO) {
+                    referer = "$mainUrl/"
+                    this.headers = headers
+                    quality = Qualities.Unknown.value
+                })
+            }
         }
     }
 }
