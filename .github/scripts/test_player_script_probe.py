@@ -917,5 +917,18 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertIn('URLEncoder.encode(embedderUrl, "UTF-8")', helper)
         self.assertIn('URLEncoder.encode(privateId, "UTF-8")', helper)
 
+
+    def test_donghuazone_homepage_keeps_site_sections_separate(self):
+        root = pathlib.Path(__file__).parents[2]
+        source = (root / "DonghuaZone/src/main/kotlin/com/crazyslasher/donghuazone/DonghuaZoneProvider.kt").read_text(encoding="utf-8")
+        for section in ("Latest Episodes", "Movies", "Latest Blog", "Popular Donghua", "Donghua List"):
+            self.assertIn('MainPageData("' + section + '"', source)
+        self.assertIn('parseHomepageSection(homeHtml, homeUrl, "Movie", moviesOnly = true)', source)
+        self.assertIn('parseHomepageSection(homeHtml, homeUrl, "Latest Blog")', source)
+        self.assertIn('parseHomepageSection(homeHtml, homeUrl, "Popular Donghua")', source)
+        self.assertIn('"$mainUrl/p/donghua-list.html"', source)
+        self.assertIn("TvType.AnimeMovie", source)
+        self.assertIn('if (request.data != "latest" && page > 1)', source)
+
 if __name__ == "__main__":
     unittest.main()
