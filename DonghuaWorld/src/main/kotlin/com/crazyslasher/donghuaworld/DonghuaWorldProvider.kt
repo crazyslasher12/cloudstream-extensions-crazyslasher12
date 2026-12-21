@@ -660,7 +660,7 @@ private suspend fun collectNestedPlayerMirrors(
   val d=pageResponse.document
   com.crazyslasher.common.SiteSubtitleDiscovery.emitFromHtml(d.html(), u, subtitleCallback)
 
-com.crazyslasher.common.DailymotionPrivateIdResolver.resolveFromHtml(d.html(), u, subtitleCallback, callback)
+val privateIdResolved = com.crazyslasher.common.DailymotionPrivateIdResolver.resolveFromHtml(d.html(), u, subtitleCallback, callback)
 
 com.crazyslasher.common.DailymotionPrivateIdResolver.resolveFromHtml(d.html(), u, subtitleCallback, callback)
   val mirrors=linkedSetOf<String>()
@@ -827,7 +827,7 @@ com.crazyslasher.common.DailymotionPrivateIdResolver.resolveFromHtml(d.html(), u
    }
   }
 
-  return found
+  return found || privateIdResolved
  }
     /**
      * CloudStream's loadExtractor() may return true when a host is recognised
