@@ -240,6 +240,8 @@ class CatalogueRegressionTests(unittest.TestCase):
             ],
             "MyDonghua/src/main/kotlin/com/crazyslasher/mydonghua/MyDonghuaProvider.kt": [
                 "coerceAtMost(100)",
+                "if(nextDoc==null || nextDoc.select",
+                "continue",
                 "episodeDocs.add(nextDoc)",
                 "sortedWith(compareBy<Episode>",
             ],
