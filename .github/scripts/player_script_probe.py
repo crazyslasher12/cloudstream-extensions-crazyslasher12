@@ -41,7 +41,7 @@ ENDPOINT = re.compile(
 )
 URL_PATTERN = re.compile(r"""(?i)(?:https?:)?//[^\s"'<>\\]+""")
 SOURCES = (
-    ("AnimeCube", "https://animecube.live/watch/ku4bd3t"),
+    ("AnimeCube", "https://animecube.live/watch/wf94nbg"),
     ("DonghuaFun", "https://donghuafun.com/index.php/vod/detail/id/25.html"),
     ("Anime4i", "https://anime4i.com/beyond-times-gaze-episode-52-english-subtitles"),
     ("ChineseAnime", "https://chineseanime.in/2026/12/13/martial-master-episode-717-multiple-subtitles/"),
