@@ -537,6 +537,8 @@ override suspend fun loadLinks(
         val pageUrl = absoluteUrl(data) ?: return false
         val doc = app.get(pageUrl, referer = mainUrl, timeout = 10).document
         com.crazyslasher.common.SiteSubtitleDiscovery.emitFromHtml(doc.html(), pageUrl, subtitleCallback)
+
+        com.crazyslasher.common.DailymotionPrivateIdResolver.resolveFromHtml(doc.html(), pageUrl, subtitleCallback, callback)
         val candidates = linkedSetOf<String>()
         var hasLanguageControls = false
 
