@@ -919,6 +919,10 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertIn('URLEncoder.encode(privateId, "UTF-8")', helper)
 
 
+    def test_packed_player_decoder_unpacks_base62_tokens(self):
+        script = "eval(function(p,a,c,k,e,d){return p}('0 1',62,2,'hello|world'.split('|'),0,{}))"
+        self.assertEqual(PROBE.decode_packed_player_script(script), "hello world")
+
     def test_donghuazone_routes_secure_9anime_through_existing_wrapper_resolver(self):
         root = pathlib.Path(__file__).parents[2]
         source = (root / "DonghuaZone/src/main/kotlin/com/crazyslasher/donghuazone/DonghuaZoneProvider.kt").read_text(encoding="utf-8")
