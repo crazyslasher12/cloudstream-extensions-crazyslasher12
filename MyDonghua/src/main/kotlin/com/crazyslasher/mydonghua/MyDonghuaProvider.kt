@@ -206,15 +206,13 @@ class MyDonghuaProvider : MainAPI() {
       com.crazyslasher.common.cancellableRunCatching { withTimeoutOrNull(8_000L) { app.get(pageUrl,referer=u).document } }.getOrNull()
      } }.awaitAll()
     }
-    var finished=false
+    // A single timed-out archive page must not suppress later valid pages.
+    // The pagination links already give us the site's last page, so keep walking
+    // the remaining pages and let the final episode de-duplication reconcile gaps.
     for(nextDoc in pageDocs) {
-     if(nextDoc==null || nextDoc.select("a[href*='/watch/']").isEmpty()) {
-      finished=true
-      break
-     }
+     if(nextDoc==null || nextDoc.select("a[href*='/watch/']").isEmpty()) continue
      episodeDocs.add(nextDoc)
     }
-    if(finished) break
    }
   }
   val rowNodes=episodeDocs.flatMap { doc ->
