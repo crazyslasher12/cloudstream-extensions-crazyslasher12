@@ -22,6 +22,7 @@ The full durable standard is also documented in the README under “Player recov
 - Bumped AnimeCube from version 23 to version 24. The version 24 package is published in `builds` and appears in the 14-provider `plugins.json` manifest.
 - Added an exact AnimeCube diagnostic for Soul Land 2 episode 178, resolving the current episode code from the live catalogue/context rather than guessing.
 - Improved browser audit handling of hidden native player selects by setting the selected value and dispatching bubbling input/change events.
+- Extended the player audit to decode the actual `secure.9anime.cx` packed JWPlayer config, probe all eight worker mirrors, and verify the English SRT asset; added a base-62 Packer decoder regression test.
 - Improved the AnimeCube browser probe to reuse the preceding focused probe's verified API/GEO evidence instead of repeating a browser-context request that can be blocked by Cloudflare.
 - Added `pipefail` to the focused workflow pipelines so Python failures cannot be hidden by `tee`.
 

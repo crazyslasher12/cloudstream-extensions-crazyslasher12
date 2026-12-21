@@ -919,6 +919,25 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertIn('URLEncoder.encode(privateId, "UTF-8")', helper)
 
 
+    def test_packed_player_decoder_unpacks_base62_tokens(self):
+        script = "eval(function(p,a,c,k,e,d){return p}('0 1',62,2,'hello|world'.split('|'),0,{}))"
+        self.assertEqual(PROBE.decode_packed_player_script(script), "hello world")
+
+    def test_donghuazone_routes_secure_9anime_through_existing_wrapper_resolver(self):
+        root = pathlib.Path(__file__).parents[2]
+        source = (root / "DonghuaZone/src/main/kotlin/com/crazyslasher/donghuazone/DonghuaZoneProvider.kt").read_text(encoding="utf-8")
+        self.assertIn('"9anime.cx"', source)
+        self.assertIn('embedHost.contains("9anime")', source)
+        self.assertIn("resolveNineAnimeWrapper(embed, pageUrl, subtitles, links)", source)
+        self.assertNotIn('trustedPlayer && !host.contains("9anime")', source)
+
+    def test_exact_soul_land_2_episode_178_fallback_pages_are_in_probe_set(self):
+        targeted = {name: url for name, url in PROBE.TARGETED_EPISODE_SAMPLES}
+        self.assertIn("MisterDonghua target Soul Land 2 episode 178", targeted)
+        self.assertIn("Anime4i target Soul Land 2 episode 178", targeted)
+        self.assertIn("soul-land-2-the-peerless-tang-sect-episode-178", targeted["MisterDonghua target Soul Land 2 episode 178"])
+        self.assertIn("episode-178-english-subtitles", targeted["Anime4i target Soul Land 2 episode 178"])
+
     def test_donghuazone_homepage_keeps_site_sections_separate(self):
         root = pathlib.Path(__file__).parents[2]
         source = (root / "DonghuaZone/src/main/kotlin/com/crazyslasher/donghuazone/DonghuaZoneProvider.kt").read_text(encoding="utf-8")

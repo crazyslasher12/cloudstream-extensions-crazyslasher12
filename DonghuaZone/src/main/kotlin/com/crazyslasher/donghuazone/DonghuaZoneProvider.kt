@@ -699,7 +699,7 @@ class DonghuaZoneProvider : MainAPI() {
         val candidates = linkedSetOf<String>()
         val playerHosts = listOf(
             "dailymotion.com", "dai.ly", "ok.ru", "odnoklassniki", "rumble.com",
-            "odysee.com", "lbry.tv", "filemoon", "streamwish", "streamtape",
+            "9anime.cx", "odysee.com", "lbry.tv", "filemoon", "streamwish", "streamtape",
             "vidhide", "vidmoly", "filelions", "mp4upload", "dood", "mixdrop",
             "voe.sx", "streamsb", "streamhub", "gdriveplayer", "uqload",
             "vidplay", "mycloud", "vidguard", "streamruby", "streamup",
@@ -1136,7 +1136,7 @@ val privateIdResolved = com.crazyslasher.common.DailymotionPrivateIdResolver.res
                 val host = runCatching { URI(candidate).host.orEmpty().lowercase() }.getOrDefault("")
                 val trustedPlayer = supportedPlayerHosts.any { host == it || host.endsWith(".$it") }
                 if (host.isNotBlank() && host != URI(mainUrl).host.lowercase() &&
-                    trustedPlayer && !host.contains("9anime") &&
+                    trustedPlayer &&
                     !host.contains("doubleclick") && !host.contains("googlesyndication")) {
                     candidates.add(candidate)
                 }
