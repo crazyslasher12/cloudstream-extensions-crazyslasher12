@@ -50,6 +50,25 @@ class SiteRumbleExtractor : ExtractorApi() {
         subtitleCallback: (com.lagradost.cloudstream3.SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ) {
+        val headers = mapOf(
+            "User-Agent" to com.lagradost.cloudstream3.USER_AGENT,
+            "Origin" to mainUrl,
+            "Referer" to "$mainUrl/"
+        )
+        val directType = when {
+            url.substringBefore("?").endsWith(".m3u8", true) -> ExtractorLinkType.M3U8
+            url.substringBefore("?").endsWith(".mp4", true) -> ExtractorLinkType.VIDEO
+            else -> null
+        }
+        if (directType != null) {
+            callback(newExtractorLink(name, "Rumble direct", url, directType) {
+                referer = "$mainUrl/"
+                this.headers = headers
+                quality = Qualities.Unknown.value
+            })
+            return
+        }
+
         val embedId = Regex("""rumble\.com/embed/(v[a-z0-9]+)""", RegexOption.IGNORE_CASE)
             .find(url)?.groupValues?.getOrNull(1)
         val streams = linkedMapOf<String, String>()
@@ -111,11 +130,6 @@ class SiteRumbleExtractor : ExtractorApi() {
             ))
         }
 
-        val headers = mapOf(
-            "User-Agent" to com.lagradost.cloudstream3.USER_AGENT,
-            "Origin" to mainUrl,
-            "Referer" to "$mainUrl/"
-        )
         for ((label, stream) in streams) {
             if (stream.contains(".m3u8", true)) {
                 val links = try {
