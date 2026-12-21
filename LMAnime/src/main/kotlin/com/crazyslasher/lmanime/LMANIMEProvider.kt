@@ -58,7 +58,7 @@ class LMANIMEProvider : MainAPI() {
         val titleBlock = anchor.selectFirst("div.tt, div.ttl")
         val title = titleBlock?.let { block ->
             block.ownText().trim().ifBlank { block.text().trim() }
-        } ?: anchor.attr("title").ifBlank { anchor.attr("oldtitle") }
+        } ?: anchor.attr("title").ifBlank { anchor.attr("oldtitle") }.ifBlank { anchor.text().trim() }
         val cleanTitle = title.replace(Regex("(?i)\\s+Episode\\s+\\d+.*$"), "").trim()
         if (cleanTitle.isBlank()) return null
 
