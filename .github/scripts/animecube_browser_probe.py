@@ -1,14 +1,51 @@
 #!/usr/bin/env python3
 """Real Chromium execution probe for AnimeCube's dynamic player selector."""
-import asyncio, json, os, re
+import asyncio, json, os, re, urllib.request
 from pathlib import Path
 from playwright.async_api import async_playwright
 
 BASE = "https://animecube.live"
-WATCH = BASE + "/watch/ku4bd3t"
+
+def discover_target_episode():
+    headers = {"User-Agent": "Mozilla/5.0", "Accept": "application/json", "Referer": BASE + "/"}
+    def fetch_json(url):
+        req = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(req, timeout=25) as response:
+            return json.loads(response.read().decode("utf-8", "replace"))
+    catalog = fetch_json(BASE + "/api/catalog").get("data", {}).get("items", [])
+    matches = [item for item in catalog if "soul land 2" in (
+        str(item.get("title", "")) + " " + " ".join(map(str, item.get("aliases", []))
+    ).lower()]
+    if not matches:
+        raise RuntimeError("Soul Land 2 was not present in AnimeCube's live catalogue")
+    for item in matches:
+        codes = list(dict.fromkeys(filter(None, [
+            item.get("primaryWatchEpisodeCode"), item.get("latestWatchEpisodeCode")
+        ])))
+        for code in codes:
+            context = fetch_json(BASE + "/api/watch/" + code + "/context").get("data", {})
+            anime_title = str(context.get("anime", {}).get("title", ""))
+            if "soul land 2" not in anime_title.lower():
+                continue
+            for group in context.get("episodeGroups", []):
+                for episode in group.get("episodes", []):
+                    number = episode.get("number", episode.get("episodeNumber"))
+                    try:
+                        is_target = int(float(str(number))) == 178
+                    except (TypeError, ValueError):
+                        is_target = False
+                    episode_code = episode.get("episodeCode")
+                    if is_target and episode_code:
+                        return {"url": BASE + "/watch/" + episode_code,
+                                "episode_code": episode_code, "number": 178,
+                                "series_title": anime_title}
+    raise RuntimeError("Could not resolve Soul Land 2 episode 178 from live episode-group data")
+
+TARGET = discover_target_episode()
+WATCH = TARGET["url"]
 OUT = Path("animecube-browser-diagnostic")
 OUT.mkdir(exist_ok=True)
-report = {"watch_url": WATCH, "requests": [], "responses": [], "frames": [],
+report = {"watch_url": WATCH, "target_episode": TARGET, "requests": [], "responses": [], "frames": [],
           "player_elements_before": [], "player_elements_after": [],
           "page_errors": [], "console_errors": [], "click_attempts": []}
 
