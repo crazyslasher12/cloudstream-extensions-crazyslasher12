@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: provider-scrape-test-${{ github.ref }}
+  group: provider-player-audit-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
