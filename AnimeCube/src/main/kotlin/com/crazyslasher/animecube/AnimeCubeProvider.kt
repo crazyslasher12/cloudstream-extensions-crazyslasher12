@@ -668,6 +668,11 @@ class AnimeCubeProvider : MainAPI() {
             emittedDailymotion = emittedDailymotion || emitted
             if (emitted) embeds.remove("https://www.dailymotion.com/video/$privateId")
         }
+        if (!emittedDailymotion) {
+            emittedDailymotion = com.crazyslasher.common.DailymotionPrivateIdResolver.resolveFromHtml(
+                pageResponse.text, page, subtitleCallback, callback
+            )
+        }
         val resolved = com.crazyslasher.common.CloudStreamLinkResolver.resolveCandidatesBounded(
             embeds.toList(),
             subtitleCallback,
