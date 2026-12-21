@@ -10,13 +10,29 @@ class DonghuaFunProvider : MainAPI() {
  override var mainUrl="https://donghuafun.com"; override var name="DonghuaFun"; override var lang="en"
  override val hasMainPage=true; override val hasQuickSearch=true
  override val supportedTypes=setOf(TvType.Anime,TvType.AnimeMovie)
- override val mainPage=listOf(MainPageData("Today's Ranking","today"),MainPageData("Weekly Ranking","weekly"),MainPageData("Monthly Ranking","monthly"),MainPageData("All-Time Ranking","alltime"),MainPageData("Weekly Schedule","schedule"),MainPageData("Latest Updates","updated"),MainPageData("Donghua Catalogue","catalogue"))
+ override val mainPage=listOf(MainPageData("Trending Donghua","trending-home"),MainPageData("Today's Ranking","today"),MainPageData("Weekly Ranking","weekly"),MainPageData("Monthly Ranking","monthly"),MainPageData("All-Time Ranking","alltime"),MainPageData("Weekly Schedule","schedule"),MainPageData("Latest Updates","updated"),MainPageData("Donghua Catalogue","catalogue"))
  private val headers get()=mapOf("User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36","Referer" to "$mainUrl/")
  private fun abs(raw:String,base:String=mainUrl):String? { val v=raw.trim().replace("&amp;","&").replace("\\/","/"); if(v.isBlank()||v.startsWith("#")||v.startsWith("javascript:",true)||v.startsWith("data:",true))return null;return runCatching{URI(base).resolve(v).toString()}.getOrNull()?.takeIf{it.startsWith("http")} }
  private fun Element.poster(base:String):String? {val i=selectFirst("img")?:return null;val raw=listOf("data-original","data-src","data-lazy-src","data-image","src").firstNotNullOfOrNull{i.attr(it).takeIf(String::isNotBlank)}?:return null;return abs(raw,base)}
  private fun Element.titleText():String=selectFirst(".module-poster-item-title,.module-card-item-title,.video-title,.title,h3,h2")?.text()?.trim().orEmpty().ifBlank{selectFirst("a[title]")?.attr("title").orEmpty()}.ifBlank{selectFirst("img[alt]")?.attr("alt").orEmpty()}.ifBlank{selectFirst("a")?.text()?.trim().orEmpty()}.replace(Regex("\\s+")," ").trim()
  private fun cards(root:Element,base:String):List<SearchResponse>{val out=linkedMapOf<String,SearchResponse>();for(a in root.select("a[href*='/vod/detail/']")){val u=abs(a.attr("href"),base)?:continue;val c=a.closest("li,article,.module-poster-item,.module-card-item,.stui-vodlist__box,.module-item")?:a.parent()?:a;val t=c.titleText().ifBlank{a.attr("title")}.ifBlank{a.text().trim()};if(t.isBlank()||t.length>180)continue;out.putIfAbsent(u.substringBefore("?"),newAnimeSearchResponse(t,u,TvType.Anime){posterUrl=c.poster(base)?:a.poster(base);addDubStatus(dubExist=false,subExist=true)})};return out.values.toList()}
- private fun pageUrl(d:String,p:Int)=when(d){"today","weekly","monthly","alltime"->"$mainUrl/index.php/label/rank.html";"schedule"->"$mainUrl/index.php/label/weekday.html";"updated"->"$mainUrl/";else->"$mainUrl/index.php/vod/type/id/20"+if(p>1)"/page/$p.html" else ".html"}
+ private fun trendingHomeCards(doc:org.jsoup.nodes.Document,base:String):List<SearchResponse>{
+  val out=linkedMapOf<String,SearchResponse>()
+  // The live homepage starts with seven explicitly ranked Trending Donghua cards.
+  // Keep this scoped to that first block instead of scraping schedule/news links.
+  for(a in doc.select("a[href*='/vod/detail/']").take(7)){
+   val u=abs(a.attr("href"),base)?:continue
+   val card=a.closest("li,article,.module-poster-item,.module-card-item,.module-item")?:a.parent()?:a
+   val t=card.titleText().ifBlank{a.attr("title")}.ifBlank{a.text().trim()}
+   if(t.isBlank()||t.length>180)continue
+   out.putIfAbsent(u.substringBefore("?"),newAnimeSearchResponse(t,u,TvType.Anime){
+    posterUrl=card.poster(base)?:a.poster(base)
+    addDubStatus(dubExist=false,subExist=true)
+   })
+  }
+  return out.values.toList()
+ }
+ private fun pageUrl(d:String,p:Int)=when(d){"trending-home"->"$mainUrl/";"today","weekly","monthly","alltime"->"$mainUrl/index.php/label/rank.html";"schedule"->"$mainUrl/index.php/label/weekday.html";"updated"->"$mainUrl/";else->"$mainUrl/index.php/vod/type/id/20"+if(p>1)"/page/$p.html" else ".html"}
  private fun section(doc:org.jsoup.nodes.Document,label:String):org.jsoup.nodes.Element {
   val heading=doc.select("h1,h2,h3,h4").firstOrNull{it.text().contains(label,true)}?:return doc
   var node:org.jsoup.nodes.Element?=heading
@@ -35,7 +51,7 @@ class DonghuaFunProvider : MainAPI() {
    "updated"->section(d,"Last Update")
    else->d
   }
-  val items=cards(root,u)
+  val items=if(request.data=="trending-home") trendingHomeCards(d,u) else cards(root,u)
   return newHomePageResponse(request.name,items,hasNext=d.selectFirst("a.page-next,a[rel=next],.page-link.next")!=null)
  }
  override suspend fun search(query:String):List<SearchResponse>{if(query.isBlank())return emptyList();val u="$mainUrl/index.php/vod/search/wd/"+URLEncoder.encode(query.trim(),"UTF-8")+".html";return cards(app.get(u,headers=headers,timeout=20).document,u)}
