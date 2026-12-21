@@ -33,6 +33,7 @@ class MisterDonghuaProvider : MainAPI() {
 
     // Mirror the live homepage first; retain the site's sort routes below it.
     override val mainPage = listOf(
+        MainPageData("Featured Series", "home-featured", false),
         MainPageData("Popular Today", "home-popular", false),
         MainPageData("Weekly Schedule", "home-schedule", false),
         MainPageData("Latest Release", "home-latest", false),
@@ -122,6 +123,20 @@ class MisterDonghuaProvider : MainAPI() {
             it.selectFirst("h2,h3,h4")?.text()?.contains(heading, true) == true
         }
 
+    private fun homeFeaturedCards(doc: org.jsoup.nodes.Document): List<SearchResponse> {
+        // The live homepage hero uses paired "Watch episode" and "Details" links.
+        // Resolve the Details link so CloudStream opens the series, not one episode.
+        return doc.select("a[href*='/anime/']").filter { anchor ->
+            anchor.text().trim().equals("Details", true) ||
+                anchor.attr("title").trim().equals("Details", true)
+        }.mapNotNull { anchor ->
+            val card = anchor.parents().firstOrNull { parent ->
+                parent.select("a[href]").any { it.text().contains("Watch episode", true) }
+            } ?: anchor.parent()
+            (card ?: anchor).toSearchResult()
+        }.distinctBy { it.url }
+    }
+
     private fun homeSectionCards(doc: org.jsoup.nodes.Document, heading: String, selector: String): List<SearchResponse> {
         val section = homeSection(doc, heading) ?: return emptyList()
         return section.select(selector).mapNotNull { it.toSearchResult() }.distinctBy { it.url }
@@ -136,6 +151,7 @@ class MisterDonghuaProvider : MainAPI() {
         }
         val document = app.get(target, referer = mainUrl).document
         val cards = when (data) {
+            "home-featured" -> homeFeaturedCards(document)
             "home-popular" -> homeSectionCards(document, "Popular Today", ".listupd .bsx")
             "home-schedule" -> homeSectionCards(document, "Weekly Schedule", ".lucifer-sched-item")
             "home-latest" -> homeSectionCards(document, "Latest Release", ".listupd .bsx")
