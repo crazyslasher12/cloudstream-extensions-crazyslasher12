@@ -1164,7 +1164,7 @@ def decode_packed_player_script(script):
         if not token:
             continue
         key = token_name(index)
-        decoded = re.sub(r"\b" + re.escape(key) + r"\\b", lambda _match, value=token: value, decoded)
+        decoded = re.sub(r"\b" + re.escape(key) + r"\b", lambda _match, value=token: value, decoded)
     return decoded
 
 
