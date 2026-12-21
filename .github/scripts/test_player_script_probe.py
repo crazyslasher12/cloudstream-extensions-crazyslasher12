@@ -547,7 +547,7 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertIn("private suspend fun loadYurnLinks", source)
         self.assertIn("M3u8Helper.generateM3u8", source)
         self.assertIn("newSubtitleFile(label, subtitleUrl)", source)
-        self.assertIn("count in 1..10000", source)
+        self.assertIn("it in 1..10000", source)
 
     def test_common_odysee_resolver_emits_signed_embed_sdk_and_v6_routes(self):
         root = pathlib.Path(__file__).parents[2]
