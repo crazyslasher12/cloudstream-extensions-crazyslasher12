@@ -50,7 +50,7 @@ class SiteRumbleExtractor : ExtractorApi() {
         subtitleCallback: (com.lagradost.cloudstream3.SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ) {
-        val embedId = Regex("""rumble\\.com/embed/(v[a-z0-9]+)""", RegexOption.IGNORE_CASE)
+        val embedId = Regex("""rumble\.com/embed/(v[a-z0-9]+)""", RegexOption.IGNORE_CASE)
             .find(url)?.groupValues?.getOrNull(1)
         val streams = linkedMapOf<String, String>()
         if (!embedId.isNullOrBlank()) {
@@ -92,7 +92,7 @@ class SiteRumbleExtractor : ExtractorApi() {
                 ""
             }
             val sourceRegex = Regex(
-                """"file"\\s*:\\s*"(https?:[^"]+\\.(?:mp4|m3u8)[^"]*)"""",
+                """"file"\s*:\s*"(https?:[^"]+\.(?:mp4|m3u8)[^"]*)"""",
                 RegexOption.IGNORE_CASE
             )
             for (match in sourceRegex.findAll(response)) {
@@ -100,7 +100,7 @@ class SiteRumbleExtractor : ExtractorApi() {
                 streams.putIfAbsent(if (stream.contains(".m3u8", true)) "Auto" else "MP4", stream)
             }
             val subtitleRegex = Regex(
-                """"file"\\s*:\\s*"(https?:[^"]+\\.vtt[^"]*)"\\s*,\\s*"label"\\s*:\\s*"([^"]+)"""",
+                """"file"\s*:\s*"(https?:[^"]+\.vtt[^"]*)"\s*,\s*"label"\s*:\s*"([^"]+)"""",
                 RegexOption.IGNORE_CASE
             )
             for (match in subtitleRegex.findAll(response)) {
