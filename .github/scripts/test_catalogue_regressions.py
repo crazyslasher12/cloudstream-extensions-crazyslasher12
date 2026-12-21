@@ -219,6 +219,11 @@ class CatalogueRegressionTests(unittest.TestCase):
                 'val postEpisodes = if (isEpisode && document !== seriesDocument)',
                 '.distinctBy { it.episode ?: it.data }',
             ],
+            "DonghuaNation/src/main/kotlin/com/crazyslasher/donghuanation/DonghuaNationProvider.kt": [
+                'MainPageData("Weekly Schedule", "weekly-schedule", false)',
+                '.wsch-mode-panel a[href*=',
+                'MainPageData("Recently Updated", "recent", false)',
+            ],
         }
         for relative_path, needles in checks.items():
             source = (root / relative_path).read_text(encoding="utf-8")
