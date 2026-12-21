@@ -224,6 +224,18 @@ class CatalogueRegressionTests(unittest.TestCase):
                 '.wsch-mode-panel a[href*=',
                 'MainPageData("Recently Updated", "recent", false)',
             ],
+            "MisterDonghua/src/main/kotlin/com/crazyslasher/misterdonghua/MisterDonghuaProvider.kt": [
+                'MainPageData("Featured Series", "home-featured", false)',
+                'home-featured" -> homeFeaturedCards(document)',
+            ],
+            "NarulDonghua/src/main/kotlin/com/crazyslasher/naruldonghua/NarulDonghuaProvider.kt": [
+                '"featured" to "Featured Series"',
+                'if(p=="featured")',
+            ],
+            "XiaoBhai/src/main/kotlin/com/crazyslasher/xiaobhai/XiaoBhaiProvider.kt": [
+                'MainPageData("Arriving Today", "arriving-today", false)',
+                '"arriving-today" -> parseArrivingToday(doc, pageUrl)',
+            ],
         }
         for relative_path, needles in checks.items():
             source = (root / relative_path).read_text(encoding="utf-8")
