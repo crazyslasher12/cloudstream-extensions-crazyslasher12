@@ -62,7 +62,7 @@ class SiteRumbleExtractor : ExtractorApi() {
         }
         if (directType != null) {
             callback(newExtractorLink(name, "Rumble direct", url, directType) {
-                referer = "$mainUrl/"
+                this.referer = "$mainUrl/"
                 this.headers = headers
                 quality = Qualities.Unknown.value
             })
@@ -141,13 +141,13 @@ class SiteRumbleExtractor : ExtractorApi() {
                 }
                 if (links.isNotEmpty()) links.forEach(callback)
                 else callback(newExtractorLink(name, "Rumble $label", stream, ExtractorLinkType.M3U8) {
-                    referer = "$mainUrl/"
+                    this.referer = "$mainUrl/"
                     this.headers = headers
                     quality = Qualities.Unknown.value
                 })
             } else {
                 callback(newExtractorLink(name, "Rumble $label", stream, ExtractorLinkType.VIDEO) {
-                    referer = "$mainUrl/"
+                    this.referer = "$mainUrl/"
                     this.headers = headers
                     quality = Qualities.Unknown.value
                 })
