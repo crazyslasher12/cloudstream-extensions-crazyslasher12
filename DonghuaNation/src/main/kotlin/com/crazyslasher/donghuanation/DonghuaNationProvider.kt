@@ -548,7 +548,6 @@ override suspend fun loadLinks(
 
 val privateIdResolved = com.crazyslasher.common.DailymotionPrivateIdResolver.resolveFromHtml(doc.html(), watchUrl, subtitleCallback, callback)
 
-com.crazyslasher.common.DailymotionPrivateIdResolver.resolveFromHtml(doc.html(), watchUrl, subtitleCallback, callback)
         // Only use actual visible player buttons. Ignore hidden/config wrapper elements
         // that have no server label; they can create a misleading generic "Auto" entry.
         val buttons = doc.select("button[data-player-config-url], a[data-player-config-url]")
