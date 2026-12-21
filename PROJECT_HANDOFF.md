@@ -88,9 +88,9 @@ AnimeCube v24 emits the actual available subtitle structure and retains the HLS 
 
 ## Next actions — do not mark the project finished
 1. Verify NarulDonghua's existing ByseJikuar custom resolver against the live player page. It already normalizes `/d/{id}/{slug}` to `/d/{id}`, decrypts the AES-GCM playback payload, and generates HLS links; do not replace it with upstream ByseSX, which does not match this host. Check whether the payload contains multiple sources or subtitle tracks and preserve every actual result.
-3. Run in-app tests for DonghuaZone v81 and MisterDonghua v74: link callbacks, playback, audio, English subtitles, subtitle synchronization, and server choices. Keep app-playback status UNKNOWN until tested by the user.
-4. Continue comparing every newly observed host with CloudStream built-in extractors and proven third-party implementations. Register custom aliases where upstream matches only a different `mainUrl`; do not assume similar hostnames are automatically recognized.
-5. After any further provider code changes, rebuild all modules, bump versions, verify package hashes and the 14-entry index, and confirm CloudStream recognizes the update.
+2. Run in-app tests for DonghuaZone v81 and MisterDonghua v74: link callbacks, playback, audio, English subtitles, subtitle synchronization, and server choices. Keep app-playback status UNKNOWN until tested by the user.
+3. Continue comparing every newly observed host with CloudStream built-in extractors and proven third-party implementations. Register custom aliases where upstream matches only a different `mainUrl`; do not assume similar hostnames are automatically recognized.
+4. After any further provider code changes, rebuild all modules, bump versions, verify package hashes and the 14-entry index, and confirm CloudStream recognizes the update.
 
 ## Resume rule
 
