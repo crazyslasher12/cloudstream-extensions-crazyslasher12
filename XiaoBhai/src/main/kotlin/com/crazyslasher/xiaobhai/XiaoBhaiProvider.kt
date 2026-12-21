@@ -232,6 +232,24 @@ class XiaoBhaiProvider : MainAPI() {
         return entries
     }
 
+    private fun parseArrivingToday(
+        doc: org.jsoup.nodes.Document,
+        base: String
+    ): List<SearchResponse> {
+        val marker = doc.select("*").firstOrNull {
+            it.ownText().contains("ARRIVING TODAY", true)
+        } ?: return emptyList()
+        var node: Element? = marker
+        repeat(7) {
+            node = node?.parent()
+            val links = node?.select("a[href*='/anime/']").orEmpty()
+            if (links.isNotEmpty() && links.size <= 3) {
+                return parseCards(node!!, base)
+            }
+        }
+        return emptyList()
+    }
+
     private fun parseSeriesSection(
         doc: org.jsoup.nodes.Document,
         base: String,
@@ -316,7 +334,7 @@ class XiaoBhaiProvider : MainAPI() {
         }
         val doc = app.get(pageUrl, referer = mainUrl).document
         val results = when (data) {
-            "arriving-today" -> parseSeriesSection(doc, pageUrl, "ARRIVING TODAY")
+            "arriving-today" -> parseArrivingToday(doc, pageUrl)
             "latest" -> parseLatestEpisodes(doc, pageUrl, "Latest Donghua")
             "popular" -> parseLatestEpisodes(doc, pageUrl, "Popular Today")
             "latest-release" -> parseLatestEpisodes(doc, pageUrl, "Latest Release")
