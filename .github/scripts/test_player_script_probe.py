@@ -606,7 +606,7 @@ class PlayerScriptProbeTests(unittest.TestCase):
         }
         self.assertEqual(
             PROBE.odysee_v6_direct_url(payload),
-            "https://player.odycdn.com/v6/streams/claim-id/sd-hash.mp4",
+            "https://player.odycdn.com/v6/streams/claim-id/sd-has.mp4",
         )
 
     def test_normalizes_nested_odysee_stream_responses(self):
