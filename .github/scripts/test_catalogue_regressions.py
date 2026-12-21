@@ -199,15 +199,32 @@ class CatalogueRegressionTests(unittest.TestCase):
         self.assertEqual([int(item["number"]) for item in merged], list(range(1, 53)))
         self.assertEqual(missing_episode_numbers(merged), [])
 
-    def test_lmanime_homepage_rows_and_archive_merge_are_wired(self):
-        provider = Path(__file__).resolve().parents[2] / (
-            "LMAnime/src/main/kotlin/com/crazyslasher/lmanime/LMANIMEProvider.kt"
-        )
-        source = provider.read_text(encoding="utf-8")
-        self.assertIn('MainPageData("Featured Series", "featured-home", false)', source)
-        self.assertIn('MainPageData("Ongoing Series", "ongoing-home", false)', source)
-        self.assertIn('parseEpisodes(document, url)', source)
-        self.assertIn('.distinctBy { it.episode ?: it.data }', source)
+    def test_provider_homepage_rows_and_archive_merges_are_wired(self):
+        root = Path(__file__).resolve().parents[2]
+        checks = {
+            "LMAnime/src/main/kotlin/com/crazyslasher/lmanime/LMANIMEProvider.kt": [
+                'MainPageData("Featured Series", "featured-home", false)',
+                'MainPageData("Ongoing Series", "ongoing-home", false)',
+                'parseEpisodes(document, url)',
+                '.distinctBy { it.episode ?: it.data }',
+            ],
+            "Anime4i/src/main/kotlin/com/crazyslasher/anime4i/Anime4iProvider.kt": [
+                'val postEpisodes = if (episodePost && document !== seriesDocument)',
+                'parseEpisodes(document, url)',
+                '.distinctBy { it.episode ?: it.data }',
+            ],
+            "ChineseAnime/src/main/kotlin/com/crazyslasher/chineseanime/ChineseAnimeProvider.kt": [
+                'MainPageData("Featured Series", "featured", false)',
+                'document.featuredResults()',
+                'val postEpisodes = if (isEpisode && document !== seriesDocument)',
+                '.distinctBy { it.episode ?: it.data }',
+            ],
+        }
+        for relative_path, needles in checks.items():
+            source = (root / relative_path).read_text(encoding="utf-8")
+            for needle in needles:
+                with self.subTest(provider=relative_path, needle=needle):
+                    self.assertIn(needle, source)
 
     def test_episode_evidence_prevents_movie_misclassification(self):
         self.assertEqual(
