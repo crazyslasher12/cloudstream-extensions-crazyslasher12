@@ -827,6 +827,8 @@ class DonghuaZoneProvider : MainAPI() {
         com.crazyslasher.common.SiteSubtitleDiscovery.emitFromHtml(doc.html(), pageUrl, subtitleCallback)
 
         com.crazyslasher.common.DailymotionPrivateIdResolver.resolveFromHtml(doc.html(), pageUrl, subtitleCallback, callback)
+
+        com.crazyslasher.common.DailymotionPrivateIdResolver.resolveFromHtml(doc.html(), pageUrl, subtitleCallback, callback)
         val candidates = linkedSetOf<String>()
 
         // DonghuaZone's Blogger player presents separate Multi Sub, Indo Sub and
