@@ -11,7 +11,8 @@ from urllib.parse import urlsplit
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import sync_playwright
 
-SAMPLES = [sample for sample in runpy.run_path(".github/scripts/player_script_probe.py")["expanded_samples"]()\n           if " sample 2" not in sample[0]]
+SAMPLES = [sample for sample in runpy.run_path(".github/scripts/player_script_probe.py")["expanded_samples"]()
+           if " sample 2" not in sample[0]]
 PLAYER_HOSTS = (
     "dailymotion.com", "dai.ly", "ok.ru", "odnoklassniki.ru", "okcdn.ru",
     "rumble.com", "rumble.cloud", "odysee.com", "odycdn.com", "bysejikuar.com",
