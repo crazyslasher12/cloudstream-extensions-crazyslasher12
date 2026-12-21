@@ -53,10 +53,11 @@ AnimeCube v24 emits the actual available subtitle structure and retains the HLS 
 - Earlier probes for DonghuaNation and XiaoBhai were network-inconclusive; do not call those sites or providers broken without a fresh successful page probe.
 
 ## Next actions — do not mark the project finished
+- Post-merge workflows: build run `50788763197` and 14-provider/player audit run `50788763155` are in progress on merge commit `937dc1a42bcc3ceb66b664ad682e3eff5bda91b3`.
 
 1. Retrieve and inspect the artifact for run `50785388314`; summarize every provider's player tabs, frames, and network handoffs. Keep app-playback checks UNKNOWN until tested.
 2. Verify the existing NarulDonghua ByseJikuar custom resolver against the live player page. It already normalizes `/d/{id}/{slug}` to `/d/{id}`, decrypts the AES-GCM playback payload, and generates HLS links; do not replace it with upstream ByseSX, which does not match this host. Check whether the playback payload contains multiple sources or subtitle tracks and preserve all actual results.
-3. Fix DonghuaZone's explicit skip of `secure.9anime.cx`. A tested fix and version bump are prepared in [PR #46](https://github.com/crazyslasher12/cloudstream-extensions-crazyslasher12/pull/46): add the host to trusted players and allow the existing bounded JWPlayer/media-pool resolver to process it. Await PR build before merging.
+3. **Completed in merged PR #46** (merge commit `937dc1a`): DonghuaZone now recognizes `secure.9anime.cx` as a trusted player and routes it through the existing bounded JWPlayer/media-pool resolver. DonghuaZone version 81 is being built and the post-merge live audit is running.
 4. Add targeted browser/player probes for the exact English-subbed MisterDonghua and Anime4i Soul Land 2 episode 178 pages. Fixtures are prepared in PR #46; verify actual player choices and source routes before calling either a working fallback.
 5. Continue comparing every observed host with CloudStream built-in extractors and proven third-party implementations. Register custom aliases where upstream matches only a different `mainUrl`; do not assume a similar hostname is automatically recognized.
 6. Build all 14 modules after provider code changes, bump each changed provider above its published version, verify `plugins.json` package URLs/hashes, and confirm CloudStream recognizes the update.
