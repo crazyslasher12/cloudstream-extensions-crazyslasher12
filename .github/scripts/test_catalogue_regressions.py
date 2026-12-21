@@ -204,7 +204,9 @@ class CatalogueRegressionTests(unittest.TestCase):
         checks = {
             "LMAnime/src/main/kotlin/com/crazyslasher/lmanime/LMANIMEProvider.kt": [
                 'MainPageData("Featured Series", "featured-home", false)',
-                'MainPageData("Ongoing Series", "ongoing-home", false)',
+                'MainPageData("Recommendation", "recommendation", false)',
+                'MainPageData("Latest Post", "latest-post", false)',
+                'latestPostResults(document)',
                 'parseEpisodes(document, url)',
                 '.distinctBy { it.episode ?: it.data }',
             ],
