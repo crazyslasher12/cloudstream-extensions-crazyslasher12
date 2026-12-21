@@ -444,7 +444,7 @@ class Anime4iProvider : MainAPI() {
         val document = app.get(pageUrl, referer = mainUrl, timeout = 15).document
         com.crazyslasher.common.SiteSubtitleDiscovery.emitFromHtml(document.html(), pageUrl, subtitleCallback)
 
-        com.crazyslasher.common.DailymotionPrivateIdResolver.resolveFromHtml(document.html(), pageUrl, subtitleCallback, callback)
+        val privateIdResolved = com.crazyslasher.common.DailymotionPrivateIdResolver.resolveFromHtml(document.html(), pageUrl, subtitleCallback, callback)
         val candidates = linkedSetOf<String>()
         val playerHosts = listOf(
             "dailymotion.com", "dai.ly", "ok.ru", "odnoklassniki", "rumble.com", "odysee.com", "lbry.tv",
@@ -791,7 +791,7 @@ class Anime4iProvider : MainAPI() {
             }
             resolvedAny
         }
-        return found
+        return found || privateIdResolved
     }
     /**
      * CloudStream's loadExtractor() may return true when a host is recognised
