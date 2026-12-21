@@ -752,7 +752,8 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertIn('MainPageData("Featured Series", "spotlight", false)', source)
         self.assertIn('MainPageData("Weekly Schedule", "weekly-schedule", false)', source)
         self.assertIn('.dn-spotlight__content a[href*=', source)
-        self.assertIn('.wsch-mode-panel.is-active a[href*=', source)
+        self.assertIn('.wsch-mode-panel a[href*=', source)
+        self.assertNotIn('.wsch-mode-panel.is-active a[href*=', source)
 
     def test_donghive_scrapes_hero_and_all_popular_ranking_tabs(self):
         root = pathlib.Path(__file__).parents[2]
