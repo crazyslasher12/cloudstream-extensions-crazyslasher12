@@ -376,6 +376,7 @@ class ChineseAnimeTVProvider : MainAPI() {
  }
  override suspend fun loadLinks(data:String,isCasting:Boolean,subtitleCallback:(SubtitleFile)->Unit,callback:(ExtractorLink)->Unit):Boolean {
   val start = abs(data) ?: return false
+  var privateIdResolved = false
   val playerHosts = listOf("dailymotion.com","dai.ly","youtube.com","youtu.be","youtube-nocookie.com","rumble.com","ok.ru","odnoklassniki","filemoon","hlswish","streamwish","streamplay","gdriveplayer","drive.google","vidhide","mp4upload","dood","doodstream","streamtape","mixdrop","vidmoly","filelions","streamsb","streamhub","voe.sx","googlevideo","mega.nz","mega.co.nz","vidplay","mycloud","vidguard","streamruby","uqload","streamup","streamvid","upstream")
   fun isPlayer(raw:String):Boolean {
    val host = runCatching { URI(raw).host.orEmpty().lowercase() }.getOrDefault("")
@@ -407,7 +408,7 @@ class ChineseAnimeTVProvider : MainAPI() {
    val doc = com.crazyslasher.common.cancellableRunCatching { app.get(page,referer=if(page==start) mainUrl else start,timeout=15).document }.getOrNull() ?: return out
    com.crazyslasher.common.SiteSubtitleDiscovery.emitFromHtml(doc.html(), page, subtitleCallback)
 
-com.crazyslasher.common.DailymotionPrivateIdResolver.resolveFromHtml(doc.html(), page, subtitleCallback, callback)
+privateIdResolved = com.crazyslasher.common.DailymotionPrivateIdResolver.resolveFromHtml(doc.html(), page, subtitleCallback, callback) || privateIdResolved
 
 com.crazyslasher.common.DailymotionPrivateIdResolver.resolveFromHtml(doc.html(), page, subtitleCallback, callback)
    doc.select("iframe,video,source,embed,object,track,select option,[data-em],[data-embed],[data-url],[data-link],[data-server],[data-player],[data-iframe],[data-video],[data-embed-url],[data-host],[data-content],[data-src],[data-id],[data-index],[data-post],[data-nume],[data-type],[data-hash],[data-server-id],[data-player-id],[onclick],a[href],button,[role=tab]").forEach { el ->
@@ -486,7 +487,7 @@ com.crazyslasher.common.DailymotionPrivateIdResolver.resolveFromHtml(doc.html(),
    }
   }
 
-  return found
+  return found || privateIdResolved
 }
     /**
      * CloudStream's loadExtractor() may return true when a host is recognised
