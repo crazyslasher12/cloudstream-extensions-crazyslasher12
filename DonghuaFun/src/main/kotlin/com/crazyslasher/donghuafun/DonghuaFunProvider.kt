@@ -20,7 +20,11 @@ class DonghuaFunProvider : MainAPI() {
   val out=linkedMapOf<String,SearchResponse>()
   // The live homepage starts with seven explicitly ranked Trending Donghua cards.
   // Keep this scoped to that first block instead of scraping schedule/news links.
-  for(a in doc.select("a[href*='/vod/detail/']").take(7)){
+  val anchors=doc.select("a[href*='/vod/detail/']").filter { a ->
+   val card=a.closest("li,article,.module-poster-item,.module-card-item,.module-item")?:a.parent()?:a
+   card.text().contains("Trending Donghua",true) && Regex("(?i)TOP\\s*\\d+").containsMatchIn(card.text())
+  }.distinctBy { it.attr("href") }.take(7)
+  for(a in anchors){
    val u=abs(a.attr("href"),base)?:continue
    val card=a.closest("li,article,.module-poster-item,.module-card-item,.module-item")?:a.parent()?:a
    val t=card.titleText().ifBlank{a.attr("title")}.ifBlank{a.text().trim()}
@@ -52,7 +56,7 @@ class DonghuaFunProvider : MainAPI() {
    else->d
   }
   val items=if(request.data=="trending-home") trendingHomeCards(d,u) else cards(root,u)
-  return newHomePageResponse(request.name,items,hasNext=d.selectFirst("a.page-next,a[rel=next],.page-link.next")!=null)
+  return newHomePageResponse(request.name,items,hasNext=request.data!="trending-home" && d.selectFirst("a.page-next,a[rel=next],.page-link.next")!=null)
  }
  override suspend fun search(query:String):List<SearchResponse>{if(query.isBlank())return emptyList();val u="$mainUrl/index.php/vod/search/wd/"+URLEncoder.encode(query.trim(),"UTF-8")+".html";return cards(app.get(u,headers=headers,timeout=20).document,u)}
  override suspend fun quickSearch(query:String)=search(query)
