@@ -451,12 +451,22 @@ class MisterDonghuaProvider : MainAPI() {
         }.getOrNull()?.takeIf { it.isNotBlank() } ?: return false
 
         val document = Jsoup.parse(html, candidate)
-        val packedScript = document.select("script")
-            .firstOrNull { it.data().contains("eval(function(p,a,c,k,e,d)") }
-            ?.data()
+        val decoded = document.select("script")
+            .mapNotNull { script ->
+                val body = script.data()
+                if (body.contains("eval(function(p,a,c,k,e,d)")) {
+                    decodePackedPlayerScript(body)
+                } else {
+                    null
+                }
+            }
+            .firstOrNull {
+                it.contains("jwplayer", true) && it.contains("links", true) && it.contains("sources", true)
+            }
             ?: html.takeIf { it.contains("eval(function(p,a,c,k,e,d)") }
+                ?.let(::decodePackedPlayerScript)
+                ?.takeIf { it.contains("jwplayer", true) && it.contains("links", true) && it.contains("sources", true) }
             ?: return false
-        val decoded = decodePackedPlayerScript(packedScript) ?: return false
 
         val linksBlock = Regex("""(?is)\blinks\s*=\s*\{([^}]+)}""")
             .find(decoded)?.groupValues?.getOrNull(1) ?: return false
