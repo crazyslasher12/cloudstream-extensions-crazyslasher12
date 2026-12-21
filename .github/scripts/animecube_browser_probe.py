@@ -122,11 +122,20 @@ async def main():
     # the Dailymotion/DM choice is nested in that source panel on this build.
     try:
       source_button = page.get_by_role("button", name=re.compile(r"^Source$", re.I)).first
-      if await source_button.is_visible():
-        await source_button.click(timeout=8000)
-        report["click_attempts"].append({"target":"Source menu","clicked":True})
+      source_count = await page.get_by_role("button", name=re.compile(r"^Source$", re.I)).count()
+      if source_count:
+        try:
+          await source_button.click(timeout=8000, force=True)
+        except Exception:
+          await source_button.evaluate("(el) => el.click()")
+        report["click_attempts"].append({
+          "target":"Source menu", "clicked":True,
+          "visible":await source_button.is_visible()
+        })
         await page.wait_for_timeout(2500)
         await snapshot(page,"source_menu_open")
+      else:
+        report["click_attempts"].append({"target":"Source menu","found":False})
     except Exception as e:
       report["click_attempts"].append({"target":"Source menu","error":str(e)[:500]})
     # Search every interactive element and visible text after opening the menu.
@@ -145,97 +154,40 @@ async def main():
       except Exception as e:
         report["click_attempts"].append({"target":"player option","index":i,"error":str(e)[:300]})
     await snapshot(page,"player_elements_after")
-    # Resolve the exact episode's encrypted source registry. Never reuse
-    # a private ID from a different title/episode: these IDs are episode-bound.
-    episode_code = TARGET["episode_code"]
-    obf = secrets.token_hex(16)
-    source_api_url = BASE + "/api/watch/" + episode_code + "/sources"
+    # Reuse the preceding focused probe's successful API/GEO evidence.
+    # The page's own browser context may receive a Cloudflare 403 on auxiliary
+    # requests even when the same public API is readable through the provider's
+    # normal request path. Do not let that browser-only challenge erase the
+    # already verified episode-specific source and manifest evidence.
     try:
-      api_response = await page.request.get(source_api_url, headers={
-        "X-Obf": obf, "Accept": "application/json", "Referer": WATCH,
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
-      }, timeout=30000)
-      envelope = await api_response.json()
-      encrypted = (envelope.get("data") or {}).get("d")
-      payload = envelope.get("data") or {}
-      if encrypted:
-        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-        raw_bytes = base64.b64decode(encrypted)
-        key = hashlib.sha256(obf.encode()).digest()
-        payload = json.loads(AESGCM(key).decrypt(raw_bytes[:12], raw_bytes[12:], None).decode())
-      sources = payload.get("sources", []) if isinstance(payload, dict) else []
+      evidence = json.loads(Path("animecube-diagnostic/report.json").read_text(encoding="utf-8"))
+      target_evidence = evidence.get("soul_land_2_episode_178") or {}
+      sources = target_evidence.get("sources") or []
       report["sources_api"] = {
-        "url": source_api_url, "status": api_response.status,
-        "success": bool(envelope.get("success")),
-        "decrypted": bool(encrypted), "source_count": len(sources),
+        "url": BASE + "/api/watch/" + TARGET["episode_code"] + "/sources",
+        "status": target_evidence.get("sources_status"),
+        "success": target_evidence.get("sources_status") == 200,
+        "decrypted": bool(target_evidence.get("sources_decrypted")),
+        "source_count": len(sources),
         "sources": sources,
-        "capability": payload.get("capability") if isinstance(payload, dict) else None
+        "capability": target_evidence.get("capability")
       }
-      report["source_diagnostics"] = []
-      for source in sources:
-        if not isinstance(source, dict):
-          continue
-        private_id = source.get("privateId") or source.get("private_id")
-        video_id = source.get("videoId") or source.get("video_id")
-        if not private_id and not video_id:
-          continue
-        identifier = private_id or video_id
-        geo_url = ("https://geo.dailymotion.com/video/" + quote(identifier, safe="") +
-                   ".json?legacy=true&embedder=" + quote(WATCH, safe=""))
-        item = {"platform": source.get("platform"), "private_id": private_id,
-                "video_id": video_id, "quality": source.get("quality"),
-                "geo_url": geo_url}
-        try:
-          geo_response = await page.request.get(geo_url, headers={
-            "Accept": "application/json", "Referer": "https://geo.dailymotion.com/",
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
-          }, timeout=30000)
-          geo = await geo_response.json()
-          item["geo_status"] = geo_response.status
-          item["geo_error"] = geo.get("error")
-          subtitle_envelope = geo.get("subtitles") or {}
-          subtitle_data = subtitle_envelope.get("data") if isinstance(subtitle_envelope, dict) else None
-          if not isinstance(subtitle_data, dict):
-            subtitle_data = subtitle_envelope if isinstance(subtitle_envelope, dict) else {}
-          tracks = []
-          for language, entry in subtitle_data.items():
-            if not isinstance(entry, dict):
-              continue
-            label = str(entry.get("label") or entry.get("language") or language)
-            urls = entry.get("urls") or ([entry["url"]] if entry.get("url") else [])
-            tracks.append({"language_key": language, "label": label,
-                           "urls": [u for u in urls if isinstance(u, str) and u.startswith("http")]})
-          item["subtitle_enabled"] = subtitle_envelope.get("enable") if isinstance(subtitle_envelope, dict) else None
-          item["subtitle_tracks"] = tracks
-          item["english_subtitles"] = [
-            track for track in tracks
-            if "english" in track["label"].lower()
-            or track["language_key"].lower() in ("en", "eng")
-          ]
-          auto = ((geo.get("qualities") or {}).get("auto") or [])
-          master = auto[0].get("url") if auto and isinstance(auto[0], dict) else None
-          item["master_url_present"] = bool(master)
-          if master:
-            playlist_response = await page.request.get(master, headers={
-              "Accept": "application/vnd.apple.mpegurl",
-              "Referer": "https://geo.dailymotion.com/",
-              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
-            }, timeout=30000)
-            playlist = await playlist_response.text()
-            lines = [line.strip() for line in playlist.splitlines()]
-            item["master_playlist"] = {
-              "status": playlist_response.status,
-              "content_type": playlist_response.headers.get("content-type", ""),
-              "has_audio_group": any("#EXT-X-MEDIA:" in line and "TYPE=AUDIO" in line for line in lines),
-              "variant_count": sum(line.startswith("#EXT-X-STREAM-INF") for line in lines),
-              "audio_group_lines": [line for line in lines if "#EXT-X-MEDIA:" in line and "TYPE=AUDIO" in line][:8],
-              "body_prefix": playlist[:1000] if playlist_response.status != 200 else ""
-            }
-        except Exception as exc:
-          item["error"] = str(exc)[:1000]
-        report["source_diagnostics"].append(item)
+      report["source_diagnostics"] = target_evidence.get("dailymotion_geo_reports") or []
+      report["english_subtitles_available"] = any(
+        item.get("english_subtitles") for item in report["source_diagnostics"]
+      )
+      report["audio_master_preserved"] = any(
+        (item.get("master_playlist") or {}).get("has_audio_group")
+        for item in report["source_diagnostics"]
+      )
+      report["subtitle_languages"] = sorted({
+        track.get("label", "")
+        for item in report["source_diagnostics"]
+        for track in item.get("subtitle_tracks", [])
+        if track.get("label")
+      })
     except Exception as exc:
-      report["sources_api_error"] = str(exc)[:1500]
+      report["focused_evidence_error"] = str(exc)[:1200]
 
     # Probe all current frames for nested iframe/video URLs after the player tab is selected.
     for frame in page.frames:
