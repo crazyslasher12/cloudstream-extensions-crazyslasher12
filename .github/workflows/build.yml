@@ -11,6 +11,7 @@ on:
       - ".github/workflows/weekly-health.yml"
       - ".github/scripts/player_script_probe.py"
       - ".github/scripts/source_monitor.py"
+      - ".github/scripts/provider_browser_probe.py"
   pull_request:
     paths-ignore:
       - "README.md"
@@ -35,7 +36,7 @@ jobs:
           distribution: temurin
           java-version: '21'
       - name: Validate autonomous monitor and player diagnostic scripts
-        run: python3 -m py_compile .github/scripts/source_monitor.py .github/scripts/player_script_probe.py
+        run: python3 -m py_compile .github/scripts/source_monitor.py .github/scripts/player_script_probe.py .github/scripts/provider_browser_probe.py
       - name: Run offline player-discovery regression tests
         run: python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
       - name: Run episode and catalogue regression tests
