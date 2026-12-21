@@ -9,7 +9,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 SOURCES = [
-    {"name":"AnimeCube","home":"https://animecube.live/","sample":"https://animecube.live/anime/the-great-ruler?episode=the-great-ruler-tab-1767923442764-ep-21&from=home&season=tab-1767923442764"},
+    {"name":"AnimeCube","home":"https://animecube.live/","sample":"https://animecube.live/watch/x83r3zh"},
     {"name":"DonghuaFun","home":"https://donghuafun.com/","sample":"https://donghuafun.com/index.php/vod/play/id/25/sid/1/nid/1.html"},
     {"name":"Anime4i","home":"https://anime4i.com/","sample":"https://anime4i.com/beyond-times-gaze-episode-52-english-subtitles"},
     {"name":"ChineseAnime","home":"https://chineseanime.in/","sample":"https://chineseanime.in/2026/12/13/martial-master-episode-717-multiple-subtitles/"},
