@@ -71,7 +71,7 @@ def request(url, referer=None):
     if referer: headers["Referer"]=referer
     req=Request(url, headers=headers)
     try:
-        with urlopen(req, timeout=25) as r:
+        with urlopen(req, timeout=15) as r:
             body=r.read(3_000_000).decode("utf-8","replace")
             return {"status":r.status,"final_url":r.geturl(),"body":body,"error":None}
     except HTTPError as e:
@@ -81,10 +81,10 @@ def request(url, referer=None):
 
 def probe_url(url, referer=None):
     last=None
-    for attempt in range(3):
+    for attempt in range(2):
         last=request(url, referer)
         if last["status"]==200: break
-        if attempt<2: time.sleep(2*(attempt+1))
+        if attempt<1: time.sleep(1)
     return last
 
 def inspect(source):
