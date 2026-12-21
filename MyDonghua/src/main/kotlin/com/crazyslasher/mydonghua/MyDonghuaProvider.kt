@@ -198,7 +198,7 @@ class MyDonghuaProvider : MainAPI() {
   if(categoryPath.contains("/category/")) {
    val lastPage=d.select("a[href*='/page/']").mapNotNull { a ->
     Regex("""/page/(\d+)""").find(a.attr("href"))?.groupValues?.getOrNull(1)?.toIntOrNull()
-   }.maxOrNull()?.coerceAtMost(30) ?: 1
+   }.maxOrNull()?.coerceAtMost(100) ?: 1
    for(pageGroup in (2..lastPage).toList().chunked(3)) {
     val pageDocs=coroutineScope {
      pageGroup.map { pageNo -> async {
