@@ -64,7 +64,7 @@ jobs:
 
       - name: Validate player diagnostics and run offline regression tests
         run: |
-          python3 -m py_compile .github/scripts/source_monitor.py .github/scripts/player_script_probe.py
+          python3 -m py_compile .github/scripts/source_monitor.py .github/scripts/player_script_probe.py .github/scripts/provider_browser_probe.py
           python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
 
       - name: Run catalogue regression fixtures
