@@ -29,6 +29,7 @@ class ChineseAnimeProvider : MainAPI() {
     override val supportedTypes = setOf(TvType.Anime, TvType.AnimeMovie)
 
     override val mainPage = listOf(
+        MainPageData("Featured Series", "featured", false),
         MainPageData("Popular Today", "popular-today", false),
         MainPageData("Latest Release", "latest", false),
         MainPageData("Recommendation", "recommendation", false),
@@ -101,7 +102,18 @@ class ChineseAnimeProvider : MainAPI() {
         return cards.mapNotNull { it.toResult() }
     }
 
+    private fun Document.featuredResults(): List<SearchResponse> {
+        val heroCards = select(".swiper-slide, .owl-item, .featured .item, .hero .item")
+        val cards = heroCards.ifEmpty { select(".serieslist li").take(8) }
+        return cards.mapNotNull { it.toResult() }.distinctBy { it.url }
+    }
+
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
+        if (request.data == "featured" && page == 1) {
+            val document = app.get("$mainUrl/", referer = mainUrl).document
+            return newHomePageResponse(request.name, document.featuredResults(), hasNext = false)
+        }
+
         val homeHeading = when (request.data) {
             "latest" -> "Latest Release"
             "popular-today" -> "Popular Today"
@@ -281,9 +293,16 @@ class ChineseAnimeProvider : MainAPI() {
         val title = pageTitle(seriesDocument)
             .replace(Regex("(?i)\\s+Episode\\s+\\d+.*$"), "")
             .trim()
-        val parsedEpisodes = parseEpisodes(seriesDocument, title).ifEmpty {
-            if (seriesDocument === document) emptyList() else parseEpisodes(document, title)
-        }
+        // An episode post can expose the full season archive while the series
+        // detail page is stale. Merge both sources and deduplicate by episode
+        // number so a partial series widget cannot hide later episodes.
+        val seriesEpisodes = parseEpisodes(seriesDocument, title)
+        val postEpisodes = if (isEpisode && document !== seriesDocument) {
+            parseEpisodes(document, title)
+        } else emptyList()
+        val parsedEpisodes = (seriesEpisodes + postEpisodes)
+            .distinctBy { it.episode ?: it.data }
+            .sortedBy { it.episode ?: Int.MAX_VALUE }
         val episodes = parsedEpisodes.ifEmpty {
             if (isEpisode) {
                 val number = episodeNumber(url, heading)
