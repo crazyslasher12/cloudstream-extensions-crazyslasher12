@@ -15,6 +15,8 @@ Anime4i · AnimeCube · ChineseAnime · ChineseAnimeTV · Donghive · DonghuaFun
 See [PROVIDER_SITE_FIDELITY_AUDIT.md](PROVIDER_SITE_FIDELITY_AUDIT.md) for the 14-site homepage/catalogue baseline and audit priorities, [CLOUDSTREAM_2_0_PLAN.md](CLOUDSTREAM_2_0_PLAN.md) for the engineering sequence, and [CLOUDSTREAM_2_0_TEST_MATRIX.md](CLOUDSTREAM_2_0_TEST_MATRIX.md) for acceptance status.
 
 ## Player recovery and playback standard
+**Interrupted-chat handoff:** see [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md) for current verified findings, workflow runs, open fixes, and resume instructions.
+
 
 For every genuinely playable source exposed by a provider website, exhaust legitimate CloudStream-compatible discovery and extraction paths before classifying it as unavailable. A changed site layout, player selector, embed host, or encoding is an investigation trigger—not a reason to drop a real player.
 
