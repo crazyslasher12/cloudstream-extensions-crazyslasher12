@@ -871,5 +871,51 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertIn("AES/GCM/NoPadding", source)
         self.assertIn("CloudStreamLinkResolver.resolveCandidatesBounded", source)
 
+
+    def test_shared_private_dailymotion_resolver_covers_all_fourteen_plugins(self):
+        root = pathlib.Path(__file__).parents[2]
+        helper = (root / "common/src/main/kotlin/com/crazyslasher/common/DailymotionPrivateIdResolver.kt").read_text(encoding="utf-8")
+        self.assertIn("privateId", helper)
+        self.assertIn("private_id", helper)
+        self.assertIn("video_id", helper)
+        self.assertIn("geo.dailymotion.com/video/$encodedId.json", helper)
+        self.assertIn("embedder=$encodedEmbedder", helper)
+        self.assertIn('qualities.opt("auto")', helper)
+        self.assertIn("ExtractorLinkType.M3U8", helper)
+        self.assertIn("this.headers = headers", helper)
+        modules = {
+            "Anime4i": "Anime4i/src/main/kotlin/com/crazyslasher/anime4i/Anime4iProvider.kt",
+            "AnimeCube": "AnimeCube/src/main/kotlin/com/crazyslasher/animecube/AnimeCubeProvider.kt",
+            "ChineseAnime": "ChineseAnime/src/main/kotlin/com/crazyslasher/chineseanime/ChineseAnimeProvider.kt",
+            "ChineseAnimeTV": "ChineseAnimeTV/src/main/kotlin/com/crazyslasher/chineseanimetv/ChineseAnimeTVProvider.kt",
+            "Donghive": "Donghive/src/main/kotlin/com/crazyslasher/donghive/DonghiveProvider.kt",
+            "DonghuaFun": "DonghuaFun/src/main/kotlin/com/crazyslasher/donghuafun/DonghuaFunProvider.kt",
+            "DonghuaNation": "DonghuaNation/src/main/kotlin/com/crazyslasher/donghuanation/DonghuaNationProvider.kt",
+            "DonghuaWorld": "DonghuaWorld/src/main/kotlin/com/crazyslasher/donghuaworld/DonghuaWorldProvider.kt",
+            "DonghuaZone": "DonghuaZone/src/main/kotlin/com/crazyslasher/donghuazone/DonghuaZoneProvider.kt",
+            "LMAnime": "LMAnime/src/main/kotlin/com/crazyslasher/lmanime/LMANIMEProvider.kt",
+            "MisterDonghua": "MisterDonghua/src/main/kotlin/com/crazyslasher/misterdonghua/MisterDonghuaProvider.kt",
+            "MyDonghua": "MyDonghua/src/main/kotlin/com/crazyslasher/mydonghua/MyDonghuaProvider.kt",
+            "NarulDonghua": "NarulDonghua/src/main/kotlin/com/crazyslasher/naruldonghua/NarulDonghuaProvider.kt",
+            "XiaoBhai": "XiaoBhai/src/main/kotlin/com/crazyslasher/xiaobhai/XiaoBhaiProvider.kt",
+        }
+        self.assertEqual(len(modules), 14)
+        for provider, relative in modules.items():
+            source = (root / relative).read_text(encoding="utf-8")
+            with self.subTest(provider=provider):
+                self.assertIn("DailymotionPrivateIdResolver.resolveFromHtml", source)
+
+    def test_private_dailymotion_ids_are_not_treated_as_public_ids(self):
+        root = pathlib.Path(__file__).parents[2]
+        helper = (root / "common/src/main/kotlin/com/crazyslasher/common/DailymotionPrivateIdResolver.kt").read_text(encoding="utf-8")
+        self.assertIn('private[_-]?id', helper)
+        self.assertIn('video[_-]?id', helper)
+        self.assertIn('providerConfigId', helper)
+        self.assertIn('privateUrl', helper)
+        # Private IDs are resolved with the exact source-page embedder, not
+        # rewritten to a public video URL or handed to a generic extractor first.
+        self.assertIn('URLEncoder.encode(embedderUrl, "UTF-8")', helper)
+        self.assertIn('URLEncoder.encode(privateId, "UTF-8")', helper)
+
 if __name__ == "__main__":
     unittest.main()
