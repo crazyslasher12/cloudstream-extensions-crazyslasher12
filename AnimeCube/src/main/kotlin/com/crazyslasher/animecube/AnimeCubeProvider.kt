@@ -577,7 +577,7 @@ class AnimeCubeProvider : MainAPI() {
     /** Extract Dailymotion IDs from real player URLs found in API or page markup. */
     private fun animeCubeDailymotionUrlCandidates(urls: Set<String>): List<Pair<String, String?>> {
         val ids = linkedSetOf<String>()
-        val pattern = Regex("""(?i)(?:dailymotion\\.com|geo\\.dailymotion\\.com)/(?:embed/video/|video/)([a-z0-9]+)""")
+        val pattern = Regex("""(?i)(?:dailymotion\.com|geo\.dailymotion\.com)/(?:embed/video/|video/)([a-z0-9]+)""")
         urls.forEach { url ->
             pattern.find(url)?.groupValues?.get(1)?.let { id ->
                 if (id.isNotBlank()) ids.add(id)
