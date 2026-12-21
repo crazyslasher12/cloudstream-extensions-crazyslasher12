@@ -662,7 +662,6 @@ private suspend fun collectNestedPlayerMirrors(
 
 val privateIdResolved = com.crazyslasher.common.DailymotionPrivateIdResolver.resolveFromHtml(d.html(), u, subtitleCallback, callback)
 
-com.crazyslasher.common.DailymotionPrivateIdResolver.resolveFromHtml(d.html(), u, subtitleCallback, callback)
   val mirrors=linkedSetOf<String>()
   val mirrorLabels=linkedMapOf<String,String>()
   // Donghua World exposes several independent server choices (DM Player,
