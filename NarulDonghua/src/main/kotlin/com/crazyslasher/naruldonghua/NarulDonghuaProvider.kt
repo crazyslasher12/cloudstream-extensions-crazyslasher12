@@ -94,6 +94,7 @@ class NarulDonghuaProvider : MainAPI() {
  override var sequentialMainPageScrollDelay = 100L
  override val supportedTypes=setOf(TvType.Anime,TvType.OVA,TvType.Movie)
  override val mainPage=mainPageOf(
+        "featured" to "Featured Series",
         "popular-today" to "Popular Today",
         "latest-release" to "Latest Release",
         "comic" to "Comic",
@@ -141,6 +142,18 @@ class NarulDonghuaProvider : MainAPI() {
   }
   return out.values.toList()
  }
+ private fun featuredCards(doc:org.jsoup.nodes.Document,base:String):List<SearchResponse>{
+  val out=linkedMapOf<String,SearchResponse>()
+  for(watch in doc.select("a[href]").filter { it.text().trim().equals("Watch Now",true) }){
+   val card=watch.parents().firstOrNull { it.selectFirst("h2 a[href],h3 a[href],h4 a[href]")!=null }?:watch.parent()?:watch
+   val a=card.selectFirst("h2 a[href],h3 a[href],h4 a[href]")?:watch
+   val u=abs(a.attr("href"),base)?:continue
+   val t=title(card).ifBlank { a.attr("title").ifBlank { a.text().trim() } }
+   if(t.isBlank()||t.length>180)continue
+   out.putIfAbsent(u,newAnimeSearchResponse(t,u){posterUrl=poster(card,base);addDubStatus(dubExist=false,subExist=true)})
+  }
+  return out.values.toList()
+ }
  private fun rankingCards(doc:org.jsoup.nodes.Document,base:String,range:String):List<SearchResponse>{
   val out=linkedMapOf<String,SearchResponse>()
   for(card in doc.select("#wpop-items .wpop-$range li")){
@@ -158,6 +171,10 @@ class NarulDonghuaProvider : MainAPI() {
  }
  override suspend fun getMainPage(page:Int,request:MainPageRequest):HomePageResponse{
   val p=request.data.trim('/')
+  if(p=="featured"){
+   val doc=app.get("$mainUrl/",referer=mainUrl).document
+   return newHomePageResponse(request.name,featuredCards(doc,mainUrl),false)
+  }
   val homeHeading=when(p){
    "popular-today"->"Popular Today"
    "latest-release"->"Latest Release"
