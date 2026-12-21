@@ -87,8 +87,8 @@ def main() -> int:
                 seen = set()
 
                 def record(url: str, kind: str, status=None, content_type="", body_preview=""):
-                    same_origin_api = host(url) == page_host and kind in {"xhr", "fetch"}
-                    if not relevant_url(url, page_host) and not same_origin_api:
+                    same_site_api = (host(url) == page_host or host(url).endswith("." + page_host)) and kind in {"xhr", "fetch"}
+                    if not relevant_url(url, page_host) and not same_site_api:
                         return
                     key = (url, kind, status, content_type)
                     if key in seen:
