@@ -86,6 +86,16 @@ AnimeCube v24 emits the actual available subtitle structure and retains the HLS 
 8. After provider changes, run regression tests, build all modules, bump the changed provider version, verify the published `.cs3` package, `plugins.json` entry and hash, and check CloudStream update recognition.
 9. Keep this handoff current with every meaningful audit, fix, test result, version, artifact, regression, and next action so interrupted chats can resume without repeating work.
 
+## Latest 14-provider browser audit — run 50983204294 (2026-12-22)
+
+- Status: CHECKED. The diagnostic rerun completed; all offline player/catalogue regression checks passed.
+- Chromium sample-page reachability: 13 of 14 provider pages returned HTTP 200. DonghuaZone returned HTTP 429 with no frames or network requests from the browser probe.
+- The DonghuaZone 429 was investigated against the live sample page and the Kotlin provider/plugin request paths. The evidence points to an upstream anti-bot/rate-limit or CI-IP restriction; no provider-code defect was confirmed. Keep this as an external-access diagnostic, not a confirmed playback failure. Do not change working provider code speculatively.
+- Targeted MisterDonghua and Anime4i Soul Land 2 episode 178 browser probes returned HTTP 200. Other page probes returned HTTP 200, though a zero-frame result is not proof of playback failure or success.
+- Audit artifact: `provider-scrape-report-405` (artifact ID `17515457741`).
+- Workflow: `https://github.com/crazyslasher12/cloudstream-extensions-crazyslasher12/actions/runs/50983204294`.
+- Limitation: browser probes observe page status, selectors, frames, and network handoffs; they do not execute Kotlin providers or certify Android playback, audio sync, or subtitle rendering. Those remain separate in-app checks.
+
 ## Next actions — do not mark the project finished
 1. Verify NarulDonghua's existing ByseJikuar custom resolver against the live player page. It already normalizes `/d/{id}/{slug}` to `/d/{id}`, decrypts the AES-GCM playback payload, and generates HLS links; do not replace it with upstream ByseSX, which does not match this host. Check whether the payload contains multiple sources or subtitle tracks and preserve every actual result.
 2. Run in-app tests for DonghuaZone v81 and MisterDonghua v74: link callbacks, playback, audio, English subtitles, subtitle synchronization, and server choices. Keep app-playback status UNKNOWN until tested by the user.
