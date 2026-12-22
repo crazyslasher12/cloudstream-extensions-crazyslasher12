@@ -60,52 +60,86 @@ class NarulDonghuaProvider : MainAPI() {
    val decrypted = cipher.doFinal(encrypted).toString(Charsets.UTF_8).removePrefix("\uFEFF")
    val media = JSONObject(decrypted)
    val sourceArray = media.optJSONArray("sources") ?: return false
-   val streamUrl = (0 until sourceArray.length()).asSequence()
-    .mapNotNull { sourceArray.optJSONObject(it)?.optString("url")?.takeIf(String::isNotBlank) }
-    .firstOrNull { it.startsWith("https://") || it.startsWith("http://") }
-    ?: return false
+   // Keep every real source advertised by the decrypted payload, not only its first URL.
+   val sourceEntries = (0 until sourceArray.length()).mapNotNull { index ->
+    val source = sourceArray.optJSONObject(index) ?: return@mapNotNull null
+    val streamUrl = listOf("url", "file", "src").firstNotNullOfOrNull { key ->
+     source.optString(key).takeIf { it.startsWith("https://") || it.startsWith("http://") }
+    } ?: return@mapNotNull null
+    val sourceLabel = listOf("label", "name", "quality", "resolution")
+     .map { source.optString(it).trim() }
+     .firstOrNull { it.isNotBlank() }
+     .orEmpty()
+    streamUrl to sourceLabel
+   }.distinctBy { it.first }
+   if (sourceEntries.isEmpty()) return false
 
-   // Byse Jikuar may include caption tracks beside the encrypted HLS source.
-   // Walk only the decrypted playback object and emit explicit subtitle-like URLs.
-   suspend fun collectSubtitleTracks(value: Any?, inheritedLabel: String = "English") {
+   // Caption metadata is optional. Never invent English when a track has no language label.
+   val emittedSubtitleUrls = mutableSetOf<String>()
+   val languageKeys = setOf(
+    "en", "eng", "english", "id", "indonesian", "ja", "japanese", "zh", "chinese",
+    "pt", "portuguese", "es", "spanish", "fr", "french", "vi", "vietnamese",
+    "th", "thai", "bn", "bengali", "tr", "turkish"
+   )
+   val subtitleExtension = Regex("""(?i)\\.(?:vtt|srt|ass|ssa|ttml)(?:$|[?#])""")
+   suspend fun collectSubtitleTracks(value: Any?, inheritedLabel: String = "", contextKey: String = "") {
     when (value) {
      is JSONObject -> {
       val kind = value.optString("kind").ifBlank { value.optString("type") }
-      val label = value.optString("label").ifBlank {
-       value.optString("language").ifBlank { value.optString("srclang").ifBlank { inheritedLabel } }
+      val explicitLabel = listOf("label", "language", "srclang", "lang", "title", "name")
+       .map { value.optString(it).trim() }
+       .firstOrNull { it.isNotBlank() }
+       .orEmpty()
+      val label = explicitLabel.ifBlank { inheritedLabel }
+      val subtitleContext = kind.contains("sub", true) || kind.contains("caption", true) ||
+       contextKey.contains("sub", true) || contextKey.contains("caption", true) || label.isNotBlank()
+      val candidate = listOf("file", "src", "url", "source").firstNotNullOfOrNull { key ->
+       value.optString(key).takeIf { it.startsWith("https://") || it.startsWith("http://") }
       }
-      val subtitleKind = kind.contains("sub", true) || kind.contains("caption", true) ||
-       value.has("srclang") || value.has("language")
-      if (subtitleKind) {
-       val candidate = listOf("file", "src", "url", "source").firstNotNullOfOrNull { key ->
-        value.optString(key).takeIf { it.startsWith("https://") || it.startsWith("http://") }
-       }
-       if (candidate != null && Regex("""(?i)\.(?:vtt|srt|ass|ssa|ttml)(?:$|[?#])""").containsMatchIn(candidate)) {
-        subtitleCallback(newSubtitleFile(label, candidate))
+      if (candidate != null && subtitleContext &&
+       (subtitleExtension.containsMatchIn(candidate) || kind.contains("sub", true) || kind.contains("caption", true))) {
+       if (emittedSubtitleUrls.add(candidate)) {
+        subtitleCallback(newSubtitleFile(label.ifBlank { "Subtitles" }, candidate))
        }
       }
       val keys = value.keys()
       while (keys.hasNext()) {
        val key = keys.next()
        val child = value.opt(key)
-       if (child is JSONObject || child is org.json.JSONArray) collectSubtitleTracks(child, label)
+       if (child is JSONObject || child is org.json.JSONArray || child is String) {
+        val childLabel = if (key.lowercase() in languageKeys) key else label
+        collectSubtitleTracks(child, childLabel, key)
+       }
       }
      }
      is org.json.JSONArray -> for (index in 0 until value.length()) {
-      collectSubtitleTracks(value.opt(index), inheritedLabel)
+      collectSubtitleTracks(value.opt(index), inheritedLabel, contextKey)
+     }
+     is String -> {
+      if (inheritedLabel.isNotBlank() && subtitleExtension.containsMatchIn(value) &&
+       (value.startsWith("https://") || value.startsWith("http://")) && emittedSubtitleUrls.add(value)) {
+       subtitleCallback(newSubtitleFile(inheritedLabel, value))
+      }
      }
     }
    }
    collectSubtitleTracks(media)
 
-   val links = M3u8Helper.generateM3u8(
-    "Byse Jikuar",
-    streamUrl,
-    base,
-    headers = mapOf("Referer" to embedBase)
-   )
-   links.forEach(callback)
-   links.isNotEmpty()
+   var emittedAny = false
+   for ((streamUrl, sourceLabel) in sourceEntries) {
+    val linkName = if (sourceLabel.isBlank()) "Byse Jikuar" else "Byse Jikuar - $sourceLabel"
+    val links = M3u8Helper.generateM3u8(
+     linkName,
+     streamUrl,
+     base,
+     headers = mapOf("Referer" to embedBase)
+    )
+    if (links.isNotEmpty()) {
+     links.forEach(callback)
+     emittedAny = true
+    }
+   }
+   emittedAny
   } catch (e: kotlinx.coroutines.CancellationException) {
    throw e
   } catch (_: Exception) {
