@@ -113,7 +113,7 @@ class DonghuaFunProvider : MainAPI() {
      val encrypted=config.optString("url")
      val decoded=runCatching {
       when(config.optInt("encrypt",0)) {
-       1 -> String(Base64.decode(encrypted,Base64.DEFAULT),Charsets.UTF_8)
+       1 -> String(runCatching { Base64.decode(encrypted,Base64.DEFAULT) }.getOrElse { Base64.decode(encrypted,Base64.URL_SAFE or Base64.NO_WRAP) },Charsets.UTF_8)
        2 -> java.net.URLDecoder.decode(encrypted,"UTF-8")
        else -> encrypted
       }
