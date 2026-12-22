@@ -16,7 +16,7 @@ _base_provider_names = {name for name, _ in _probe_data["SOURCES"]}
 SAMPLES = [
     sample for sample in _probe_data["expanded_samples"]()
     if sample[0] in _base_provider_names
-    or "target Soul Land 2 episode 178" in sample[0]
+    or "target " in sample[0]
 ]
 SAMPLES.append((
     "MisterDonghua legacy hash player",
