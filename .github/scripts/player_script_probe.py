@@ -64,6 +64,8 @@ TARGETED_EPISODE_SAMPLES = (
      "https://misterdonghua.com/soul-land-2-the-peerless-tang-sect-episode-178-mister-donghua/"),
     ("Anime4i target Soul Land 2 episode 178",
      "https://anime4i.com/soul-land-2-the-peerless-tang-sect-episode-178-english-subtitles"),
+    ("NarulDonghua target Byse Jikuar episode 1",
+     "https://naruldonghua.com/dao-of-the-bizarre-immortal-episode-1-english-sub/"),
 )
 
 
