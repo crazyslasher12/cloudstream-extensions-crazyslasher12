@@ -1,0 +1,6 @@
+{
+ "name":"crazyslasher12",
+ "description":"Donghua providers maintained by crazyslasher12.",
+ "manifestVersion":1,
+ "pluginLists":["https://raw.githubusercontent.com/crazyslasher12/cloudstream-extensions-crazyslasher12/builds/plugins.json"]
+}
