@@ -81,7 +81,7 @@ class NarulDonghuaProvider : MainAPI() {
     "pt", "portuguese", "es", "spanish", "fr", "french", "vi", "vietnamese",
     "th", "thai", "bn", "bengali", "tr", "turkish"
    )
-   val subtitleExtension = Regex("""(?i)\\.(?:vtt|srt|ass|ssa|ttml)(?:$|[?#])""")
+   val subtitleExtension = Regex("""(?i)\.(?:vtt|srt|ass|ssa|ttml)(?:$|[?#])""")
    suspend fun collectSubtitleTracks(value: Any?, inheritedLabel: String = "", contextKey: String = "") {
     when (value) {
      is JSONObject -> {
