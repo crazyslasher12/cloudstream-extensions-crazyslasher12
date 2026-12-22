@@ -81,9 +81,7 @@ class NarulDonghuaProvider : MainAPI() {
         value.optString(key).takeIf { it.startsWith("https://") || it.startsWith("http://") }
        }
        if (candidate != null && Regex("""(?i)\.(?:vtt|srt|ass|ssa|ttml)(?:$|[?#])""").containsMatchIn(candidate)) {
-        subtitleCallback(newSubtitleFile(label, candidate) {
-         headers = mapOf("Referer" to embedFrameUrl)
-        })
+        subtitleCallback(newSubtitleFile(label, candidate))
        }
       }
       val keys = value.keys()
