@@ -96,9 +96,19 @@ AnimeCube v24 emits the actual available subtitle structure and retains the HLS 
 - Workflow: `https://github.com/crazyslasher12/cloudstream-extensions-crazyslasher12/actions/runs/50983204294`.
 - Limitation: browser probes observe page status, selectors, frames, and network handoffs; they do not execute Kotlin providers or certify Android playback, audio sync, or subtitle rendering. Those remain separate in-app checks.
 
+## NarulDonghua ByseJikuar repair — PR #48 merged (2026-12-22)
+
+- PR #48 was merged to `main` as commit `d76f36d7e79f845a468a04820f771cf2ec91150f`: https://github.com/crazyslasher12/cloudstream-extensions-crazyslasher12/pull/48
+- NarulDonghua was bumped from v60 to v61 and is published in `builds/plugins.json`. Published package hash: `sha256-86abfb0a319894736e8ef83f00c32fb6145f5b878575e9325007ec9f75b595d3`.
+- Main build run #2224 completed successfully, including all 14 native packages, repository index validation, and CloudStream version-enforcement checks: https://github.com/crazyslasher12/cloudstream-extensions-crazyslasher12/actions/runs/50991690646
+- The Byse resolver now iterates every distinct real source URL in the decrypted payload rather than only the first. Subtitle discovery walks nested caption/track metadata, deduplicates URLs, preserves explicit language labels, and no longer invents English when a language is absent.
+- Added the live Dao of the Bizarre Immortal episode 1 page to both the player probe and Chromium browser audit. Live page/player probe: HTTP 200; candidates include Byse Jikuar (`/d/nrgjisk9qgc6/...`), GeoDailymotion (two player references), and AbyssPlayer. This establishes reachable site-provided choices, not successful Android playback.
+- Full 14-provider browser audit run #406 is still in progress: https://github.com/crazyslasher12/cloudstream-extensions-crazyslasher12/actions/runs/50991690597. Inspect its artifact before marking the live selector/network audit checked.
+- Android in-app playback, audio, English subtitle rendering, and synchronization remain UNKNOWN until tested in CloudStream.
+
 ## Next actions — do not mark the project finished
-1. Verify NarulDonghua's existing ByseJikuar custom resolver against the live player page. It already normalizes `/d/{id}/{slug}` to `/d/{id}`, decrypts the AES-GCM playback payload, and generates HLS links; do not replace it with upstream ByseSX, which does not match this host. Check whether the payload contains multiple sources or subtitle tracks and preserve every actual result.
-2. Run in-app tests for DonghuaZone v81 and MisterDonghua v74: link callbacks, playback, audio, English subtitles, subtitle synchronization, and server choices. Keep app-playback status UNKNOWN until tested by the user.
+1. Review live browser audit run #406 and its artifact for NarulDonghua's Byse Jikuar selector, frames, and network/API handoff. Verify that every source and subtitle track observed in the actual decrypted payload is emitted; do not replace this resolver with upstream ByseSX.
+2. Run in-app tests for DonghuaZone v81, MisterDonghua v75, and NarulDonghua v61: link callbacks, playback, audio, English subtitles, subtitle synchronization, and every site-provided server choice. Keep app-playback status UNKNOWN until tested in CloudStream.
 3. Continue comparing every newly observed host with CloudStream built-in extractors and proven third-party implementations. Register custom aliases where upstream matches only a different `mainUrl`; do not assume similar hostnames are automatically recognized.
 4. After any further provider code changes, rebuild all modules, bump versions, verify package hashes and the 14-entry index, and confirm CloudStream recognizes the update.
 
