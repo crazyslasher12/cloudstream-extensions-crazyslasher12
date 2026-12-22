@@ -67,7 +67,7 @@ class NarulDonghuaProvider : MainAPI() {
 
    // Byse Jikuar may include caption tracks beside the encrypted HLS source.
    // Walk only the decrypted playback object and emit explicit subtitle-like URLs.
-   fun collectSubtitleTracks(value: Any?, inheritedLabel: String = "English") {
+   suspend fun collectSubtitleTracks(value: Any?, inheritedLabel: String = "English") {
     when (value) {
      is JSONObject -> {
       val kind = value.optString("kind").ifBlank { value.optString("type") }
