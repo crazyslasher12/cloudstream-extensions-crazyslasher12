@@ -991,6 +991,10 @@ video-1080p.m3u8
         self.assertIn("Anime4i target Soul Land 2 episode 178", targeted)
         self.assertIn("soul-land-2-the-peerless-tang-sect-episode-178", targeted["MisterDonghua target Soul Land 2 episode 178"])
         self.assertIn("episode-178-english-subtitles", targeted["Anime4i target Soul Land 2 episode 178"])
+        self.assertIn("NarulDonghua target Byse Jikuar episode 1", targeted)
+        self.assertIn("dao-of-the-bizarre-immortal-episode-1-english-sub", targeted["NarulDonghua target Byse Jikuar episode 1"])
+        browser_probe = (pathlib.Path(__file__).parents[2] / ".github/scripts/provider_browser_probe.py").read_text(encoding="utf-8")
+        self.assertIn('or "target " in sample[0]', browser_probe)
 
     def test_donghuazone_homepage_keeps_site_sections_separate(self):
         root = pathlib.Path(__file__).parents[2]
