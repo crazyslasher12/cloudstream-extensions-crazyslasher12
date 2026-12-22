@@ -11,6 +11,7 @@ class NarulDonghuaProvider : MainAPI() {
  private suspend fun loadByseJikuar(
   url: String,
   pageReferer: String,
+  subtitleCallback: (SubtitleFile) -> Unit,
   callback: (ExtractorLink) -> Unit
  ): Boolean {
   return try {
@@ -57,9 +58,47 @@ class NarulDonghuaProvider : MainAPI() {
    val gcmSpec = javax.crypto.spec.GCMParameterSpec(128, iv)
    cipher.init(javax.crypto.Cipher.DECRYPT_MODE, keySpec, gcmSpec)
    val decrypted = cipher.doFinal(encrypted).toString(Charsets.UTF_8).removePrefix("\uFEFF")
-   val sourceArray = JSONObject(decrypted).optJSONArray("sources") ?: return false
-   val streamUrl = sourceArray.optJSONObject(0)?.optString("url").orEmpty()
-   if (!streamUrl.startsWith("https://") && !streamUrl.startsWith("http://")) return false
+   val media = JSONObject(decrypted)
+   val sourceArray = media.optJSONArray("sources") ?: return false
+   val streamUrl = (0 until sourceArray.length()).asSequence()
+    .mapNotNull { sourceArray.optJSONObject(it)?.optString("url")?.takeIf(String::isNotBlank) }
+    .firstOrNull { it.startsWith("https://") || it.startsWith("http://") }
+    ?: return false
+
+   // Byse Jikuar may include caption tracks beside the encrypted HLS source.
+   // Walk only the decrypted playback object and emit explicit subtitle-like URLs.
+   fun collectSubtitleTracks(value: Any?, inheritedLabel: String = "English") {
+    when (value) {
+     is JSONObject -> {
+      val kind = value.optString("kind").ifBlank { value.optString("type") }
+      val label = value.optString("label").ifBlank {
+       value.optString("language").ifBlank { value.optString("srclang").ifBlank { inheritedLabel } }
+      }
+      val subtitleKind = kind.contains("sub", true) || kind.contains("caption", true) ||
+       value.has("srclang") || value.has("language")
+      if (subtitleKind) {
+       val candidate = listOf("file", "src", "url", "source").firstNotNullOfOrNull { key ->
+        value.optString(key).takeIf { it.startsWith("https://") || it.startsWith("http://") }
+       }
+       if (candidate != null && Regex("""(?i)\.(?:vtt|srt|ass|ssa|ttml)(?:$|[?#])""").containsMatchIn(candidate)) {
+        subtitleCallback(newSubtitleFile(label, candidate) {
+         headers = mapOf("Referer" to embedFrameUrl)
+        })
+       }
+      }
+      val keys = value.keys()
+      while (keys.hasNext()) {
+       val key = keys.next()
+       val child = value.opt(key)
+       if (child is JSONObject || child is org.json.JSONArray) collectSubtitleTracks(child, label)
+      }
+     }
+     is org.json.JSONArray -> for (index in 0 until value.length()) {
+      collectSubtitleTracks(value.opt(index), inheritedLabel)
+     }
+    }
+   }
+   collectSubtitleTracks(media)
 
    val links = M3u8Helper.generateM3u8(
     "Byse Jikuar",
@@ -462,7 +501,7 @@ privateIdResolved = com.crazyslasher.common.DailymotionPrivateIdResolver.resolve
       // Keep the stable ByseSX resolver; it is not consistently supported by the bundled extractor.
       val byseCode = Regex("""(?i)/d/([a-z0-9]+)/?""").find(embed)?.groupValues?.getOrNull(1)
       val byseUrl = byseCode?.let { "https://bysejikuar.com/d/$it" } ?: embed
-      loadByseJikuar(byseUrl, start, links)
+      loadByseJikuar(byseUrl, start, subtitles, links)
      } else if (lower.contains("mp4upload.com")) {
       val directLinks = com.crazyslasher.common.cancellableRunCatching { Mp4Upload().getUrl(embed, start) }.getOrNull().orEmpty()
       if (directLinks.isNotEmpty()) {
