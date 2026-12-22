@@ -79,7 +79,9 @@ class PlayerScriptProbeTests(unittest.TestCase):
         root = pathlib.Path(__file__).parents[2]
         provider = (root / "NarulDonghua/src/main/kotlin/com/crazyslasher/naruldonghua/NarulDonghuaProvider.kt").read_text(encoding="utf-8")
         self.assertIn("private suspend fun loadByseJikuar", provider)
-        self.assertRegex(provider, r"loadByseJikuar\(byseUrl, start, (?:callback|links)\)")
+        self.assertRegex(provider, r"loadByseJikuar\(byseUrl, start, subtitles, links\)")
+        self.assertIn("subtitleCallback: (SubtitleFile) -> Unit", provider)
+        self.assertIn("collectSubtitleTracks(media)", provider)
         self.assertIn('Cipher.getInstance("AES/GCM/NoPadding")', provider)
         self.assertIn("M3u8Helper.generateM3u8", provider)
         self.assertNotIn("ByseSX()", provider)
