@@ -92,7 +92,8 @@ class NarulDonghuaProvider : MainAPI() {
        .orEmpty()
       val label = explicitLabel.ifBlank { inheritedLabel }
       val subtitleContext = kind.contains("sub", true) || kind.contains("caption", true) ||
-       contextKey.contains("sub", true) || contextKey.contains("caption", true) || label.isNotBlank()
+       contextKey.contains("sub", true) || contextKey.contains("caption", true) ||
+       label.lowercase() in languageKeys
       val candidate = listOf("file", "src", "url", "source").firstNotNullOfOrNull { key ->
        value.optString(key).takeIf { it.startsWith("https://") || it.startsWith("http://") }
       }
@@ -107,7 +108,13 @@ class NarulDonghuaProvider : MainAPI() {
        val key = keys.next()
        val child = value.opt(key)
        if (child is JSONObject || child is org.json.JSONArray || child is String) {
-        val childLabel = if (key.lowercase() in languageKeys) key else label
+        val childLabel = when {
+         key.lowercase() in languageKeys -> key
+         kind.contains("sub", true) || kind.contains("caption", true) ||
+          contextKey.contains("sub", true) || contextKey.contains("caption", true) -> label
+         label.lowercase() in languageKeys -> label
+         else -> inheritedLabel
+        }
         collectSubtitleTracks(child, childLabel, key)
        }
       }
