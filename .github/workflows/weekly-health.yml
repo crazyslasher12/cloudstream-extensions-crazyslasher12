@@ -1,4 +1,4 @@
-name: Weekly extension and website health check
+name: Weekly 14-provider extension and website health check
 
 on:
   schedule:
@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: cloudstream-weekly-health-v2
+  group: cloudstream-weekly-health-v3
   cancel-in-progress: false
 
 jobs:
@@ -34,19 +34,19 @@ jobs:
           gradle-version: "8.14.3"
           validate-wrappers: false
 
-      - name: Verify native CloudStream plugins compile
-        run: gradle make makePluginsJson
+      - name: Verify all 14 native CloudStream plugins compile
+        run: gradle make makePluginsJson --parallel --build-cache --warning-mode=all
 
-      - name: Run 12-provider source health monitor
+      - name: Run 14-provider source health monitor
         run: python3 .github/scripts/source_monitor.py
 
-      - name: Run 12-provider player and subtitle discovery audit
+      - name: Run 14-provider player and subtitle discovery audit
         run: python3 .github/scripts/player_script_probe.py
 
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: weekly-12-provider-health
+          name: weekly-14-provider-health
           path: |
             monitor-output/
             player-probe-output.json
@@ -54,4 +54,4 @@ jobs:
 
       - name: Report diagnostic limits
         if: always()
-        run: echo "This check verifies website access, listing-page content, and extension compilation. It cannot verify in-app video playback or audio."
+        run: echo "This check verifies all 14 provider source pages, player-script and subtitle discovery diagnostics, catalogue regressions covered by the scripts, and native extension compilation. It cannot certify Android in-app playback, audio selection, subtitle rendering, or synchronization."
