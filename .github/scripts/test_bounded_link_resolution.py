@@ -51,6 +51,12 @@ class BoundedLinkResolutionTests(unittest.TestCase):
         self.assertIn("async", source)
         self.assertIn("awaitAll", source)
 
+    def test_mister_donghua_resolves_all_advertised_mirrors_without_a_fixed_cap(self):
+        source = (ROOT / "MisterDonghua/src/main/kotlin/com/crazyslasher/misterdonghua/MisterDonghuaProvider.kt").read_text()
+        self.assertIn("mirrorValues.map { mirrorValue ->", source)
+        self.assertNotIn("mirrorValues.take(", source)
+        self.assertIn("maxConcurrent = 4", source)
+
     def test_catalogue_and_episode_parsers_remain_present(self):
         # All changes in this performance series are inside loadLinks; catalogue
         # extraction, homepage rows, and episode parsing remain outside the refactor.
