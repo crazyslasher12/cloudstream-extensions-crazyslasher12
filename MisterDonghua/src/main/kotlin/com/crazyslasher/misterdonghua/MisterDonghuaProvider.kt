@@ -108,6 +108,7 @@ class MisterDonghuaProvider : MainAPI() {
         }.ifBlank { anchor.text() }.trim()
         val title = rawTitle
             .replace(Regex("""(?i)\s*(?:episode|ep\.?)\s*#?\s*\d+.*$"""), "")
+            .replace(Regex("""(?i)\s*(?:[-–|,:]\s*)?(?:available\s+)?ads?\s*[- ]?free\b.*$"""), "")
             .let { value ->
                 if (numericEpisodePost) value.replace(Regex("""(?i)\s+\d{1,4}\s+(?:english|multi|indonesian|sub).*$"""), "")
                 else value
