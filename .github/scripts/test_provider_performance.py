@@ -39,7 +39,7 @@ class ProviderPerformanceTests(unittest.TestCase):
     def test_all_fourteen_providers_keep_a_link_loading_entrypoint(self):
         for name, source in self.sources.items():
             with self.subTest(provider=name):
-                self.assertRegex(source, r"override\\s+suspend\\s+fun\\s+loadLinks\\s*\\(")
+                self.assertRegex(source, r"override\s+suspend\s+fun\s+loadLinks\s*\(")
 
     def test_shared_homepage_rows_use_single_flight_cache(self):
         for name in OPTIMIZED:
@@ -49,12 +49,12 @@ class ProviderPerformanceTests(unittest.TestCase):
                 self.assertIn("withLock", source)
                 self.assertIn("cachedHomeHtml", source)
                 self.assertIn("15_000L", source)
-                self.assertRegex(source, r"sequentialMainPage\\s*=\\s*false")
+                self.assertRegex(source, r"sequentialMainPage\s*=\s*false")
 
     def test_only_distinct_route_provider_remains_sequential(self):
         sequential = {
             name for name, source in self.sources.items()
-            if re.search(r"sequentialMainPage\\s*=\\s*true", source)
+            if re.search(r"sequentialMainPage\s*=\s*true", source)
         }
         self.assertEqual(sequential, {"DonghuaNation"})
 
