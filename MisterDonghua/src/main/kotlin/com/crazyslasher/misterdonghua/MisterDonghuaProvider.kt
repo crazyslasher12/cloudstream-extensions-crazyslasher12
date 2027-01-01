@@ -14,6 +14,12 @@ import org.jsoup.nodes.Element
 import java.net.URLEncoder
 
 class MisterDonghuaProvider : MainAPI() {
+    // Remove the site's SEO slogan wherever it appears in a card or detail heading.
+    private fun cleanDisplayTitle(value: String): String = value
+        .replace(Regex("""(?i)\\b(?:available\\s+)?ads?\\s*[- ]?\\s*free\\b"""), "")
+        .replace(Regex("""\\s{2,}"""), " ")
+        .trim(' ', '-', '–', '—', '|', ':', ',')
+
     private fun Element.isCommunityElement(): Boolean = closest(
         "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.comment-meta,.comment-content,.comment-form,.wpdiscuz,#wpdcom,.disqus,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,img.avatar,img[class*='avatar'],img[id*='avatar'],img[class*='profile'],img[class*='author'],img[class*='user'],img[src*='gravatar'],img[data-src*='gravatar'],img[src*='avatar'],img[data-src*='avatar'],.sidebar,.widget_recent_comments,nav,footer"
     ) != null
@@ -106,13 +112,14 @@ class MisterDonghuaProvider : MainAPI() {
         }.ifBlank {
             selectFirst("img[alt]")?.attr("alt").orEmpty()
         }.ifBlank { anchor.text() }.trim()
-        val title = rawTitle
-            .replace(Regex("""(?i)\s*(?:episode|ep\.?)\s*#?\s*\d+.*$"""), "")
-            .replace(Regex("""(?i)\s*(?:[-–|,:]\s*)?(?:available\s+)?ads?\s*[- ]?free\b.*$"""), "")
-            .let { value ->
-                if (numericEpisodePost) value.replace(Regex("""(?i)\s+\d{1,4}\s+(?:english|multi|indonesian|sub).*$"""), "")
-                else value
-            }.trim()
+        val title = cleanDisplayTitle(
+            rawTitle
+                .replace(Regex("""(?i)\\s*(?:episode|ep\\.?)\\s*#?\\s*\\d+.*$"""), "")
+                .let { value ->
+                    if (numericEpisodePost) value.replace(Regex("""(?i)\\s+\\d{1,4}\\s+(?:english|multi|indonesian|sub).*$"""), "")
+                    else value
+                }
+        )
         if (title.isBlank()) return null
         val responseType = if (Regex("""(?i)\bmovie\b""").containsMatchIn(title) || path.contains("/movie/", true))
             TvType.AnimeMovie else TvType.Anime
@@ -315,11 +322,9 @@ class MisterDonghuaProvider : MainAPI() {
         )?.text()?.trim()
             ?: document.selectFirst("meta[property=og:title]")?.attr("content")?.trim()
             ?: return null
-        val title = rawTitle
-            .replace(Regex("""(?i)\s*(?:[-–|,:]\s*)?(?:available\s+)?ads?\s*[- ]?free\b.*$"""), "")
-            .replace(Regex("""(?i)\s*episode\s*\d+.*$"""), "")
-            .trim()
-            .takeIf { it.isNotBlank() } ?: return null
+        val title = cleanDisplayTitle(
+            rawTitle.replace(Regex("""(?i)\\s*episode\\s*\\d+.*$"""), "")
+        ).takeIf { it.isNotBlank() } ?: return null
 
         val image = document.selectFirst(
             ".bigcontent .thumb img, .bixbox .thumb img, article .thumb img, .infox .imgbox img, .ts-post-image"
