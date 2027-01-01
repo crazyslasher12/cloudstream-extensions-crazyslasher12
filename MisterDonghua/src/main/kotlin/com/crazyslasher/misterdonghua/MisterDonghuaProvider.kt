@@ -52,6 +52,7 @@ class MisterDonghuaProvider : MainAPI() {
     override val mainPage = listOf(
         MainPageData("Featured Series", "home-featured", false),
         MainPageData("Popular Today", "home-popular", false),
+        MainPageData("Weekly Schedule", "home-schedule", false),
         MainPageData("Latest Release", "home-latest", false),
         MainPageData("Completed", "home-completed", false),
         MainPageData("Recommendation", "home-recommendation", false),
@@ -171,6 +172,7 @@ class MisterDonghuaProvider : MainAPI() {
         val cards = when (data) {
             "home-featured" -> homeFeaturedCards(document)
             "home-popular" -> homeSectionCards(document, "Popular Today", ".listupd .bsx")
+            "home-schedule" -> homeSectionCards(document, "Weekly Schedule", ".lucifer-sched-item")
             "home-latest" -> homeSectionCards(document, "Latest Release", ".listupd .bsx")
             "home-completed" -> homeSectionCards(document, "Completed", ".listupd .bsx")
             "home-recommendation" -> homeSectionCards(document, "Recommendation", ".listupd .bsx")
