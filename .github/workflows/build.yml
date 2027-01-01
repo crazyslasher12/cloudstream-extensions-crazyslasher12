@@ -39,8 +39,6 @@ jobs:
         run: python3 -m py_compile .github/scripts/source_monitor.py .github/scripts/player_script_probe.py .github/scripts/provider_browser_probe.py
       - name: Run offline player-discovery regression tests
         run: python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
-      - name: Run episode and catalogue regression tests
-        run: python3 -m unittest discover -s .github/scripts -p 'test_catalogue_*.py' -v
       - name: Verify preinstalled Android SDK
         run: |
           test -d "$ANDROID_HOME/platforms/android-35"
