@@ -3,6 +3,8 @@ import android.util.Base64
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.jsoup.nodes.Element
 import org.json.JSONObject
 import java.net.URI
@@ -17,21 +19,21 @@ class ChineseAnimeTVProvider : MainAPI() {
     ) != null
 
  override var mainUrl="https://chineseanimetv.com"
+ private val homeHtmlMutex = Mutex()
  private var cachedHomeHtml:Pair<Long,String>?=null
- private suspend fun getCachedHomeHtml():String {
+ private suspend fun getCachedHomeHtml():String = homeHtmlMutex.withLock {
   val cached=cachedHomeHtml
-  if(cached!=null && System.currentTimeMillis()-cached.first<15_000L) return cached.second
-  val html=app.get("$mainUrl/",referer=mainUrl).text
+  if(cached!=null && System.currentTimeMillis()-cached.first<15_000L) return@withLock cached.second
+  val html=app.get("$mainUrl/",referer=mainUrl,timeout=15).text
   cachedHomeHtml=System.currentTimeMillis() to html
-  return html
+  html
  }
  override var name="ChineseAnimeTV"
  override var lang="en"
  override val hasMainPage=true
  override val hasQuickSearch=true
- override var sequentialMainPage = true
- override var sequentialMainPageDelay = 100L
- override var sequentialMainPageScrollDelay = 100L
+ // Single-flight cache makes shared homepage rows safe to load concurrently.
+ override var sequentialMainPage = false
  override val supportedTypes=setOf(TvType.Anime,TvType.OVA,TvType.Movie)
  override val mainPage=mainPageOf(
         "featured" to "Featured Series",
