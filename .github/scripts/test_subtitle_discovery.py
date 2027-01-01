@@ -87,7 +87,8 @@ class PlayerDiscoveryCompletenessTests(unittest.TestCase):
 
     def test_donghuaworld_inspects_all_advertised_player_controls_and_wrappers(self):
         source = (ROOT / "DonghuaWorld/src/main/kotlin/com/crazyslasher/donghuaworld/DonghuaWorldProvider.kt").read_text(encoding="utf-8")
-        self.assertIn("visited.size>=24", source)
+        self.assertIn("maxDepth:Int=8", source)
+        self.assertIn("!visited.add(current)", source)
         self.assertIn("childFrames.forEach { child ->", source)
         self.assertIn("for(node in playerNodes){", source)
         self.assertIn("for(wrapper in wrapperCandidates){", source)
