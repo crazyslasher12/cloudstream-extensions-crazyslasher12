@@ -73,21 +73,35 @@ class ProviderSubtitleCompletenessTests(unittest.TestCase):
 
 
 class PlayerDiscoveryCompletenessTests(unittest.TestCase):
-    def test_anime4i_has_expanded_but_bounded_script_and_ajax_discovery(self):
+    def test_anime4i_inspects_all_same_origin_player_scripts_and_endpoints(self):
         source = (ROOT / "Anime4i/src/main/kotlin/com/crazyslasher/anime4i/Anime4iProvider.kt").read_text(encoding="utf-8")
-        self.assertIn(".distinct().take(8)", source)
-        self.assertIn("if (ajaxProbeCount >= 4) break", source)
+        self.assertIn("}.distinct()", source)
+        self.assertIn("endpointPattern.findAll(body)", source)
+        self.assertIn("val probedEndpoints = linkedSetOf<String>()", source)
+        self.assertNotIn("ajaxProbeCount", source)
+        self.assertNotIn(".distinct().take(8)", source)
 
     def test_chineseanime_checks_more_than_two_dated_parts_without_full_crawl(self):
         source = (ROOT / "ChineseAnime/src/main/kotlin/com/crazyslasher/chineseanime/ChineseAnimeProvider.kt").read_text(encoding="utf-8")
         self.assertIn(".distinct().take(4)", source)
 
-    def test_donghuaworld_expands_bounded_player_and_wrapper_discovery(self):
+    def test_donghuaworld_inspects_all_advertised_player_controls_and_wrappers(self):
         source = (ROOT / "DonghuaWorld/src/main/kotlin/com/crazyslasher/donghuaworld/DonghuaWorldProvider.kt").read_text(encoding="utf-8")
         self.assertIn("visited.size>=24", source)
-        self.assertIn("childFrames.take(6)", source)
-        self.assertIn("playerNodes.take(60)", source)
-        self.assertIn("}.take(6)\n  for(wrapper in wrapperCandidates)", source)
+        self.assertIn("childFrames.forEach { child ->", source)
+        self.assertIn("for(node in playerNodes){", source)
+        self.assertIn("for(wrapper in wrapperCandidates){", source)
+        self.assertNotIn("childFrames.take(6)", source)
+        self.assertNotIn("playerNodes.take(60)", source)
+        self.assertNotIn("}.take(6)\\n  for(wrapper in wrapperCandidates)", source)
+
+    def test_donghuazone_inspects_all_allowed_player_scripts_and_endpoints(self):
+        source = (ROOT / "DonghuaZone/src/main/kotlin/com/crazyslasher/donghuazone/DonghuaZoneProvider.kt").read_text(encoding="utf-8")
+        self.assertIn("}.distinct()", source)
+        self.assertIn("endpointPattern.findAll(body)", source)
+        self.assertIn("val probedEndpoints = linkedSetOf<String>()", source)
+        self.assertNotIn("ajaxProbeCount", source)
+        self.assertNotIn(".distinct().take(4)", source)
 
 
 if __name__ == "__main__":
