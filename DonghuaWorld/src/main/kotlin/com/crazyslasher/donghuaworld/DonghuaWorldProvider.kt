@@ -183,7 +183,7 @@ class DonghuaWorldProvider : MainAPI() {
     addDubStatus(dubExist=false,subExist=true)
    })
   }
-  return out
+  return out.distinctBy { it.url }
  }
  private fun homepageRankingCards(d:org.jsoup.nodes.Document,range:String,pageUrl:String):List<SearchResponse>{
   // The site's real Weekly / Monthly / All tabs are server-rendered in
