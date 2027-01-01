@@ -4,6 +4,8 @@ import android.util.Base64
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import org.json.JSONObject
@@ -23,10 +25,26 @@ class ChineseAnimeProvider : MainAPI() {
     override var lang = "en"
     override val hasMainPage = true
     override val hasQuickSearch = true
-    override var sequentialMainPage = true
-    override var sequentialMainPageDelay = 100L
-    override var sequentialMainPageScrollDelay = 100L
+    // CloudStream can load homepage rows concurrently; coalesce their shared
+    // homepage request below instead of serializing every row.
+    override var sequentialMainPage = false
     override val supportedTypes = setOf(TvType.Anime, TvType.AnimeMovie)
+
+    private val homeHtmlMutex = Mutex()
+    @Volatile private var cachedHomeHtml: Pair<Long, String>? = null
+
+    /**
+     * Homepage rows are separate CloudStream requests but several are sections
+     * of the exact same source homepage. A short single-flight cache prevents
+     * duplicate downloads when CloudStream loads those rows concurrently.
+     */
+    private suspend fun getCachedHomeHtml(): String = homeHtmlMutex.withLock {
+        val now = System.currentTimeMillis()
+        cachedHomeHtml?.takeIf { now - it.first < 15_000L }?.let { return@withLock it.second }
+        val html = app.get("$mainUrl/", referer = mainUrl, timeout = 15).text
+        cachedHomeHtml = System.currentTimeMillis() to html
+        html
+    }
 
     override val mainPage = listOf(
         MainPageData("Featured Series", "featured", false),
@@ -110,7 +128,7 @@ class ChineseAnimeProvider : MainAPI() {
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
         if (request.data == "featured" && page == 1) {
-            val document = app.get("$mainUrl/", referer = mainUrl).document
+            val document = Jsoup.parse(getCachedHomeHtml(), "$mainUrl/")
             return newHomePageResponse(request.name, document.featuredResults(), hasNext = false)
         }
 
@@ -134,9 +152,14 @@ class ChineseAnimeProvider : MainAPI() {
                 }
             }
         }
-        val document = app.get(target, referer = mainUrl).document
+        val isHomepageSection = homeHeading != null && page == 1
+        val document = if (isHomepageSection) {
+            Jsoup.parse(getCachedHomeHtml(), "$mainUrl/")
+        } else {
+            app.get(target, referer = mainUrl).document
+        }
 
-        if (homeHeading != null && page == 1) {
+        if (isHomepageSection) {
             val section = document.select("div.bixbox, div.section").firstOrNull { box ->
                 box.selectFirst("h2, h3")?.text()?.contains(homeHeading, true) == true
             }

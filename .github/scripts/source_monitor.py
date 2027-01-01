@@ -70,14 +70,18 @@ def request(url, referer=None):
     }
     if referer: headers["Referer"]=referer
     req=Request(url, headers=headers)
+    started=time.perf_counter()
     try:
         with urlopen(req, timeout=15) as r:
             body=r.read(3_000_000).decode("utf-8","replace")
-            return {"status":r.status,"final_url":r.geturl(),"body":body,"error":None}
+            elapsed_ms=round((time.perf_counter()-started)*1000, 1)
+            return {"status":r.status,"final_url":r.geturl(),"body":body,"error":None,"elapsed_ms":elapsed_ms}
     except HTTPError as e:
-        return {"status":e.code,"final_url":e.geturl(),"body":"","error":str(e)}
+        elapsed_ms=round((time.perf_counter()-started)*1000, 1)
+        return {"status":e.code,"final_url":e.geturl(),"body":"","error":str(e),"elapsed_ms":elapsed_ms}
     except (URLError,TimeoutError, OSError) as e:
-        return {"status":0,"final_url":url,"body":"","error":str(e)}
+        elapsed_ms=round((time.perf_counter()-started)*1000, 1)
+        return {"status":0,"final_url":url,"body":"","error":str(e),"elapsed_ms":elapsed_ms}
 
 def probe_url(url, referer=None):
     last=None
@@ -116,6 +120,7 @@ def inspect(source):
     record={
         "name":source["name"],"home_status":home["status"],"home_final":home["final_url"],
         "sample_status":sample["status"],"sample_final":sample["final_url"],
+        "home_latency_ms":home["elapsed_ms"],"sample_latency_ms":sample["elapsed_ms"],
         "title":title,"catalogue_link_count":len(links),"player_embed_count":len(embeds),
         "home_html_bytes":len(home["body"].encode("utf-8")),"home_image_count":len(hp.images),
         "home_headings":hp.headings[:20],
@@ -196,7 +201,11 @@ def main():
         lines.append(f'| {p["name"]} | {p.get("home_html_bytes",0)} | {p.get("home_image_count",0)} | {headings} |')
     lines += ["","## Redirect / baseline changes"]
     lines += [f"- {x}" for x in changes] if changes else ["- None detected."]
-    lines += ["","## Notes","- Direct embed counts cover the sample episode page itself; nested mirror pages are inspected separately by the player scrape."]
+    lines += ["","## Performance observations",
+              "- Home/sample latency is one network probe in this CI runner, not an end-to-end CloudStream timing or a device benchmark.",
+              "- Compare repeated runs and status codes before drawing conclusions; CDN, geography, cache state and rate limits affect these values.",
+              "- These measurements are diagnostic only and never fail a build based on a single slow response.",
+              "", "## Notes","- Direct embed counts cover the sample episode page itself; nested mirror pages are inspected separately by the player scrape."]
     for p in results:
         if p["redirected"]: lines.append(f'- {p["name"]}: redirected to {p["home_final"]}; review before changing provider base URL.')
         if p["state"]=="INCONCLUSIVE": lines.append(f'- {p["name"]}: homepage probe inconclusive (HTTP {p["home_status"]}); this does not establish that the source is offline.')

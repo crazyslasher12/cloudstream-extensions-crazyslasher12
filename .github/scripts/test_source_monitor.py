@@ -1,6 +1,7 @@
 import unittest
+from unittest.mock import patch
 
-from source_monitor import classify_source_state
+from source_monitor import classify_source_state, request
 
 
 class SourceMonitorClassificationTests(unittest.TestCase):
@@ -22,6 +23,24 @@ class SourceMonitorClassificationTests(unittest.TestCase):
 
     def test_successful_homepage_and_sample_are_healthy(self):
         self.assertEqual(classify_source_state(200, 12000, 200), ("HEALTHY", "RESPONDING"))
+
+    def test_request_records_elapsed_network_time(self):
+        class Response:
+            status = 200
+            def __enter__(self):
+                return self
+            def __exit__(self, *_):
+                return False
+            def read(self, _limit):
+                return b"ok"
+            def geturl(self):
+                return "https://example.test/"
+
+        with patch("source_monitor.urlopen", return_value=Response()):
+            result = request("https://example.test/")
+        self.assertEqual(result["status"], 200)
+        self.assertEqual(result["body"], "ok")
+        self.assertGreaterEqual(result["elapsed_ms"], 0)
 
 
 if __name__ == "__main__":

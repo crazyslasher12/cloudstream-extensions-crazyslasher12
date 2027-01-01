@@ -118,3 +118,18 @@ AnimeCube v24 emits the actual available subtitle structure and retains the HLS 
 ## Resume rule
 
 When continuing after an interrupted chat, read this file and the README standard first, inspect the latest `main` and `builds` commits plus current workflow runs/artifacts, then continue the open actions above. Preserve all known-good provider behavior and all prior project decisions.
+
+
+## Provider performance and lightweight-loading pass — 2027-01-01
+
+- Created dedicated branch `perf/provider-lightweight-2027-01`; no changes have been merged to `main` or published to `builds` yet.
+- Reviewed all 14 provider Kotlin entrypoints and their homepage-loading behavior. Nine providers had multiple homepage rows sharing the same root document while also serializing homepage loading.
+- Added a 15-second single-flight homepage HTML cache guarded by a coroutine Mutex and enabled concurrent homepage-section loading for: Anime4i v76, ChineseAnime v68, ChineseAnimeTV v62, DonghuaWorld v91, DonghuaZone v82, LMAnime v55, MisterDonghua v76, MyDonghua v60, and NarulDonghua v62.
+- The optimization only changes homepage request coordination/parsing. It does not modify `loadLinks`, host resolvers, player discovery, audio, subtitle callbacks, referers, episode parsing, catalogues, poster parsing, or series/movie classification.
+- DonghuaNation deliberately remains sequential because its home rows use distinct `?ru_tab` routes and a separate schedule/recent route; forcing concurrent fetches there would create a burst of distinct origin requests. AnimeCube's existing API-backed catalogue cache is retained. Donghive, DonghuaFun and XiaoBhai already use the default concurrent homepage behavior.
+- Added `PROVIDER_PERFORMANCE_AUDIT.md` with the per-provider decisions and limitations.
+- Extended `.github/scripts/source_monitor.py` to record homepage and sample-episode network latency using `time.perf_counter()`. These timings are diagnostic GitHub-runner measurements, not on-device CloudStream UI benchmarks; single slow responses do not fail the build.
+- Added `.github/scripts/test_provider_performance.py` to protect the 14-provider inventory, all 14 `loadLinks` entrypoints, shared-cache/Mutex behavior, sequential-route decision, and latency instrumentation. Extended source-monitor tests to validate latency recording.
+- Latest completed pre-change checks: weekly 14-provider health run #52304761938 (success; artifact `weekly-14-provider-health`) and player scrape diagnostics run #52265209475 (success; artifact `provider-scrape-report-407`). These verify diagnostics completed, not Android playback.
+- Next: open a PR to trigger the native 14-plugin build, offline player/catalogue tests, manifest/hash/version checks and source monitor tests. Review CI logs; fix any Kotlin/Python regression before merging. Then run/inspect the live player audit, publish changed packages only after all gates pass, and verify the 14-entry `builds/plugins.json` and package hashes.
+- In-app playback, English subtitle rendering, audio selection and synchronization remain separate acceptance checks; do not claim them verified from a build or browser probe.
