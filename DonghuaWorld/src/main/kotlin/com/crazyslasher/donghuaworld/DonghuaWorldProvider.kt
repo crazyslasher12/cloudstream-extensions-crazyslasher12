@@ -724,7 +724,7 @@ val privateIdResolved = com.crazyslasher.common.DailymotionPrivateIdResolver.res
   ).filterNot { it.isPlayerNoise() }
   val nonce=Regex("""(?i)(?:nonce|_wpnonce)\s*[:=]\s*['"]([^'"]+)""")
    .find(d.html())?.groupValues?.getOrNull(1).orEmpty()
-  for(node in playerNodes.take(60)){
+  for(node in playerNodes){
    val label=(node.text()+" "+node.attr("title")+" "+node.attr("class")+" "+node.attr("onclick")).lowercase()
    val ancestors=listOf(node)+node.parents()
    // Some themes keep the post ID on SELECT and the server ID only on OPTION.
@@ -770,7 +770,7 @@ val privateIdResolved = com.crazyslasher.common.DailymotionPrivateIdResolver.res
    !candidate.contains("odysee.com",true) && !candidate.contains("lbry.tv",true) &&
     !candidate.contains("dailymotion.com",true) && !candidate.contains("dai.ly",true) &&
     !candidate.contains("rumble.com",true) && !candidate.contains("ok.ru",true)
-  }.take(6)
+  }
   for(wrapper in wrapperCandidates){
    runCatching {
     mirrors.addAll(collectNestedPlayerMirrors(wrapper,u))
