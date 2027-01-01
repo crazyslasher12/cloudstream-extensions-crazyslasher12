@@ -148,3 +148,13 @@ When continuing after an interrupted chat, read this file and the README standar
 ## Resume rule
 
 When continuing, read this file and `PROVIDER_PERFORMANCE_AUDIT.md`, inspect the latest `main` and `builds` commits plus current workflow runs/artifacts, and continue from the remaining in-app validation. Preserve every real source/player, English subtitle and audio path; never treat a successful build or HTTP 200 as proof of playback.
+
+## Latest title and duplicate-card repair — 2027-01-01
+
+- PR #50 merged as commit `7d1450a56a51072bafd4ed1b405806f2e7b533d1` after its isolated native build, offline player-discovery regression tests, episode/catalogue regression tests, package/index verification, and CloudStream version-enforcement checks passed (workflow run `53119109139`).
+- ChineseAnime homepage sections now deduplicate repeated source cards by result URL; DonghuaWorld homepage sections deduplicate repeated card URLs while preserving distinct episode URLs and site rows.
+- MisterDonghua no longer treats the global logo heading/SEO slogan as a series title. Detail pages prefer real content headings and use a sanitized Open Graph title fallback, excluding the site's “Available Ads Free” branding.
+- Package versions raised: ChineseAnime 69, DonghuaWorld 92, MisterDonghua 77. The merge-commit main build and published `builds/plugins.json` verification are still required before telling the user to refresh.
+- Current public manifest audit: exactly 14 entries, no duplicate plugin names, and no “Ad Free”/ “Ads Free” phrase in plugin names or descriptions.
+- Static source audit confirms all 14 provider implementations include the shared Dailymotion private-ID resolver, site subtitle discovery, and CloudStream built-in/custom extractor dispatch. This is source-code coverage, not proof of every individual in-app stream.
+- Latest 14-provider live source/player audit: all 14 home/sample pages returned HTTP 200. Browser inspection exercised real player controls and network handoffs; pages without candidates were catalogue/series pages or pages where no player is currently exposed. AnimeCube watch samples require the API/private-ID recovery path. NarulDonghua's live episode HTML exposed a lazy-loaded Dailymotion iframe and a ByseJikuar route despite a site-side `loadMi is not defined` script error; provider-side extraction already scans lazy data attributes and both host routes.
