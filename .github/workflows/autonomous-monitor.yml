@@ -38,6 +38,7 @@ jobs:
         env:
           PREVIOUS_SNAPSHOT: monitor-output/previous.json
         run: |
+          set -o pipefail
           mkdir -p monitor-output
           python3 .github/scripts/source_monitor.py | tee monitor-output/console.txt
 
