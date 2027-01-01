@@ -14,6 +14,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class DonghuaZoneProvider : MainAPI() {
  private fun Element.isCommunityElement():Boolean = closest(
@@ -25,13 +27,22 @@ class DonghuaZoneProvider : MainAPI() {
     ) != null
 
     override var mainUrl = "https://www.donghuazone.com"
+    private val homeHtmlMutex = Mutex()
+    @Volatile private var cachedHomeHtml: Pair<Long, String>? = null
+
+    private suspend fun getCachedHomeHtml(): String = homeHtmlMutex.withLock {
+        val cached = cachedHomeHtml
+        if (cached != null && System.currentTimeMillis() - cached.first < 15_000L) return@withLock cached.second
+        val html = app.get("$mainUrl/", referer = mainUrl, timeout = 15).text
+        cachedHomeHtml = System.currentTimeMillis() to html
+        html
+    }
     override var name = "DonghuaZone"
     override var lang = "en"
     override val hasMainPage = true
     override val hasQuickSearch = true
-    override var sequentialMainPage = true
-    override var sequentialMainPageDelay = 100L
-    override var sequentialMainPageScrollDelay = 100L
+    // Homepage sections share one cached page; the Atom feed remains its own request.
+    override var sequentialMainPage = false
     override val supportedTypes = setOf(TvType.Anime, TvType.AnimeMovie, TvType.OVA, TvType.Movie)
 
     override val mainPage = listOf(
@@ -215,7 +226,7 @@ class DonghuaZoneProvider : MainAPI() {
         if (request.data != "latest") {
             val homeUrl = "$mainUrl/"
             val homeHtml = com.crazyslasher.common.cancellableRunCatching {
-                app.get(homeUrl, referer = mainUrl, timeout = 20).text
+                getCachedHomeHtml()
             }.getOrDefault("")
             val results = when (request.data) {
                 "movies" -> parseHomepageSection(homeHtml, homeUrl, "Movie", moviesOnly = true)
