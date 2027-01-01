@@ -16,8 +16,8 @@ import java.net.URLEncoder
 class MisterDonghuaProvider : MainAPI() {
     // Remove the site's SEO slogan wherever it appears in a card or detail heading.
     private fun cleanDisplayTitle(value: String): String = value
-        .replace(Regex("""(?i)\\b(?:available\\s+)?ads?\\s*[- ]?\\s*free\\b"""), "")
-        .replace(Regex("""\\s{2,}"""), " ")
+        .replace(Regex("""(?i)\b(?:available\s+)?ads?\s*[- ]?\s*free\b"""), "")
+        .replace(Regex("""\s{2,}"""), " ")
         .trim(' ', '-', '–', '—', '|', ':', ',')
 
     private fun Element.isCommunityElement(): Boolean = closest(
@@ -52,7 +52,6 @@ class MisterDonghuaProvider : MainAPI() {
     override val mainPage = listOf(
         MainPageData("Featured Series", "home-featured", false),
         MainPageData("Popular Today", "home-popular", false),
-        MainPageData("Weekly Schedule", "home-schedule", false),
         MainPageData("Latest Release", "home-latest", false),
         MainPageData("Completed", "home-completed", false),
         MainPageData("Recommendation", "home-recommendation", false),
@@ -61,11 +60,6 @@ class MisterDonghuaProvider : MainAPI() {
         MainPageData("Popular Animes All-Time", "home-popular-alltime", false),
         MainPageData("New Anime", "home-new", false),
         MainPageData("Recent Donghua", "home-recent", false),
-        MainPageData("Latest Update Catalogue", "anime/?order=update&status=&type=", false),
-        MainPageData("Latest Added Catalogue", "anime/?order=added&status=&type=", false),
-        MainPageData("Popular Catalogue", "anime/?order=popular&status=&type=", false),
-        MainPageData("Highest Rated Catalogue", "anime/?order=rating&status=&type=", false),
-        MainPageData("Completed Catalogue", "anime/?status=completed", false)
     )
 
     private fun Element.posterUrl(): String? {
@@ -114,7 +108,7 @@ class MisterDonghuaProvider : MainAPI() {
         }.ifBlank { anchor.text() }.trim()
         val title = cleanDisplayTitle(
             rawTitle
-                .replace(Regex("""(?i)\\s*(?:episode|ep\\.?)\\s*#?\\s*\\d+.*$"""), "")
+                .replace(Regex("""(?i)\s*(?:episode|ep\.?)\s*#?\s*\d+.*$"""), "")
                 .let { value ->
                     if (numericEpisodePost) value.replace(Regex("""(?i)\\s+\\d{1,4}\\s+(?:english|multi|indonesian|sub).*$"""), "")
                     else value
@@ -176,7 +170,6 @@ class MisterDonghuaProvider : MainAPI() {
         val cards = when (data) {
             "home-featured" -> homeFeaturedCards(document)
             "home-popular" -> homeSectionCards(document, "Popular Today", ".listupd .bsx")
-            "home-schedule" -> homeSectionCards(document, "Weekly Schedule", ".lucifer-sched-item")
             "home-latest" -> homeSectionCards(document, "Latest Release", ".listupd .bsx")
             "home-completed" -> homeSectionCards(document, "Completed", ".listupd .bsx")
             "home-recommendation" -> homeSectionCards(document, "Recommendation", ".listupd .bsx")
@@ -323,7 +316,7 @@ class MisterDonghuaProvider : MainAPI() {
             ?: document.selectFirst("meta[property=og:title]")?.attr("content")?.trim()
             ?: return null
         val title = cleanDisplayTitle(
-            rawTitle.replace(Regex("""(?i)\\s*episode\\s*\\d+.*$"""), "")
+            rawTitle.replace(Regex("""(?i)\s*episode\s*\d+.*$"""), "")
         ).takeIf { it.isNotBlank() } ?: return null
 
         val image = document.selectFirst(
