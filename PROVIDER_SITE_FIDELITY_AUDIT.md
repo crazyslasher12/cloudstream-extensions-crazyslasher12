@@ -60,3 +60,6 @@ Do not replace a working extraction path simply because another implementation l
 ## January 1, 2027 follow-up — fabricated homepage row prevention
 
 AnimeCube's Schedule and Recently Updated homepage sections now remain separate from its All Donghua catalogue. If a source section is empty or its homepage request fails, the provider no longer substitutes the entire catalogue into that section. This avoids displaying unrelated catalogue cards as if they were part of the site's Schedule or Recently Updated rows. The dedicated All Donghua catalogue retains its source-backed catalogue fallback. Other providers' homepage fallbacks were reviewed separately: selector-level alternatives that still parse real cards are retained; a catalogue-wide fallback must not be used to populate an unrelated homepage row.
+
+
+ChineseAnime's Featured Series row now uses only the site's actual hero/featured widget. The previous fallback that populated it with the first eight generic catalogue cards has been removed; an absent featured widget now yields no featured cards instead of a fabricated row.
