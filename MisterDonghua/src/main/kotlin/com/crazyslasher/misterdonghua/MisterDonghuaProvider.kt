@@ -6,6 +6,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
@@ -22,13 +24,22 @@ class MisterDonghuaProvider : MainAPI() {
     ) != null
 
     override var mainUrl = "https://misterdonghua.com"
+    private val homeHtmlMutex = Mutex()
+    @Volatile private var cachedHomeHtml: Pair<Long, String>? = null
+
+    private suspend fun getCachedHomeHtml(): String = homeHtmlMutex.withLock {
+        val now = System.currentTimeMillis()
+        cachedHomeHtml?.takeIf { now - it.first < 15_000L }?.let { return@withLock it.second }
+        val html = app.get("$mainUrl/", referer = mainUrl, timeout = 15).text
+        cachedHomeHtml = System.currentTimeMillis() to html
+        html
+    }
     override var name = "Mister Donghua"
     override var lang = "en"
     override val hasMainPage = true
     override val hasQuickSearch = true
-    override var sequentialMainPage = true
-    override var sequentialMainPageDelay = 100L
-    override var sequentialMainPageScrollDelay = 100L
+    // Shared homepage sections are coalesced and can load concurrently.
+    override var sequentialMainPage = false
     override val supportedTypes = setOf(TvType.Anime, TvType.AnimeMovie)
 
     // Mirror the live homepage first; retain the site's sort routes below it.
@@ -149,7 +160,11 @@ class MisterDonghuaProvider : MainAPI() {
             val separator = if (data.contains("?")) "&" else "?"
             "$mainUrl/$data$separator" + "page=$page"
         }
-        val document = app.get(target, referer = mainUrl).document
+        val document = if (home) {
+            Jsoup.parse(getCachedHomeHtml(), "$mainUrl/")
+        } else {
+            app.get(target, referer = mainUrl).document
+        }
         val cards = when (data) {
             "home-featured" -> homeFeaturedCards(document)
             "home-popular" -> homeSectionCards(document, "Popular Today", ".listupd .bsx")
