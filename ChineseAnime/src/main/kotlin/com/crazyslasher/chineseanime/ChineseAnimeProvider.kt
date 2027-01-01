@@ -117,7 +117,7 @@ class ChineseAnimeProvider : MainAPI() {
 
     private fun Element.homeSectionResults(): List<SearchResponse> {
         val cards = select(".listupd article.bs, .serieslist li, .ongoingseries li")
-        return cards.mapNotNull { it.toResult() }
+        return cards.mapNotNull { it.toResult() }.distinctBy { it.url }
     }
 
     private fun org.jsoup.nodes.Document.featuredResults(): List<SearchResponse> {
