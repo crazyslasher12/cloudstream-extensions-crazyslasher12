@@ -609,30 +609,28 @@ class Anime4iProvider : MainAPI() {
                     .containsMatchIn(uri.path.orEmpty())
             ) return@mapNotNull null
             scriptUrl
-        }.distinct().take(8)
+        }.distinct()
 
         val endpointPattern = Regex(
             """(?i)(?:(?:ajaxurl|playerUrl|embedUrl)\s*[:=]\s*|["'](?:url|endpoint)["']\s*:\s*)["']([^"']*(?:admin-ajax\.php|wp-json/|/ajax/|/player/|/embed/)[^"']*)["']"""
         )
-        var ajaxProbeCount = 0
+        val probedEndpoints = linkedSetOf<String>()
 
         // Inspect inline player configuration and only follow explicit static GET endpoints.
         for (script in document.select("script")) {
             val body = script.data().ifBlank { script.html() }
-            for (match in endpointPattern.findAll(body).take(4)) {
-                if (ajaxProbeCount >= 4) break
+            for (match in endpointPattern.findAll(body)) {
                 val endpoint = fixUrlNull(match.groupValues[1]) ?: continue
                 val endpointUri = runCatching { java.net.URI(endpoint) }.getOrNull() ?: continue
                 if (!endpointUri.host.equals(providerHost, true) ||
                     endpoint.contains("{") || endpoint.contains("}") || endpoint.contains(36.toChar())
                 ) continue
-                ajaxProbeCount++
+                if (!probedEndpoints.add(endpoint)) continue
                 val responseBody = withTimeoutOrNull(1500L) {
                     com.crazyslasher.common.cancellableRunCatching { app.get(endpoint, referer = pageUrl).text }.getOrNull()
                 } ?: continue
                 collect(responseBody, pageUrl, allowExternal = false)
             }
-            if (ajaxProbeCount >= 2) break
         }
 
         // External player scripts can reveal the actual server tab targets.
@@ -644,20 +642,18 @@ class Anime4iProvider : MainAPI() {
                     .containsMatchIn(body)
             ) collect(body, pageUrl, allowExternal = false)
 
-            for (match in endpointPattern.findAll(body).take(2)) {
-                if (ajaxProbeCount >= 2) break
+            for (match in endpointPattern.findAll(body)) {
                 val endpoint = fixUrlNull(match.groupValues[1]) ?: continue
                 val endpointUri = runCatching { java.net.URI(endpoint) }.getOrNull() ?: continue
                 if (!endpointUri.host.equals(providerHost, true) ||
                     endpoint.contains("{") || endpoint.contains("}") || endpoint.contains(36.toChar())
                 ) continue
-                ajaxProbeCount++
+                if (!probedEndpoints.add(endpoint)) continue
                 val responseBody = withTimeoutOrNull(1500L) {
                     com.crazyslasher.common.cancellableRunCatching { app.get(endpoint, referer = pageUrl).text }.getOrNull()
                 } ?: continue
                 collect(responseBody, pageUrl, allowExternal = false)
             }
-            if (ajaxProbeCount >= 2) break
         }
 
         // Probe the known-good mirror first; dead Dailymotion must not delay OK.ru.
