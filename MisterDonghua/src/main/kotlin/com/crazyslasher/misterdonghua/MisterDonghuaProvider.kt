@@ -307,9 +307,18 @@ class MisterDonghuaProvider : MainAPI() {
     override suspend fun load(url: String): LoadResponse? {
         val pageUrl = fixUrlNull(url) ?: return null
         val document = app.get(pageUrl, referer = mainUrl).document
-        val title = document.selectFirst("h1.entry-title, h1")?.text()?.trim()
-            ?.replace(Regex("""(?i)\s*episode\s*\d+.*$"""), "")
-            ?.takeIf { it.isNotBlank() } ?: return null
+        // Do not treat the site's global logo heading (which contains its SEO slogan
+        // "Available Ads Free") as a series title when a detail heading is absent.
+        val rawTitle = document.selectFirst(
+            "h1.entry-title, .entry-title, .infox h1, .bigcontent h1, article h1, .post-title"
+        )?.text()?.trim()
+            ?: document.selectFirst("meta[property=og:title]")?.attr("content")?.trim()
+            ?: return null
+        val title = rawTitle
+            .replace(Regex("""(?i)\s*(?:[-–|,:]\s*)?(?:available\s+)?ads?\s*[- ]?free\b.*$"""), "")
+            .replace(Regex("""(?i)\s*episode\s*\d+.*$"""), "")
+            .trim()
+            .takeIf { it.isNotBlank() } ?: return null
 
         val image = document.selectFirst(
             ".bigcontent .thumb img, .bixbox .thumb img, article .thumb img, .infox .imgbox img, .ts-post-image"
