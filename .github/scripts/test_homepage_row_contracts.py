@@ -25,6 +25,36 @@ class HomepageRowContractTests(unittest.TestCase):
                   "AnimeCube/src/main/kotlin/com/crazyslasher/animecube/AnimeCubeProvider.kt").read_text()
         self.assertNotIn("}).take(60)", source)
 
+    def test_player_discovery_does_not_truncate_advertised_controls(self):
+        root = Path(__file__).resolve().parents[2]
+        cases = {
+            "Anime4i/src/main/kotlin/com/crazyslasher/anime4i/Anime4iProvider.kt": [
+                "}.distinct()",
+                "endpointPattern.findAll(body)",
+                "val probedEndpoints = linkedSetOf<String>()",
+            ],
+            "DonghuaWorld/src/main/kotlin/com/crazyslasher/donghuaworld/DonghuaWorldProvider.kt": [
+                "for(node in playerNodes){",
+                "for(wrapper in wrapperCandidates){",
+                "childFrames.forEach { child ->",
+            ],
+            "DonghuaZone/src/main/kotlin/com/crazyslasher/donghuazone/DonghuaZoneProvider.kt": [
+                "}.distinct()",
+                "endpointPattern.findAll(body)",
+                "val probedEndpoints = linkedSetOf<String>()",
+            ],
+        }
+        forbidden = ("take(8)", "take(60)", "take(6)", "take(4)",
+                     "take(2)", "ajaxProbeCount")
+        for relative_path, required in cases.items():
+            source = (root / relative_path).read_text(encoding="utf-8")
+            for needle in required:
+                with self.subTest(provider=relative_path, required=needle):
+                    self.assertIn(needle, source)
+            for needle in forbidden:
+                with self.subTest(provider=relative_path, forbidden=needle):
+                    self.assertNotIn(needle, source)
+
 
 if __name__ == "__main__":
     unittest.main()
