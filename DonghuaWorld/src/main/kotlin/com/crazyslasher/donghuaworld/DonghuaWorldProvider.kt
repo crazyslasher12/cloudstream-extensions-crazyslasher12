@@ -597,12 +597,12 @@ private suspend fun loadDarkRumbleWrapper(
 private suspend fun collectNestedPlayerMirrors(
   startUrl:String,
   pageUrl:String,
-  maxDepth:Int=3
+  maxDepth:Int=8
  ):Set<String>{
   val discovered=linkedSetOf<String>()
   val visited=linkedSetOf<String>()
   suspend fun visit(current:String,referer:String,depth:Int){
-   if(depth>maxDepth || visited.size>=24 || !visited.add(current)) return
+   if(depth>maxDepth || !visited.add(current)) return
    val response=com.crazyslasher.common.cancellableRunCatching { app.get(current,referer=referer,timeout=8) }.getOrNull() ?: return
    val html=response.text
    val doc=runCatching { org.jsoup.Jsoup.parse(html,current) }.getOrNull() ?: return
@@ -764,8 +764,8 @@ val privateIdResolved = com.crazyslasher.common.DailymotionPrivateIdResolver.res
     }
    }
   }
-  // A visible "Dark Player" can itself be only a wrapper. Walk a small,
-  // bounded iframe chain so its actual Odysee child is discovered and resolved.
+  // A visible "Dark Player" can itself be only a wrapper. Walk every discovered
+  // iframe branch, with cycle and depth guards, to reach its actual media host.
   val wrapperCandidates=mirrors.filter { candidate ->
    !candidate.contains("odysee.com",true) && !candidate.contains("lbry.tv",true) &&
     !candidate.contains("dailymotion.com",true) && !candidate.contains("dai.ly",true) &&
