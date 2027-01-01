@@ -4,6 +4,8 @@ import android.util.Base64
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
@@ -24,13 +26,22 @@ class Anime4iProvider : MainAPI() {
     ) != null
 
     override var mainUrl = "https://anime4i.com"
+    private val homeHtmlMutex = Mutex()
+    @Volatile private var cachedHomeHtml: Pair<Long, String>? = null
+
+    private suspend fun getCachedHomeHtml(): String = homeHtmlMutex.withLock {
+        val now = System.currentTimeMillis()
+        cachedHomeHtml?.takeIf { now - it.first < 15_000L }?.let { return@withLock it.second }
+        val html = app.get("$mainUrl/", referer = mainUrl, timeout = 15).text
+        cachedHomeHtml = System.currentTimeMillis() to html
+        html
+    }
     override var name = "Anime4i"
     override var lang = "en"
     override val hasMainPage = true
     override val hasQuickSearch = true
-    override var sequentialMainPage = true
-    override var sequentialMainPageDelay = 100L
-    override var sequentialMainPageScrollDelay = 100L
+    // Shared homepage sections are coalesced and can load concurrently.
+    override var sequentialMainPage = false
     override val supportedTypes = setOf(TvType.Anime, TvType.AnimeMovie)
     override val mainPage = listOf(
         MainPageData("Latest Release", "latest", false),
@@ -106,8 +117,13 @@ class Anime4iProvider : MainAPI() {
             request.data == "popular-catalogue" -> "$mainUrl/anime?order=popular" + if (page > 1) "&page=$page" else ""
             else -> if (page == 1) "$mainUrl/az-lists" else "$mainUrl/az-lists/page/$page"
         }
-        val document = app.get(target, referer = mainUrl).document
-        if (homeHeading != null && page == 1) {
+        val isHomepageSection = homeHeading != null && page == 1
+        val document = if (isHomepageSection) {
+            Jsoup.parse(getCachedHomeHtml(), "$mainUrl/")
+        } else {
+            app.get(target, referer = mainUrl).document
+        }
+        if (isHomepageSection) {
             val section = document.select("section, .bixbox, .widget, .home-section, .section")
                 .firstOrNull { it.selectFirst("h2,h3,h4")?.text()?.contains(homeHeading, true) == true }
             val items = when {
