@@ -205,3 +205,14 @@ When continuing, read this file and `PROVIDER_PERFORMANCE_AUDIT.md`, inspect the
 - A successful build still does not establish in-app playback, audio selection, English subtitle rendering, or synchronization. Keep those statuses UNKNOWN until CloudStream device testing.
 
 - Additional homepage-row audit: ChineseAnime's Featured Series parser previously filled an unrecognized/empty hero widget with the first eight generic catalogue cards. Removed that fallback so the row now contains only cards in the site's actual hero/featured widget; if the source widget is absent, it stays empty. ChineseAnime package version is 70. Regression coverage protects this behavior.
+
+
+## January 1, 2027 — final publication for homepage/player-cap corrections
+
+- Final native build run #2271 succeeded: https://github.com/crazyslasher12/cloudstream-extensions-crazyslasher12/actions/runs/53123228293
+- All offline player-discovery, homepage-row and catalogue regression tests passed. Native Gradle build, package/index verification, CloudStream version-enforcement checks, and builds branch publication all passed.
+- Re-read published builds/plugins.json: exactly 14 entries, 14 unique internal names, no duplicate plugin names, and no "Ad Free"/"Ads Free" wording in names or descriptions.
+- Published package versions: Anime4i 77, AnimeCube 25, ChineseAnime 70, ChineseAnimeTV 62, Donghive 33, DonghuaFun 12, DonghuaNation 69, DonghuaWorld 93, DonghuaZone 83, LMAnime 55, MisterDonghua 80, MyDonghua 60, NarulDonghua 62, XiaoBhai 40.
+- The published manifest includes updated package hashes for the five changed providers; CloudStream version enforcement passed. The published repository URL remains https://raw.githubusercontent.com/crazyslasher12/cloudstream-extensions-crazyslasher12/builds/repo.json.
+- Live 14-provider browser/player-selector audit run #419 is still running after the homepage/catalogue and player-page scrape steps passed. Await its final browser artifact before claiming the browser audit is complete.
+- In-app CloudStream playback, actual audio selection, English subtitle rendering and synchronization remain UNKNOWN until the user tests on device.
