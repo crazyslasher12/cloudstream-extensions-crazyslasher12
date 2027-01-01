@@ -3,6 +3,8 @@ package com.crazyslasher.lmanime
 import android.util.Base64
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import org.json.JSONObject
@@ -18,13 +20,22 @@ class LMANIMEProvider : MainAPI() {
     ) != null
 
     override var mainUrl = "https://lmanime.com"
+    private val homeHtmlMutex = Mutex()
+    @Volatile private var cachedHomeHtml: Pair<Long, String>? = null
+
+    private suspend fun getCachedHomeHtml(): String = homeHtmlMutex.withLock {
+        val now = System.currentTimeMillis()
+        cachedHomeHtml?.takeIf { now - it.first < 15_000L }?.let { return@withLock it.second }
+        val html = app.get("$mainUrl/", referer = mainUrl, timeout = 15).text
+        cachedHomeHtml = System.currentTimeMillis() to html
+        html
+    }
     override var name = "LMANIME"
     override var lang = "en"
     override val hasMainPage = true
     override val hasQuickSearch = true
-    override var sequentialMainPage = true
-    override var sequentialMainPageDelay = 100L
-    override var sequentialMainPageScrollDelay = 100L
+    // Shared homepage sections are coalesced and can load concurrently.
+    override var sequentialMainPage = false
     override val supportedTypes = setOf(TvType.Anime, TvType.AnimeMovie)
 
     override val mainPage = listOf(
@@ -146,7 +157,11 @@ class LMANIMEProvider : MainAPI() {
                 }
             }
         }
-        val document = app.get(target, referer = mainUrl).document
+        val document = if (isHomeRow && page == 1) {
+            Jsoup.parse(getCachedHomeHtml(), "$mainUrl/")
+        } else {
+            app.get(target, referer = mainUrl).document
+        }
 
         if (isHomeRow && page == 1) {
             val items = when (request.data) {
