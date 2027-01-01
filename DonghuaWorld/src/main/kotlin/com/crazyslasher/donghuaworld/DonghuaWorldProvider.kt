@@ -628,7 +628,7 @@ private suspend fun collectNestedPlayerMirrors(
      }
     }
    }
-   childFrames.take(6).forEach { child ->
+   childFrames.forEach { child ->
     if(child.contains("odysee.com",true)||child.contains("lbry.tv",true)){
      discovered.add(child)
     } else if(depth<maxDepth) {
