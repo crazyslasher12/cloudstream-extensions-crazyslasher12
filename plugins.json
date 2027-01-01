@@ -1,0 +1,286 @@
+[
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=anime4i.com&sz=%size%",
+        "fileHash": "sha256-233f98febcda6666235fc363a5c4a5f5cacc29ef43271ead1f4fefc93371f290",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/crazyslasher12/cloudstream-extensions-crazyslasher12",
+        "fileSize": 94695,
+        "status": 1,
+        "language": "en",
+        "authors": [
+            "crazyslasher12"
+        ],
+        "tvTypes": [
+            "Anime",
+            "AnimeMovie"
+        ],
+        "version": 77,
+        "internalName": "Anime4i",
+        "description": "Anime4i English-subbed donghua catalogue and episode players.",
+        "url": "https://raw.githubusercontent.com/crazyslasher12/cloudstream-extensions-crazyslasher12/builds/Anime4i.cs3",
+        "name": "Anime4i"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=animecube.live&sz=%size%",
+        "fileHash": "sha256-cb29d510b80c4aa147dd5b678917dc73c9913f81a96b097acc10e7bfb48500e8",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/crazyslasher12/cloudstream-extensions-crazyslasher12",
+        "fileSize": 87089,
+        "status": 1,
+        "language": "en",
+        "authors": [
+            "crazyslasher12"
+        ],
+        "tvTypes": [
+            "Anime",
+            "AnimeMovie"
+        ],
+        "version": 25,
+        "internalName": "AnimeCube",
+        "description": "AnimeCube catalogue, watch pages, episode navigation and subtitle-aware playback.",
+        "url": "https://raw.githubusercontent.com/crazyslasher12/cloudstream-extensions-crazyslasher12/builds/AnimeCube.cs3",
+        "name": "AnimeCube"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=chineseanime.in&sz=%size%",
+        "fileHash": "sha256-3fb243f026392fe8b2770c9b11c6878188264e1d7cf8e0598a50b643f2025f6a",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/crazyslasher12/cloudstream-extensions-crazyslasher12",
+        "fileSize": 82680,
+        "status": 1,
+        "language": "en",
+        "authors": [
+            "crazyslasher12"
+        ],
+        "tvTypes": [
+            "Anime",
+            "AnimeMovie"
+        ],
+        "version": 70,
+        "internalName": "ChineseAnime",
+        "description": "Chinese animation and English-subbed donghua from ChineseAnime.in.",
+        "url": "https://raw.githubusercontent.com/crazyslasher12/cloudstream-extensions-crazyslasher12/builds/ChineseAnime.cs3",
+        "name": "ChineseAnime"
+    },
+    {
+        "fileHash": "sha256-bd00882bfa1fe5c68a24a6d977e4ee449370ee4738d479478604446c9bf4efc1",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/crazyslasher12/cloudstream-extensions-crazyslasher12",
+        "fileSize": 84430,
+        "status": 1,
+        "language": "en",
+        "authors": [
+            "crazyslasher12"
+        ],
+        "tvTypes": [
+            "Anime"
+        ],
+        "version": 62,
+        "internalName": "ChineseAnimeTV",
+        "description": "ChineseAnimeTV catalogue and site-provided episode mirrors.",
+        "url": "https://raw.githubusercontent.com/crazyslasher12/cloudstream-extensions-crazyslasher12/builds/ChineseAnimeTV.cs3",
+        "name": "ChineseAnimeTV"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=donghive.vip&sz=%size%",
+        "fileHash": "sha256-1c6fd5bf3bce60746767c421935836c6c6d29ff657118948257308d7dd6e81a3",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/crazyslasher12/cloudstream-extensions-crazyslasher12",
+        "fileSize": 89230,
+        "status": 1,
+        "language": "en",
+        "authors": [
+            "crazyslasher12"
+        ],
+        "tvTypes": [
+            "Anime",
+            "AnimeMovie"
+        ],
+        "version": 33,
+        "internalName": "Donghive",
+        "description": "Donghive donghua catalogue with episode archives and site-provided player links.",
+        "url": "https://raw.githubusercontent.com/crazyslasher12/cloudstream-extensions-crazyslasher12/builds/Donghive.cs3",
+        "name": "Donghive"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=donghuafun.com&sz=%size%",
+        "fileHash": "sha256-0606943e3828518e30d529f2530e39e17525330aa9f16d0b4ffd2ebf2a055cc6",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/crazyslasher12/cloudstream-extensions-crazyslasher12",
+        "fileSize": 71213,
+        "status": 1,
+        "language": "en",
+        "authors": [
+            "crazyslasher12"
+        ],
+        "tvTypes": [
+            "Anime",
+            "AnimeMovie"
+        ],
+        "version": 12,
+        "internalName": "DonghuaFun",
+        "description": "DonghuaFun catalogue, series archives and English resource/player routes.",
+        "url": "https://raw.githubusercontent.com/crazyslasher12/cloudstream-extensions-crazyslasher12/builds/DonghuaFun.cs3",
+        "name": "DonghuaFun"
+    },
+    {
+        "fileHash": "sha256-8effe86b6eebeb017f6132ac6d2c6352d7999549f825f426566abc7328d5a48a",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/crazyslasher12/cloudstream-extensions-crazyslasher12",
+        "fileSize": 125580,
+        "status": 1,
+        "language": "en",
+        "authors": [
+            "crazyslasher12"
+        ],
+        "tvTypes": [
+            "Anime"
+        ],
+        "version": 69,
+        "internalName": "DonghuaNation",
+        "description": "Browse DonghuaNation's Chinese animation catalog and episodes.",
+        "url": "https://raw.githubusercontent.com/crazyslasher12/cloudstream-extensions-crazyslasher12/builds/DonghuaNation.cs3",
+        "name": "DonghuaNation"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=donghuaworld.live&sz=%size%",
+        "fileHash": "sha256-675d01934c7505cefc26b4d4b22349d41666ee0db94783b903c4277edd45b523",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/crazyslasher12/cloudstream-extensions-crazyslasher12",
+        "fileSize": 108940,
+        "status": 1,
+        "language": "en",
+        "authors": [
+            "crazyslasher12"
+        ],
+        "tvTypes": [
+            "Anime"
+        ],
+        "version": 93,
+        "internalName": "DonghuaWorld",
+        "description": "DonghuaWorld.live catalogue and site-provided episode mirrors.",
+        "url": "https://raw.githubusercontent.com/crazyslasher12/cloudstream-extensions-crazyslasher12/builds/DonghuaWorld.cs3",
+        "name": "DonghuaWorld"
+    },
+    {
+        "fileHash": "sha256-cce04c7b2d8069d2705e8f51725cf4ec9bc2c4087ce169685673de14a4fceebd",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/crazyslasher12/cloudstream-extensions-crazyslasher12",
+        "fileSize": 114121,
+        "status": 1,
+        "language": "en",
+        "authors": [
+            "crazyslasher12"
+        ],
+        "tvTypes": [
+            "Anime",
+            "AnimeMovie"
+        ],
+        "version": 83,
+        "internalName": "DonghuaZone",
+        "description": "DonghuaZone catalogue with English and Multi Sub episode players.",
+        "url": "https://raw.githubusercontent.com/crazyslasher12/cloudstream-extensions-crazyslasher12/builds/DonghuaZone.cs3",
+        "name": "DonghuaZone"
+    },
+    {
+        "iconUrl": "https://lmanime.com/wp-content/uploads/2022/09/cropped-site-icon-192x192.png",
+        "fileHash": "sha256-eed8a29ea1accb0ede8f6d360c537a8de6a19c37fb24c7ca3442f0cd50de79b7",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/crazyslasher12/cloudstream-extensions-crazyslasher12",
+        "fileSize": 76942,
+        "status": 1,
+        "language": "en",
+        "authors": [
+            "crazyslasher12"
+        ],
+        "tvTypes": [
+            "Anime",
+            "AnimeMovie"
+        ],
+        "version": 55,
+        "internalName": "LMAnime",
+        "description": "English-subbed Chinese animation and donghua from LMANIME.",
+        "url": "https://raw.githubusercontent.com/crazyslasher12/cloudstream-extensions-crazyslasher12/builds/LMAnime.cs3",
+        "name": "LMAnime"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=misterdonghua.com&sz=%size%",
+        "fileHash": "sha256-ac8362d057a1bee29a3fed38ff6104890246a13753aa50167491925d176c81c9",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/crazyslasher12/cloudstream-extensions-crazyslasher12",
+        "fileSize": 91070,
+        "status": 1,
+        "language": "en",
+        "authors": [
+            "crazyslasher12"
+        ],
+        "tvTypes": [
+            "Anime"
+        ],
+        "version": 82,
+        "internalName": "MisterDonghua",
+        "description": "English-subbed Chinese animation from Mister Donghua.",
+        "url": "https://raw.githubusercontent.com/crazyslasher12/cloudstream-extensions-crazyslasher12/builds/MisterDonghua.cs3",
+        "name": "MisterDonghua"
+    },
+    {
+        "fileHash": "sha256-6b736e4ce977bf5f7cd5345e56fa1ae371aba50ce96b7a679ca831138aa72600",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/crazyslasher12/cloudstream-extensions-crazyslasher12",
+        "fileSize": 80238,
+        "status": 1,
+        "language": "en",
+        "authors": [
+            "crazyslasher12"
+        ],
+        "tvTypes": [
+            "Anime"
+        ],
+        "version": 60,
+        "internalName": "MyDonghua",
+        "description": "MyDonghua catalogue and site-provided episode mirrors.",
+        "url": "https://raw.githubusercontent.com/crazyslasher12/cloudstream-extensions-crazyslasher12/builds/MyDonghua.cs3",
+        "name": "MyDonghua"
+    },
+    {
+        "fileHash": "sha256-b09623be30f9685e72a7258587b46b7dd804d680a7b4c9910c58528c9dd7bb3f",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/crazyslasher12/cloudstream-extensions-crazyslasher12",
+        "fileSize": 98667,
+        "status": 1,
+        "language": "en",
+        "authors": [
+            "crazyslasher12"
+        ],
+        "tvTypes": [
+            "Anime"
+        ],
+        "version": 62,
+        "internalName": "NarulDonghua",
+        "description": "NarulDonghua catalogue and site-provided episode mirrors.",
+        "url": "https://raw.githubusercontent.com/crazyslasher12/cloudstream-extensions-crazyslasher12/builds/NarulDonghua.cs3",
+        "name": "NarulDonghua"
+    },
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=xiaobhaidonghua.com&sz=%size%",
+        "fileHash": "sha256-15ab9d9be76886154ad5159fee3e10d18b01960e76681a9e1eb0a605c9cc1295",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/crazyslasher12/cloudstream-extensions-crazyslasher12",
+        "fileSize": 76860,
+        "status": 1,
+        "language": "en",
+        "authors": [
+            "crazyslasher12"
+        ],
+        "tvTypes": [
+            "Anime",
+            "AnimeMovie",
+            "Movie"
+        ],
+        "version": 40,
+        "internalName": "XiaoBhai",
+        "description": "XiaoBhai Donghua catalogue with English and Multi Sub episode players.",
+        "url": "https://raw.githubusercontent.com/crazyslasher12/cloudstream-extensions-crazyslasher12/builds/XiaoBhai.cs3",
+        "name": "XiaoBhai"
+    }
+]
