@@ -14,7 +14,7 @@ Reference: https://recloudstream.github.io/csdocs/devs/create-your-own-providers
 | Provider | Homepage strategy | Decision |
 |---|---|---|
 | Anime4i | Multiple homepage rows share the root homepage; cached for 15 seconds with a mutex. | Concurrent rows enabled; duplicate root downloads coalesced. |
-| AnimeCube | API-backed catalogue already has a 10-minute cache; homepage rows use the existing API/page strategy. | No speculative change. |
+| AnimeCube | API-backed catalogue cache is now 15 seconds; homepage rows use the source page/API strategy. | Shortened stale-catalogue window; empty/failed homepage sections no longer fall back to the full catalogue. |
 | ChineseAnime | Featured, popular, latest, recommendation and new/ongoing homepage rows share the root document. | Added 15-second single-flight root-page cache; concurrent rows enabled. |
 | ChineseAnimeTV | Multiple homepage sections share the root document. | Existing cache made single-flight; concurrent rows enabled. |
 | Donghive | Already uses default concurrent homepage loading. | No change. |
