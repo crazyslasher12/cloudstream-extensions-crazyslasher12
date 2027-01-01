@@ -55,3 +55,8 @@ The direct-embed count only measures the sampled episode page itself. Nested mir
 ## Safety and preservation
 
 Do not replace a working extraction path simply because another implementation looks cleaner. Add fallbacks around known-good routes, not over them. Do not label a player as working based only on an iframe URL or non-empty resolver result. Do not change production package versions until a provider's source change is ready for a complete build and manifest comparison.
+
+
+## January 1, 2027 follow-up — fabricated homepage row prevention
+
+AnimeCube's Schedule and Recently Updated homepage sections now remain separate from its All Donghua catalogue. If a source section is empty or its homepage request fails, the provider no longer substitutes the entire catalogue into that section. This avoids displaying unrelated catalogue cards as if they were part of the site's Schedule or Recently Updated rows. The dedicated All Donghua catalogue retains its source-backed catalogue fallback. Other providers' homepage fallbacks were reviewed separately: selector-level alternatives that still parse real cards are retained; a catalogue-wide fallback must not be used to populate an unrelated homepage row.
