@@ -55,6 +55,14 @@ class HomepageRowContractTests(unittest.TestCase):
                 with self.subTest(provider=relative_path, forbidden=needle):
                     self.assertNotIn(needle, source)
 
+    def test_chineseanime_featured_row_does_not_fall_back_to_catalogue_cards(self):
+        source = (Path(__file__).resolve().parents[2] /
+                  "ChineseAnime/src/main/kotlin/com/crazyslasher/chineseanime/ChineseAnimeProvider.kt").read_text()
+        self.assertIn("val heroCards = select", source)
+        self.assertIn("return heroCards.mapNotNull", source)
+        self.assertNotIn('select(".serieslist li").take(8)', source)
+        self.assertNotIn("heroCards.ifEmpty", source)
+
 
 if __name__ == "__main__":
     unittest.main()
