@@ -10,6 +10,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 class MyDonghuaProvider : MainAPI() {
  private fun Element.isCommunityElement():Boolean = closest(
   "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,img.avatar,img[class*='avatar'],img[id*='avatar'],img[class*='profile'],img[class*='author'],img[class*='user'],img[src*='gravatar'],img[data-src*='gravatar'],img[src*='avatar'],img[data-src*='avatar'],.sidebar,.widget_recent_comments,nav,footer"
@@ -20,21 +22,21 @@ class MyDonghuaProvider : MainAPI() {
         "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.comment-meta,.comment-content,.comment-form,.wpdiscuz,#wpdcom,.disqus,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,img.avatar,img[class*='avatar'],img[id*='avatar'],img[class*='profile'],img[class*='author'],img[class*='user'],img[src*='gravatar'],img[data-src*='gravatar'],img[src*='avatar'],img[data-src*='avatar'],.sidebar,.widget_recent_comments,footer"
     ) != null
  override var mainUrl="https://mydonghua.com"
+ private val homeHtmlMutex = Mutex()
  private var cachedHomeHtml:Pair<Long,String>?=null
- private suspend fun getCachedHomeHtml():String {
+ private suspend fun getCachedHomeHtml():String = homeHtmlMutex.withLock {
   val cached=cachedHomeHtml
-  if(cached!=null && System.currentTimeMillis()-cached.first<15_000L) return cached.second
-  val html=withTimeoutOrNull(12_000L) { app.get("$mainUrl/",referer=mainUrl).text } ?: return cached?.second.orEmpty()
+  if(cached!=null && System.currentTimeMillis()-cached.first<15_000L) return@withLock cached.second
+  val html=withTimeoutOrNull(12_000L) { app.get("$mainUrl/",referer=mainUrl).text } ?: return@withLock cached?.second.orEmpty()
   cachedHomeHtml=System.currentTimeMillis() to html
-  return html
+  html
  }
  override var name="MyDonghua"
  override var lang="en"
  override val hasMainPage=true
  override val hasQuickSearch=true
- override var sequentialMainPage = true
- override var sequentialMainPageDelay = 100L
- override var sequentialMainPageScrollDelay = 100L
+ // Single-flight cache makes shared homepage rows safe to load concurrently.
+ override var sequentialMainPage = false
  override val supportedTypes=setOf(TvType.Anime,TvType.OVA,TvType.Movie)
  override val mainPage=mainPageOf(
         "hot-anime" to "Hot Anime",
