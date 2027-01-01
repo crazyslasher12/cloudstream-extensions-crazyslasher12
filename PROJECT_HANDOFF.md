@@ -216,3 +216,17 @@ When continuing, read this file and `PROVIDER_PERFORMANCE_AUDIT.md`, inspect the
 - The published manifest includes updated package hashes for the five changed providers; CloudStream version enforcement passed. The published repository URL remains https://raw.githubusercontent.com/crazyslasher12/cloudstream-extensions-crazyslasher12/builds/repo.json.
 - Live 14-provider browser/player-selector audit run #419 is still running after the homepage/catalogue and player-page scrape steps passed. Await its final browser artifact before claiming the browser audit is complete.
 - In-app CloudStream playback, actual audio selection, English subtitle rendering and synchronization remain UNKNOWN until the user tests on device.
+
+## MisterDonghua catalogue cleanup — 2027-01-01 (published)
+
+- Fixed the Kotlin triple-quoted title-cleanup regexes so SEO wording such as "Available Ads Free" is actually removed from series/card titles; corrected episode suffix stripping at the same time.
+- Removed the text-only Weekly Schedule widget from CloudStream's poster-card homepage rows. The source site still retains its schedule on the website; it is not misrepresented as a CloudStream catalogue row without poster artwork.
+- Kept the genuine Featured, Popular Today, Latest Release, Completed, Recommendation, Popular Animes rankings, New Anime, and Recent Donghua rows. Removed extra catalogue sort rows that duplicated the source's own catalogue navigation.
+- Home section and featured cards now discard entries without a real poster, preventing blank image tiles. Existing search, episode parsing, Dailymotion/Rumble/OK.ru/VidHide/Yurn and subtitle/audio extraction code was left intact.
+- Added/updated a regression test for the title-cleanup and posterless-row behavior.
+- MisterDonghua package bumped from v81 to v82.
+- Native 14-provider build run #2280 passed, including offline player/catalogue tests, native Kotlin compilation, package/index validation, version enforcement, and builds publication.
+- Verified public builds/plugins.json contains 14 entries and MisterDonghua v82 with package URL https://raw.githubusercontent.com/crazyslasher12/cloudstream-extensions-crazyslasher12/builds/MisterDonghua.cs3 and SHA-256 ac8362d057a1bee29a3fed38ff6104890246a13753aa50167491925d176c81c9.
+- Provider diagnostics run #425 passed offline player/catalogue regression tests, all 14 homepage/catalogue checks, and all episode-page/player-script scrape checks; its Chromium selector audit was still running at the time of this handoff update.
+- Live source status: Mister Donghua currently shows Martial Master episode 722 as the latest release and episode 723 as expected Tuesday. No genuine episode-723 player page/link was exposed as published; do not fabricate a CloudStream link. Recheck the live site after its scheduled release.
+- Build/diagnostic runs: https://github.com/crazyslasher12/cloudstream-extensions-crazyslasher12/actions/runs/53125183756 and https://github.com/crazyslasher12/cloudstream-extensions-crazyslasher12/actions/runs/53125183735.
