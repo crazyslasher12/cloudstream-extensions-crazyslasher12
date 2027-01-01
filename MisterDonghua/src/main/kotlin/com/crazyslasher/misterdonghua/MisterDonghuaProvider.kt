@@ -110,7 +110,7 @@ class MisterDonghuaProvider : MainAPI() {
             rawTitle
                 .replace(Regex("""(?i)\s*(?:episode|ep\.?)\s*#?\s*\d+.*$"""), "")
                 .let { value ->
-                    if (numericEpisodePost) value.replace(Regex("""(?i)\\s+\\d{1,4}\\s+(?:english|multi|indonesian|sub).*$"""), "")
+                    if (numericEpisodePost) value.replace(Regex("""(?i)\s+\d{1,4}\s+(?:english|multi|indonesian|sub).*$"""), "")
                     else value
                 }
         )
@@ -147,7 +147,8 @@ class MisterDonghuaProvider : MainAPI() {
                 parent.select("a[href]").any { it.text().contains("Watch episode", true) }
             } ?: anchor.parent()
             (card ?: anchor).toSearchResult()
-        }.distinctBy { it.url }
+        }.filter { it.posterUrl != null }
+            .distinctBy { it.url }
     }
 
     private fun homeSectionCards(doc: org.jsoup.nodes.Document, heading: String, selector: String): List<SearchResponse> {
