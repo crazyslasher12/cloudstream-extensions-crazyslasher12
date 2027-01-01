@@ -3,6 +3,8 @@ import com.lagradost.cloudstream3.extractors.Mp4Upload
 import android.util.Base64
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.jsoup.nodes.Element
 import org.json.JSONObject
 import java.net.URI
@@ -163,13 +165,21 @@ class NarulDonghuaProvider : MainAPI() {
         "#comments,.comments-area,.commentlist,.comment-list,.comment,.comment-body,.comment-author,.comment-meta,.comment-content,.comment-form,.wpdiscuz,#wpdcom,.disqus,.avatar,.profile,.user-profile,.user-avatar,.author-avatar,img.avatar,img[class*='avatar'],img[id*='avatar'],img[class*='profile'],img[class*='author'],img[class*='user'],img[src*='gravatar'],img[data-src*='gravatar'],img[src*='avatar'],img[data-src*='avatar'],.sidebar,.widget_recent_comments,footer"
     ) != null
  override var mainUrl="https://naruldonghua.com"
+ private val homeHtmlMutex = Mutex()
+ @Volatile private var cachedHomeHtml:Pair<Long,String>?=null
+ private suspend fun getCachedHomeHtml():String = homeHtmlMutex.withLock {
+  val cached=cachedHomeHtml
+  if(cached!=null && System.currentTimeMillis()-cached.first<15_000L) return@withLock cached.second
+  val html=app.get("$mainUrl/",referer=mainUrl,timeout=15).text
+  cachedHomeHtml=System.currentTimeMillis() to html
+  html
+ }
  override var name="NarulDonghua"
  override var lang="en"
  override val hasMainPage=true
  override val hasQuickSearch=true
- override var sequentialMainPage = true
- override var sequentialMainPageDelay = 100L
- override var sequentialMainPageScrollDelay = 100L
+ // Shared homepage sections are coalesced before allowing concurrent loading.
+ override var sequentialMainPage = false
  override val supportedTypes=setOf(TvType.Anime,TvType.OVA,TvType.Movie)
  override val mainPage=mainPageOf(
         "featured" to "Featured Series",
@@ -250,7 +260,7 @@ class NarulDonghuaProvider : MainAPI() {
  override suspend fun getMainPage(page:Int,request:MainPageRequest):HomePageResponse{
   val p=request.data.trim('/')
   if(p=="featured"){
-   val doc=app.get("$mainUrl/",referer=mainUrl).document
+   val doc=org.jsoup.Jsoup.parse(getCachedHomeHtml(), "$mainUrl/")
    return newHomePageResponse(request.name,featuredCards(doc,mainUrl),false)
   }
   val homeHeading=when(p){
@@ -276,7 +286,7 @@ class NarulDonghuaProvider : MainAPI() {
    p.contains("?")->"$mainUrl/${p.substringBefore("?")}?${p.substringAfter("?")}&page=$page"
    else->"$mainUrl/$p/page/$page/"
   }
-  val d=app.get(u,referer=mainUrl).document
+  val d=if(homeHeading!=null) org.jsoup.Jsoup.parse(getCachedHomeHtml(), "$mainUrl/") else app.get(u,referer=mainUrl).document
   val items=if(homeHeading!=null){
    if(range!=null) rankingCards(d,u,range)
    else {
