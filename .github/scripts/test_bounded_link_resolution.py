@@ -55,6 +55,8 @@ class BoundedLinkResolutionTests(unittest.TestCase):
         source = (ROOT / "MisterDonghua/src/main/kotlin/com/crazyslasher/misterdonghua/MisterDonghuaProvider.kt").read_text()
         self.assertIn("mirrorValues.map { mirrorValue ->", source)
         self.assertNotIn("mirrorValues.take(", source)
+        self.assertIn("val orderedPlayerUrls = playerUrls.toList()", source)
+        self.assertNotIn("playerUrls.sortedWith", source)
         self.assertIn("maxConcurrent = 4", source)
 
     def test_catalogue_and_episode_parsers_remain_present(self):
