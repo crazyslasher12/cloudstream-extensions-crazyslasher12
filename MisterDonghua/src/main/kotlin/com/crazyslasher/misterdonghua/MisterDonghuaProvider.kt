@@ -662,14 +662,10 @@ override suspend fun loadLinks(
         if (playerUrls.isEmpty()) return privateIdResolved
 
         var loadedAny = false
-        val orderedPlayerUrls = playerUrls.sortedWith(compareBy<String> { candidate ->
-            when {
-                candidate.contains("rumble.com", true) || candidate.contains("ok.ru", true) ||
-                    candidate.contains("odnoklassniki", true) -> 0
-                candidate.contains("dailymotion.com", true) || candidate.contains("dai.ly", true) -> 2
-                else -> 1
-            }
-        })
+        // Preserve the source site's server order: the selected mirror is first,
+        // and the site may use that order to distinguish audio/subtitle variants.
+        // resolveCandidatesBounded runs concurrently but emits in input order.
+        val orderedPlayerUrls = playerUrls.toList()
         loadedAny = com.crazyslasher.common.CloudStreamLinkResolver.resolveCandidatesBounded(
             orderedPlayerUrls,
             subtitleCallback,
