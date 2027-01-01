@@ -85,7 +85,7 @@ class AnimeCubeProvider : MainAPI() {
      */
     private suspend fun animeCubeCatalog(force: Boolean = false): List<CatalogEntry> {
         val now = System.currentTimeMillis()
-        catalogCache?.takeIf { !force && now - catalogCacheAt < 10 * 60 * 1000L }?.let { return it }
+        catalogCache?.takeIf { !force && now - catalogCacheAt < 15_000L }?.let { return it }
 
         val response = runCatching {
             app.get(
@@ -270,18 +270,19 @@ class AnimeCubeProvider : MainAPI() {
         val document = runCatching {
             app.get(url, headers = headers, timeout = 25).document
         }.getOrNull() ?: return newHomePageResponse(
-            request.name, catalogueResponse(entries).ifEmpty { catalogueFallback() }, hasNext = false
+            request.name, emptyList(), hasNext = false
         )
         if (request.data == "schedule") {
             val scheduled = upcomingCards(document.html(), entries)
             return newHomePageResponse(
-                request.name, scheduled.ifEmpty { catalogueResponse(entries).ifEmpty { catalogueFallback() } },
-                hasNext = false
+                request.name, scheduled, hasNext = false
             )
         }
         val root = section(document, listOf("Recently Updated"))
-        val parsedItems = cards(root, url, entries)
-        val items = parsedItems.ifEmpty { catalogueResponse(entries).ifEmpty { catalogueFallback() } }
+        // A homepage section must contain only cards actually present in that
+        // source section. Never disguise a parser miss or empty row as a full
+        // catalogue (which creates misleading duplicate/fabricated rows).
+        val items = cards(root, url, entries)
         val nextLinks = document.select("a[rel=next][href],a[aria-label*=Next][href],a[title*=Next][href]")
         val hasNext = nextLinks.any { anchor ->
             val next = abs(anchor.attr("href"), url) ?: return@any false
@@ -297,7 +298,7 @@ class AnimeCubeProvider : MainAPI() {
         return catalogueResponse(entries.filter { entry ->
             entry.title.contains(normalized, true) ||
                 entry.aliases.any { it.contains(normalized, true) }
-        }).take(60)
+        })
     }
 
     override suspend fun quickSearch(query: String) = search(query)
