@@ -791,7 +791,7 @@ class DonghuaZoneProvider : MainAPI() {
             }
             // Some 9anime wrapper builds keep the actual embed behind a static
             // same-host player/AJAX endpoint referenced by the player script.
-            for (match in endpointPattern.findAll(body).take(2)) {
+            for (match in endpointPattern.findAll(body)) {
                 val endpoint = absoluteUrl(match.groupValues[1], wrapperUrl) ?: continue
                 val endpointHost = runCatching { URI(endpoint).host.orEmpty().lowercase() }.getOrDefault("")
                 if (endpointHost != wrapperHost && !endpointHost.endsWith(".9anime.cx")) continue
@@ -1026,24 +1026,23 @@ val privateIdResolved = com.crazyslasher.common.DailymotionPrivateIdResolver.res
                     .containsMatchIn(uri.path.orEmpty())
             ) return@mapNotNull null
             scriptUrl
-        }.distinct().take(4)
+        }.distinct()
 
         val endpointPattern = Regex(
             """(?i)(?:(?:ajaxurl|playerUrl|embedUrl)\s*[:=]\s*|["'](?:url|endpoint)["']\s*:\s*)["']([^"']*(?:/feeds/|/ajax/|/player/|/embed/|/wp-json/)[^"']*)["']"""
         )
-        var ajaxProbeCount = 0
+        val probedEndpoints = linkedSetOf<String>()
 
         // Blogger may configure its server endpoint inline rather than in the tab markup.
         for (script in doc.select("script")) {
             val body = script.data().ifBlank { script.html() }
-            for (match in endpointPattern.findAll(body).take(2)) {
-                if (ajaxProbeCount >= 2) break
+            for (match in endpointPattern.findAll(body)) {
                 val endpoint = absoluteUrl(match.groupValues[1], pageUrl) ?: continue
                 val endpointHost = runCatching { URI(endpoint).host.orEmpty().lowercase() }.getOrDefault("")
                 if (endpointHost !in allowedScriptHosts || endpoint.contains("{") ||
                     endpoint.contains("}") || endpoint.contains(36.toChar())
                 ) continue
-                ajaxProbeCount++
+                if (!probedEndpoints.add(endpoint)) continue
                 val responseBody = withTimeoutOrNull(1500L) {
                     com.crazyslasher.common.cancellableRunCatching { app.get(endpoint, referer = pageUrl).text }.getOrNull()
                 } ?: continue
@@ -1052,7 +1051,6 @@ val privateIdResolved = com.crazyslasher.common.DailymotionPrivateIdResolver.res
                     if (supportedPlayerHosts.any { host.contains(it) }) candidates.add(candidate)
                 }
             }
-            if (ajaxProbeCount >= 2) break
         }
 
         for (scriptUrl in externalPlayerScripts) {
@@ -1067,14 +1065,13 @@ val privateIdResolved = com.crazyslasher.common.DailymotionPrivateIdResolver.res
                     if (supportedPlayerHosts.any { host.contains(it) }) candidates.add(candidate)
                 }
             }
-            for (match in endpointPattern.findAll(body).take(2)) {
-                if (ajaxProbeCount >= 2) break
+            for (match in endpointPattern.findAll(body)) {
                 val endpoint = absoluteUrl(match.groupValues[1], pageUrl) ?: continue
                 val endpointHost = runCatching { URI(endpoint).host.orEmpty().lowercase() }.getOrDefault("")
                 if (endpointHost !in allowedScriptHosts || endpoint.contains("{") ||
                     endpoint.contains("}") || endpoint.contains(36.toChar())
                 ) continue
-                ajaxProbeCount++
+                if (!probedEndpoints.add(endpoint)) continue
                 val responseBody = withTimeoutOrNull(1500L) {
                     com.crazyslasher.common.cancellableRunCatching { app.get(endpoint, referer = pageUrl).text }.getOrNull()
                 } ?: continue
@@ -1083,7 +1080,6 @@ val privateIdResolved = com.crazyslasher.common.DailymotionPrivateIdResolver.res
                     if (supportedPlayerHosts.any { host.contains(it) }) candidates.add(candidate)
                 }
             }
-            if (ajaxProbeCount >= 2) break
         }
 
         // Some versions store the chosen English/Multi player in a named tab panel.
