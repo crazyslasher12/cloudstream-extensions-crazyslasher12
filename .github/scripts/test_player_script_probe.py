@@ -814,13 +814,16 @@ class PlayerScriptProbeTests(unittest.TestCase):
         self.assertIn('sectionCards(html,"$mainUrl/",heading)', source)
         self.assertIn('else->"Trending Series"', source)
 
-    def test_misterdonghua_homepage_rows_preserve_schedule_rankings_and_movie_type(self):
+    def test_misterdonghua_homepage_rows_are_site_faithful_and_never_emit_posterless_cards(self):
         root = pathlib.Path(__file__).parents[2]
         source = (root / "MisterDonghua/src/main/kotlin/com/crazyslasher/misterdonghua/MisterDonghuaProvider.kt").read_text(encoding="utf-8")
-        for key in ("home-popular", "home-schedule", "home-latest", "home-completed",
+        for key in ("home-popular", "home-latest", "home-completed",
                     "home-recommendation", "home-popular-weekly", "home-popular-monthly",
                     "home-popular-alltime", "home-new", "home-recent"):
             self.assertIn(key, source)
+        self.assertNotIn("home-schedule", source)
+        self.assertIn(".filter { it.posterUrl != null }", source)
+        self.assertIn('Regex("""(?i)\\b(?:available\\s+)?ads?\\s*[- ]?\\s*free\\b""")', source)
         self.assertIn('TvType.AnimeMovie else TvType.Anime', source)
         self.assertIn('numericEpisodePost', source)
 
